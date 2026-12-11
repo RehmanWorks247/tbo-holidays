@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "mode": "live-browser",
+  "startedAt": "2026-12-11T14:41:17.480Z",
+  "webOrigin": "http://localhost:3000",
+  "apiOrigin": "http://localhost:4000",
+  "checks": [
+    {
+      "name": "configuration",
+      "status": "passed",
+      "durationMs": 0
+    },
+    {
+      "name": "live-api-preflight",
+      "status": "passed",
+      "durationMs": 1406,
+      "metrics": {
+        "loadedHotels": 1530790,
+        "syncing": true
+      }
+    },
+    {
+      "name": "web-preflight",
+      "status": "passed",
+      "durationMs": 1808
+    },
+    {
+      "name": "browser-runtime",
+      "status": "passed",
+      "durationMs": 882
+    },
+    {
+      "name": "unfiltered-live-hotels",
+      "status": "passed",
+      "durationMs": 5080
+    },
+    {
+      "name": "mixed-case-country-search",
+      "status": "passed",
+      "durationMs": 1718
+    },
+    {
+      "name": "mixed-case-city-search",
+      "status": "passed",
+      "durationMs": 6054
+    },
+    {
+      "name": "mixed-case-hotel-name-search",
+      "status": "passed",
+      "durationMs": 4921
+    },
+    {
+      "name": "clear-search-restores-all-hotels",
+      "status": "passed",
+      "durationMs": 652
+    },
+    {
+      "name": "live-pagination",
+      "status": "failed",
+      "durationMs": 92562,
+      "code": "ASSERTION_FAILED",
+      "message": "A required live hotel UI assertion failed."
+    }
+  ],
+  "screenshots": [
+    "01-all-hotels.png",
+    "02-country-search.png",
+    "03-city-search.png",
+    "04-hotel-name-search.png",
+    "05-cleared-search.png",
+    "10-failure.png"
+  ],
+  "success": false,
+  "finishedAt": "2026-12-11T14:43:12.702Z"
+}

@@ -1,27 +1,24 @@
 'use client';
 
 import {
-  CalendarCheck,
-  Check,
-  ChevronDown,
+  BedDouble,
+  CalendarDays,
+  Compass,
+  Headphones,
   Heart,
   HelpCircle,
+  Luggage,
   Menu,
-  Sparkles,
-  Sun,
+  Plane,
+  UserRound,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { SessionNavigation } from '@/features/authentication/components/session-navigation';
+import { openSearchTab } from '@/features/hotel-search/utils/open-search-tab';
 import { useSiteMessages } from '@/providers/use-site-messages';
 
 import { RegionalSelectors } from './regional-selectors';
@@ -29,198 +26,203 @@ import styles from './site-chrome.module.css';
 import { SiteLogo } from './site-logo';
 import { ThemeToggle } from './theme-toggle';
 
-type OpenDropdown = 'inspiration' | 'destinations' | null;
-
 export function SiteHeader() {
   const pathname = usePathname();
-  const isHotelResults = pathname === '/hotels' || pathname.startsWith('/preview/');
-  const { locale, dir, messages } = useSiteMessages();
-  const copy = messages.header;
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [openDropdown, setOpenDropdown] = useState<OpenDropdown>(null);
-  const headerRef = useRef<HTMLElement>(null);
-  const mobileButtonRef = useRef<HTMLButtonElement>(null);
+  // Changing pages, including browser Back, closes the previous page's menu.
+  return <HeaderNavigation key={pathname} pathname={pathname} />;
+}
 
-  function closeNavigation() {
-    setMobileOpen(false);
-    setOpenDropdown(null);
-  }
-
+function HeaderNavigation({ pathname }: { pathname: string }) {
+  const {
+    locale,
+    dir,
+    messages: { header: copy },
+  } = useSiteMessages();
+  const [open, setOpen] = useState(false);
+  const hotelTab = /^\/hotels\/[^/]+\/?$/.test(pathname);
+  const header = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    function handlePointerDown(event: PointerEvent) {
+    if (!open) return;
+    function dismiss(event: PointerEvent) {
       if (
         event.target instanceof Element &&
-        !headerRef.current?.contains(event.target) &&
-        !event.target.closest('[data-site-navigation-menu]')
+        !header.current?.contains(event.target) &&
+        !event.target.closest('[role="dialog"], [role="menu"]')
+      )
+        setOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !document.querySelector('[role="dialog"], [role="menu"]')
       ) {
-        setMobileOpen(false);
+        setOpen(false);
+        toggle.current?.focus();
       }
     }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || event.defaultPrevented || openDropdown) return;
-      if (mobileOpen) {
-        setMobileOpen(false);
-        mobileButtonRef.current?.focus();
-      }
-    }
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', escape);
     return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('keydown', escape);
     };
-  }, [mobileOpen, openDropdown]);
-
+  }, [open]);
+  const links = [
+    {
+      href: ['/', '/hotels', '/holidays'].includes(pathname)
+        ? pathname + '#flights-and-hotels'
+        : '/holidays',
+      label: 'Flights + Hotel',
+      Icon: Plane,
+      lang: 'en',
+    },
+    {
+      href:
+        pathname === '/' || pathname === '/hotels' || pathname === '/holidays'
+          ? pathname + '#hotels-only'
+          : '/hotels',
+      label: copy.hotels,
+      Icon: BedDouble,
+    },
+    { href: '/flights', label: 'Flights', Icon: Plane, lang: 'en' },
+    { href: '/destinations', label: copy.destinations, Icon: Compass },
+    { href: '/holiday-types', label: 'Holiday types', Icon: Luggage, lang: 'en' },
+    { href: '/help', label: copy.help, Icon: HelpCircle },
+  ];
   return (
     <header
-      ref={headerRef}
-      className={`${styles.header} ${isHotelResults ? styles.hotelHeader : ''}`}
+      ref={header}
+      className={styles.header}
+      data-holiday-deal={/^\/(?:holidays\/(?:\d+|l)|hotels\/[^/]+)\/?$/.test(pathname) || undefined}
+      data-hotel-tab={hotelTab || undefined}
       lang={locale}
       dir={dir}
     >
-      <div className={styles.topbar}>
-        <div className={styles.topbarInner}>
-          <Link href="/" className={styles.brand} aria-label={copy.home} onClick={closeNavigation}>
-            <SiteLogo preload />
-          </Link>
-          <div className={styles.benefits} aria-label={copy.benefitsLabel}>
-            <span>
-              <Sun size={17} aria-hidden="true" /> {copy.benefitStay}
-            </span>
-            <span>
-              <Check size={17} aria-hidden="true" /> {copy.benefitPricing}
-            </span>
-            <span>
-              <CalendarCheck size={17} aria-hidden="true" /> {copy.benefitTrip}
-            </span>
+      <div className={styles.topbarInner}>
+        <Link href="/" aria-label={copy.home} className={styles.brand}>
+          <SiteLogo preload />
+        </Link>
+        <nav
+          id="site-navigation"
+          aria-label={copy.mainNavigation}
+          className={`${styles.navigation} ${open ? styles.navigationOpen : ''}`}
+        >
+          <div className={styles.navLinks}>
+            {links.map(({ href, label, Icon, lang }) => (
+              <Link
+                key={href}
+                href={href}
+                lang={lang}
+                className={styles.navLink}
+                aria-current={
+                  pathname === href || pathname.startsWith(href + '/') ? 'page' : undefined
+                }
+                onClick={(event) => {
+                  openSearchTab(event);
+                  setOpen(false);
+                }}
+              >
+                <Icon size={17} aria-hidden="true" />
+                {label}
+              </Link>
+            ))}
+            <Link
+              className={`${styles.navLink} ${styles.mobileLink}`}
+              href="/favorites"
+              lang="en"
+              onClick={() => setOpen(false)}
+            >
+              <Heart size={17} aria-hidden="true" />
+              Saved hotels
+            </Link>
+            <Link
+              className={`${styles.navLink} ${styles.mobileLink}`}
+              href="/bookings"
+              onClick={() => setOpen(false)}
+            >
+              <CalendarDays size={17} aria-hidden="true" />
+              {copy.manageBooking}
+            </Link>
+            <Link
+              className={`${styles.navLink} ${styles.mobileLink}`}
+              href="/account"
+              onClick={() => setOpen(false)}
+            >
+              <UserRound size={17} aria-hidden="true" />
+              {copy.account}
+            </Link>
           </div>
-          <div className={styles.regionalActions}>
+          <div className={styles.mobilePreferences}>
+            <RegionalSelectors />
+            {hotelTab && <ThemeToggle />}
+          </div>
+        </nav>
+        {hotelTab && (
+          <div className={styles.hotelTools} lang="en">
+            <a href="#rooms">
+              <BedDouble aria-hidden="true" /> Room and board
+            </a>
+            <Link href="/bookings" prefetch={false}>
+              <CalendarDays aria-hidden="true" /> Your bookings
+            </Link>
+            <Link href="/help">
+              <Headphones aria-hidden="true" /> Travel support
+            </Link>
+          </div>
+        )}
+        <div className={styles.accountActions}>
+          <Link
+            className={styles.utility}
+            href="/favorites"
+            lang="en"
+            aria-label="Saved hotels"
+            title="Saved hotels"
+            aria-current={pathname === '/favorites' ? 'page' : undefined}
+          >
+            <Heart size={19} aria-hidden="true" />
+          </Link>
+          <Link
+            className={styles.utility}
+            href="/bookings"
+            title={copy.manageBooking}
+            aria-label={copy.manageBooking}
+            aria-current={pathname === '/bookings' ? 'page' : undefined}
+          >
+            <CalendarDays size={19} aria-hidden="true" />
+          </Link>
+          <div className={styles.desktopPreferences}>
             <RegionalSelectors />
           </div>
-          <div className={styles.accountActions}>
+          {hotelTab ? (
             <Link
-              className={styles.savedLink}
-              href="/#saved-destinations"
-              aria-label={copy.savedInspiration}
-              title={copy.savedInspiration}
-              onClick={closeNavigation}
+              href="/account"
+              prefetch={false}
+              className={styles.hotelAccount}
+              aria-label={copy.account}
             >
-              <Heart size={23} aria-hidden="true" />
+              <UserRound aria-hidden="true" />
             </Link>
-            <Link className={styles.manageLink} href="/bookings" onClick={closeNavigation}>
-              {copy.manageBooking}
-            </Link>
-            <SessionNavigation />
-            <ThemeToggle className="shrink-0 bg-transparent" />
-            <button
-              ref={mobileButtonRef}
-              type="button"
-              className={styles.mobileToggle}
-              aria-label={mobileOpen ? copy.closeNavigation : copy.openNavigation}
-              aria-expanded={mobileOpen}
-              aria-controls="site-navigation"
-              onClick={() => {
-                setMobileOpen(!mobileOpen);
-                setOpenDropdown(null);
-              }}
-            >
-              {mobileOpen ? <X size={23} /> : <Menu size={23} />}
-            </button>
-          </div>
+          ) : (
+            <>
+              <ThemeToggle />
+              <SessionNavigation />
+            </>
+          )}
+          <button
+            className={styles.mobileToggle}
+            ref={toggle}
+            type="button"
+            aria-label={open ? copy.closeNavigation : copy.openNavigation}
+            aria-expanded={open}
+            aria-controls="site-navigation"
+            onClick={() => setOpen(!open)}
+          >
+            {open ? <X size={22} /> : <Menu size={22} />}
+          </button>
         </div>
       </div>
-      <nav
-        id="site-navigation"
-        aria-label={copy.mainNavigation}
-        className={`${styles.navigation} ${mobileOpen ? styles.navigationOpen : ''}`}
-      >
-        <div className={styles.navigationInner}>
-          <div className={styles.primaryLinks}>
-            <div className={styles.dropdown}>
-              <DropdownMenu
-                dir={dir}
-                modal={false}
-                open={openDropdown === 'inspiration'}
-                onOpenChange={(open) => setOpenDropdown(open ? 'inspiration' : null)}
-              >
-                <DropdownMenuTrigger asChild>
-                  <button type="button" className={styles.navTrigger}>
-                    {copy.holidayInspiration} <ChevronDown size={15} aria-hidden="true" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="start"
-                  sideOffset={0}
-                  className={styles.dropdownPanel}
-                  lang={locale}
-                  data-site-navigation-menu=""
-                >
-                  <span className={styles.dropdownEyebrow}>{copy.getawayEyebrow}</span>
-                  <DropdownMenuItem asChild>
-                    <Link href="/#holiday-inspiration" onClick={closeNavigation}>
-                      <Sparkles size={18} aria-hidden="true" /> {copy.holidayIdeas}
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/#destinations" onClick={closeNavigation}>
-                      <Sun size={18} aria-hidden="true" /> {copy.placesToLove}
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/#saved-destinations" onClick={closeNavigation}>
-                      <Heart size={18} aria-hidden="true" /> {copy.yourSavedInspiration}
-                    </Link>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-            <div className={styles.dropdown}>
-              <DropdownMenu
-                dir={dir}
-                modal={false}
-                open={openDropdown === 'destinations'}
-                onOpenChange={(open) => setOpenDropdown(open ? 'destinations' : null)}
-              >
-                <DropdownMenuTrigger asChild>
-                  <button type="button" className={styles.navTrigger}>
-                    {copy.destinations} <ChevronDown size={15} aria-hidden="true" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="start"
-                  sideOffset={0}
-                  className={styles.dropdownPanel}
-                  lang={locale}
-                  data-site-navigation-menu=""
-                >
-                  <span className={styles.dropdownEyebrow}>{copy.destinationsEyebrow}</span>
-                  <DropdownMenuItem asChild>
-                    <Link href="/#destinations" onClick={closeNavigation}>
-                      {copy.exploreDestinations}
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link href="/hotels" onClick={closeNavigation}>
-                      {copy.searchByDestination}
-                    </Link>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-            <Link className={styles.navLink} href="/hotels" onClick={closeNavigation}>
-              {copy.hotels}
-            </Link>
-          </div>
-          <div className={styles.secondaryLinks}>
-            <Link className={styles.navLink} href="/#travel-help" onClick={closeNavigation}>
-              <HelpCircle size={16} aria-hidden="true" /> {copy.help}
-            </Link>
-            <Link className={styles.mobileManageLink} href="/bookings" onClick={closeNavigation}>
-              {copy.manageBooking}
-            </Link>
-          </div>
-        </div>
-      </nav>
     </header>
   );
 }

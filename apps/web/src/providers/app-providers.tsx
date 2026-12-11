@@ -5,12 +5,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 
 import { publicEnvironment } from '@/config/env';
+import { FavoritesProvider } from '@/features/account/components/favorites-provider';
 import { type ClerkLocalization, loadClerkLocale } from '@/features/authentication/clerk-locales';
 import { ApiError } from '@/services/api/api-client';
 
 import { usePageMessages } from './use-page-messages';
 
 const AuthenticationContext = createContext(false);
+const SignOutLabelContext = createContext('Sign out');
+
+export function useSignOutLabel() {
+  return useContext(SignOutLabelContext);
+}
+
 export function useAuthenticationEnabled() {
   return useContext(AuthenticationContext);
 }
@@ -36,15 +43,21 @@ function QueryScope({ children }: { children: ReactNode }) {
 function AuthenticatedQueries({ children }: { children: ReactNode }) {
   const { userId } = useAuth();
   // Remounting drops all cached personal data when the signed-in identity changes.
-  return <QueryScope key={userId ?? 'anonymous'}>{children}</QueryScope>;
+  return (
+    <QueryScope key={userId ?? 'anonymous'}>
+      <FavoritesProvider>{children}</FavoritesProvider>
+    </QueryScope>
+  );
 }
 
 function LocalizedAuthentication({
   children,
   initialLocalization,
+  nonce,
 }: {
   children: ReactNode;
   initialLocalization?: ClerkLocalization;
+  nonce?: string;
 }) {
   const {
     locale,
@@ -76,13 +89,17 @@ function LocalizedAuthentication({
       signInUrl="/sign-in"
       signUpUrl="/sign-up"
       localization={localization}
+      nonce={nonce}
+      afterSignOutUrl="/"
     >
       {languageError ? (
         <p role="status" className="p-3 text-sm">
           {app.serviceUnavailable}
         </p>
       ) : null}
-      <AuthenticatedQueries>{children}</AuthenticatedQueries>
+      <SignOutLabelContext.Provider value={localization?.userButton?.action__signOut || 'Sign out'}>
+        <AuthenticatedQueries>{children}</AuthenticatedQueries>
+      </SignOutLabelContext.Provider>
     </ClerkProvider>
   );
 }
@@ -91,15 +108,17 @@ export function AppProviders({
   children,
   authEnabled,
   initialLocalization,
+  nonce,
 }: {
   children: ReactNode;
   authEnabled: boolean;
   initialLocalization?: ClerkLocalization;
+  nonce?: string;
 }) {
   return (
     <AuthenticationContext.Provider value={authEnabled}>
       {authEnabled ? (
-        <LocalizedAuthentication initialLocalization={initialLocalization}>
+        <LocalizedAuthentication initialLocalization={initialLocalization} nonce={nonce}>
           {children}
         </LocalizedAuthentication>
       ) : (

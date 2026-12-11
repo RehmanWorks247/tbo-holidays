@@ -12,7 +12,7 @@ export const tboHotelCodeSchema = numericIdentifier.refine((value) => value !== 
 const roomIndex = numericIdentifier.transform(Number).refine((value) => value > 0);
 const text = z.string().max(100_000);
 const currency = z.string().regex(/^[A-Z]{3}$/);
-const decimal = z.union([
+export const tboDecimalSchema = z.union([
   z
     .number()
     .finite()
@@ -25,6 +25,7 @@ const decimal = z.union([
     .regex(/^\d{1,10}(?:\.\d{1,18})?$/)
     .refine((value) => Number(value) <= 2_000_000_000),
 ]);
+const decimal = tboDecimalSchema;
 
 /** Parse a hotel-local wall clock without assigning the execution host's timezone. */
 export function tboPolicyLocalDate(value: string): string | undefined {
@@ -178,7 +179,9 @@ export const tboPreBookResponseSchema = z.object({
 const starRating = z.union([
   z.number().int().min(0).max(5),
   z.enum(['OneStar', 'TwoStar', 'ThreeStar', 'FourStar', 'FiveStar']),
+  z.literal('All').transform(() => undefined),
 ]);
+const coordinate = z.union([z.string().max(100), z.number().finite()]).nullish();
 const staticHotel = z.object({
   HotelCode: tboHotelCodeSchema,
   HotelName: text.trim().min(1),
@@ -188,7 +191,9 @@ const staticHotel = z.object({
   CountryName: text.optional(),
   CountryCode: z
     .string()
-    .regex(/^[A-Z]{2}$/)
+    .trim()
+    .regex(/^(?:[a-zA-Z]{2})?$/)
+    .transform((value) => value.toUpperCase() || undefined)
     .optional(),
   HotelRating: starRating.optional(),
   Images: z.array(z.string().max(8_192)).optional(),
@@ -203,18 +208,74 @@ const staticHotel = z.object({
     .union([z.string().max(100), z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)])
     .optional(),
   Map: z.string().max(100).optional(),
+  Latitude: coordinate,
+  Longitude: coordinate,
   CheckInTime: z.string().max(100).optional(),
   CheckOutTime: z.string().max(100).optional(),
-  HotelWebsiteURL: z.url().optional(),
-  HotelWebsiteUrl: z.url().optional(),
+  // Website strings are unused catalogue metadata and can lack a URL scheme.
 });
-export const tboCatalogResponseSchema = z.object({
+export const tboEmptyHotelCatalogSchema = z.object({
+  Status: z.object({ Code: z.literal(500), Description: z.literal('No Hotels Found') }),
+  Hotels: z.array(z.never()).max(0).default([]),
+});
+export const tboCatalogResponseSchema = z.union([
+  z.object({
+    Status: successStatus,
+    Hotels: z.array(
+      staticHotel.extend({
+        HotelName: text.trim().nullish(),
+        // This field can contain the supplier directory's country name. Retain
+        // explicit non-ISO values so the city mapper can verify or isolate them.
+        CountryCode: z
+          .string()
+          .trim()
+          .max(150)
+          .transform((value) => value.toUpperCase() || undefined)
+          .optional(),
+      }),
+    ),
+  }),
+  tboEmptyHotelCatalogSchema,
+]);
+// Read the location evidence only for the documented single-property detail.
+export const tboNamedCountryDetailSchema = z.object({
   Status: successStatus,
-  Hotels: z.array(staticHotel),
+  HotelDetails: z.tuple([
+    z.looseObject({
+      HotelCode: tboHotelCodeSchema,
+      CityId: tboHotelCodeSchema,
+      CountryCode: z.string().trim().min(3).max(150),
+    }),
+  ]),
+});
+const staticRoom = z.object({
+  RoomId: numericIdentifier,
+  RoomName: text.trim().min(1),
+  RoomSize: text.nullish(),
+  RoomDescription: text.nullish(),
+  imageURL: z.array(z.string().max(8_192)).nullish(),
 });
 export const tboDetailsResponseSchema = z.object({
   Status: successStatus,
-  HotelDetails: z.array(staticHotel),
+  HotelDetails: z.array(
+    staticHotel.extend({
+      // One incomplete optional room must not make the property itself unavailable.
+      RoomDetails: z.array(staticRoom.nullable().catch(null)).nullish(),
+    }),
+  ),
+});
+
+// Staging can return a matching detail record with an empty hotel name.
+// Identity is still required before recording that the supplier has no name.
+export const tboUnnamedDetailsResponseSchema = z.object({
+  Status: successStatus,
+  HotelDetails: z.tuple([
+    staticHotel.pick({ HotelCode: true, CityId: true, CountryCode: true }).extend({
+      HotelName: z.string().trim().length(0).nullish(),
+      // TBO also returns "0" for the missing city on unnamed detail records.
+      CityId: z.union([tboHotelCodeSchema, z.literal('0').transform(() => undefined)]).optional(),
+    }),
+  ]),
 });
 
 export type TboRoom = z.infer<typeof tboRoomSchema>;

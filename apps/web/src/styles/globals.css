@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import 'react-day-picker/style.css';
+@import './typography.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -27,12 +28,14 @@
 
 :root {
   color-scheme: light;
-  --font-family: Arial, Helvetica, sans-serif;
+  --content-width: 1200px;
+  --font-family: 'Source Sans 3', 'Segoe UI', system-ui, sans-serif;
+  --font-editorial: 'Bricolage Grotesque', 'Source Sans 3', system-ui, sans-serif;
   --background: #ffffff;
   --foreground: #25241f;
   --card: #ffffff;
   --accent-brand: #00a7e1;
-  --primary: var(--accent-brand);
+  --primary: var(--text-link);
   --primary-foreground: #ffffff;
   --brand: #25241f;
   --muted: #f2f7f9;
@@ -49,9 +52,9 @@
   --text-link: #006b91;
   --image-overlay: linear-gradient(180deg, transparent 30%, rgb(16 35 46 / 74%));
   --shadow-card: 0 4px 20px rgb(16 35 46 / 8%);
-  --search-button: var(--primary);
+  --search-button: var(--accent-brand);
   --search-button-hover: #0099ce;
-  --search-button-foreground: var(--primary-foreground);
+  --search-button-foreground: #171713;
 }
 .dark {
   color-scheme: dark;
@@ -60,7 +63,7 @@
   --card: #22221d;
   --accent-brand: #00a7e1;
   --primary: var(--accent-brand);
-  --primary-foreground: #ffffff;
+  --primary-foreground: var(--background);
   --brand: #25241f;
   --muted: #232c31;
   --muted-foreground: #bab5a7;
@@ -92,7 +95,14 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-family);
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
+}
+/* Give page titles a common display face while keeping dense controls and prices in the UI face. */
+:where(main h1) {
+  font-family: var(--font-editorial);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 button,
 a,
@@ -165,4 +175,8 @@ summary:focus-visible {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+.site-main:has([data-home]) {
+  max-width: none;
+  padding: 0;
 }

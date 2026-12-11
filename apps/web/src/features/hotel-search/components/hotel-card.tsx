@@ -7,7 +7,6 @@ import {
   type MockHotelSearchRequest,
 } from '@hotel/contracts';
 import {
-  ArrowRight,
   Building2,
   CalendarDays,
   Check,
@@ -21,6 +20,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
 
+import { boardLabel } from '@/features/hotel-details/utils/board-label';
 import { serializeHotelSearch } from '@/features/hotel-search/utils/search-params';
 import { formatDate } from '@/lib/format-date';
 import { formatMoney } from '@/lib/format-money';
@@ -34,14 +34,22 @@ export function HotelCard({
   previewStay,
   priority = false,
   saved = false,
+  saving = false,
   onToggleSave,
+  comparison,
+  holidayQuery,
+  dealHref,
 }: {
   result: HotelSearchResult;
   search: MockHotelSearchRequest;
   previewStay?: HotelPreviewStay;
   priority?: boolean;
+  holidayQuery?: string;
+  dealHref?: string;
   saved?: boolean;
+  saving?: boolean;
   onToggleSave?: () => void;
+  comparison?: { selected: boolean; disabled: boolean; toggle: () => void };
 }) {
   const {
     messages: { results: messages },
@@ -51,14 +59,18 @@ export function HotelCard({
   const [imageIndex, setImageIndex] = useState(0);
   const [failedImage, setFailedImage] = useState<string>();
   const { hotel } = result;
-  const images = hotel.images.slice(0, 8);
+  const images = hotel.images;
   const activeImage = images[imageIndex] ?? images[0];
   const lowestRate = result.rates.reduce<HotelSearchResult['rates'][number] | undefined>(
     (lowest, rate) =>
       !lowest || rate.price.totalAmount < lowest.price.totalAmount ? rate : lowest,
     undefined,
   );
-  const hotelUrl = `/hotels/${encodeURIComponent(hotel.id)}?${serializeHotelSearch(search)}`;
+  const perTraveller =
+    search.filters?.priceBasis === 'per-traveller' ? lowestRate?.averagePerTraveller : undefined;
+  const hotelParams = new URLSearchParams(serializeHotelSearch(search));
+  if (holidayQuery) hotelParams.set('fromHolidays', holidayQuery);
+  const hotelUrl = dealHref ?? `/hotels/${encodeURIComponent(hotel.id)}?${hotelParams}`;
   const fullSearch = hotelSearchRequestSchema.safeParse(search);
   const isMock = hotel.source === 'mock';
   const stay = (isMock ? previewStay : undefined) ?? (fullSearch.success ? fullSearch.data : null);
@@ -111,13 +123,14 @@ export function HotelCard({
           )}
         </Link>
         {hotel.badges?.[0] ? <span className={styles.photoBadge}>{hotel.badges[0]}</span> : null}
-        {onToggleSave ? (
+        {onToggleSave && !isMock ? (
           <button
             type="button"
             className={`${styles.saveButton} ${saved ? styles.saved : ''}`}
             aria-label={`${saved ? 'Unsave' : 'Save'} ${hotel.name}`}
             aria-pressed={saved}
             onClick={onToggleSave}
+            disabled={saving}
           >
             <Heart size={21} aria-hidden="true" fill={saved ? 'currentColor' : 'none'} />
           </button>
@@ -224,7 +237,7 @@ export function HotelCard({
             {lowestRate?.mealType ? (
               <p className={styles.boardBasis} lang="und" dir="auto" translate="no">
                 <Utensils size={16} aria-hidden="true" />
-                <span>{lowestRate.mealType}</span>
+                <span>{boardLabel(lowestRate.mealType)}</span>
               </p>
             ) : null}
             {lowestRate ? (
@@ -242,10 +255,32 @@ export function HotelCard({
           <div className={styles.pricePanel}>
             {lowestRate ? (
               <>
-                <span className={styles.priceLabel} lang={isMock ? 'en' : undefined}>
-                  {isMock ? 'Sample stay from' : messages.fullStayFrom}
+                <span
+                  className={styles.priceLabel}
+                  lang={isMock || perTraveller !== undefined ? 'en' : undefined}
+                >
+                  {perTraveller !== undefined
+                    ? isMock
+                      ? 'Sample average per traveller from'
+                      : 'Average per traveller from'
+                    : isMock
+                      ? 'Sample stay from'
+                      : messages.fullStayFrom}
                 </span>
-                <p className={styles.price}>{formatMoney(lowestRate.price, locale)}</p>
+                <p className={styles.price}>
+                  {formatMoney(
+                    {
+                      currency: lowestRate.price.currency,
+                      totalAmount: perTraveller ?? lowestRate.price.totalAmount,
+                    },
+                    locale,
+                  )}
+                </p>
+                {perTraveller !== undefined ? (
+                  <p className={styles.priceNote} lang="en">
+                    {formatMoney(lowestRate.price, locale)} for the whole stay
+                  </p>
+                ) : null}
                 {guests !== undefined ? (
                   <p className={styles.priceNote} lang="en">
                     {sampleGuests ? 'Sample: ' : ''}
@@ -260,12 +295,29 @@ export function HotelCard({
                 ) : null}
               </>
             ) : null}
-            <Link href={hotelUrl} className={styles.viewButton}>
-              {!lowestRate ? 'View hotel' : locale === 'en-US' ? 'View deal' : messages.viewRooms}
-              <ArrowRight size={18} aria-hidden="true" />
-            </Link>
           </div>
         </div>
+        <Link href={hotelUrl} className={styles.dealButton}>
+          {dealHref
+            ? 'View deal'
+            : !lowestRate
+              ? 'View hotel'
+              : locale.startsWith('en')
+                ? 'View deal'
+                : messages.viewRooms}
+        </Link>
+        {comparison ? (
+          <label className={styles.compare} lang="en">
+            <input
+              type="checkbox"
+              aria-label={`Compare ${hotel.name}`}
+              checked={comparison.selected}
+              disabled={comparison.disabled}
+              onChange={comparison.toggle}
+            />
+            Compare
+          </label>
+        ) : null}
         <p className={styles.priceDisclaimer} lang="en">
           {hotel.source === 'mock'
             ? 'Demo price, reviews & photos · booking unavailable'

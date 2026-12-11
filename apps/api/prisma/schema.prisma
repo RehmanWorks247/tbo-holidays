@@ -42,9 +42,30 @@ enum RefundStatus {
 }
 
 enum OutboxKind {
+  FLIGHT_FULFILLMENT
+  FLIGHT_STATUS_CHECK
+  FLIGHT_RELEASE
+  FLIGHT_RELEASE_CHECK
+  FLIGHT_TICKET_REFUND
+  FLIGHT_PAYMENT_EMAIL
+  PACKAGE_OFFER_EMAIL
+  PACKAGE_REQUEST_EMAIL
+  PACKAGE_OUTCOME_EMAIL
+  PACKAGE_DOCUMENT_EMAIL
+  PACKAGE_PAYMENT_EMAIL
+  PACKAGE_REFUND_EMAIL
+  FLIGHT_REFUND_EMAIL
+  FLIGHT_CANCELLATION_EMAIL
+  FLIGHT_CHECKOUT_EXPIRY
+  FLIGHT_TICKET_EMAIL
   BOOKING_FULFILLMENT
   BOOKING_STATUS_CHECK
   BOOKING_CONFIRMATION_EMAIL
+  BOOKING_REQUEST_REPLY_EMAIL
+  PAYMENT_RECEIPT_EMAIL
+  REFUND_STATUS_EMAIL
+  BOOKING_CANCELLATION
+  BOOKING_CANCELLATION_EMAIL
   PAYMENT_RECONCILIATION
   REFUND_PROCESSING
 }
@@ -61,6 +82,10 @@ model User {
   customerProfile CustomerProfile?
   bookings        Booking[]
   priceQuotes     PriceQuote[]
+  flightQuotes FlightQuote[]
+  flightBookings FlightBooking[]
+  holidayEnquiries HolidayEnquiry[]
+  savedHolidays   SavedHoliday[]
   favorites       HotelFavorite[]
   auditLogs       AuditLog[]
 }
@@ -113,45 +138,50 @@ model PriceQuote {
 }
 
 model Booking {
-  id                  String         @id @default(uuid()) @db.Uuid
-  userId              String         @db.Uuid
-  quoteId             String         @unique @db.Uuid
-  idempotencyKey      String         @db.VarChar(128)
-  requestHash         String         @db.VarChar(64)
-  supplier            String
-  supplierBookingId   String?
-  confirmationNumber  String?
-  hotelCode           String
-  hotelName           String
-  checkIn             DateTime       @db.Date
-  checkOut            DateTime       @db.Date
-  currency            String         @db.VarChar(3)
-  baseAmount          Int
-  taxAmount           Int
-  feeAmount           Int
-  markupAmount        Int
-  discountAmount      Int
-  totalAmount         Int
-  pricingSnapshot     Json
-  policySnapshot      Json
-  customerSnapshot    Json?
-  occupancySnapshot   Json
-  bookingStatus       BookingStatus  @default(BOOKING_PENDING)
-  paymentStatus       PaymentStatus  @default(PAYMENT_PENDING)
-  guestsCapturedAt    DateTime?
-  supplierAttemptedAt DateTime?
-  confirmedAt         DateTime?
-  failureCode         String?
-  version             Int            @default(0)
-  createdAt           DateTime       @default(now())
-  updatedAt           DateTime       @updatedAt
-  user                User           @relation(fields: [userId], references: [id], onDelete: Restrict)
-  quote               PriceQuote     @relation(fields: [quoteId], references: [id], onDelete: Restrict)
-  guests              BookingGuest[]
-  rooms               BookingRoom[]
-  payments            Payment[]
-  refunds             Refund[]
-  auditLogs           AuditLog[]
+  serviceRequests         BookingRequest[]
+  id                      String                 @id @default(uuid()) @db.Uuid
+  userId                  String                 @db.Uuid
+  quoteId                 String                 @unique @db.Uuid
+  idempotencyKey          String                 @db.VarChar(128)
+  requestHash             String                 @db.VarChar(64)
+  supplier                String
+  supplierReferenceId     String?                @unique
+  supplierBookingId       String?
+  confirmationNumber      String?
+  hotelCode               String
+  hotelName               String
+  checkIn                 DateTime               @db.Date
+  checkOut                DateTime               @db.Date
+  currency                String                 @db.VarChar(3)
+  baseAmount              Int
+  taxAmount               Int
+  feeAmount               Int
+  markupAmount            Int
+  discountAmount          Int
+  totalAmount             Int
+  pricingSnapshot         Json
+  policySnapshot          Json
+  customerSnapshot        Json?
+  occupancySnapshot       Json
+  bookingStatus           BookingStatus          @default(BOOKING_PENDING)
+  paymentStatus           PaymentStatus          @default(PAYMENT_PENDING)
+  guestsCapturedAt        DateTime?
+  supplierAttemptedAt     DateTime?
+  hotelConfirmationNumber String?
+  confirmedAt             DateTime?
+  failureCode             String?
+  version                 Int                    @default(0)
+  createdAt               DateTime               @default(now())
+  updatedAt               DateTime               @updatedAt
+  user                    User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  quote                   PriceQuote             @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  guests                  BookingGuest[]
+  rooms                   BookingRoom[]
+  payments                Payment[]
+  refunds                 Refund[]
+  auditLogs               AuditLog[]
+  cancellation            BookingCancellation?
+  notifications           NotificationDelivery[]
 
   @@unique([userId, idempotencyKey])
   @@unique([supplier, supplierBookingId])
@@ -190,7 +220,12 @@ model BookingRoom {
 
 model Payment {
   id                     String         @id @default(uuid()) @db.Uuid
-  bookingId              String         @db.Uuid
+  packageOfferId String? @unique @db.Uuid
+  packageOffer TboPackageOffer? @relation(fields: [packageOfferId], references: [id], onDelete: Restrict)
+  merchantAccountId String? @db.VarChar(128)
+  bookingId              String?        @db.Uuid
+  flightBookingId        String?        @unique @db.Uuid
+  flightBooking          FlightBooking? @relation(fields: [flightBookingId], references: [id], onDelete: Restrict)
   provider               String
   providerPaymentId      String?
   idempotencyKey         String         @db.VarChar(128)
@@ -200,10 +235,11 @@ model Payment {
   status                 PaymentStatus  @default(PAYMENT_PENDING)
   checkoutUrl            String?
   checkoutExpiresAt      DateTime?
+  captureDispatchedAt    DateTime?
   requiresReconciliation Boolean        @default(false)
   createdAt              DateTime       @default(now())
   updatedAt              DateTime       @updatedAt
-  booking                Booking        @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  booking                Booking?       @relation(fields: [bookingId], references: [id], onDelete: Restrict)
   events                 PaymentEvent[]
   refunds                Refund[]
 
@@ -228,31 +264,39 @@ model PaymentEvent {
 }
 
 model Refund {
-  id               String       @id @default(uuid()) @db.Uuid
-  bookingId        String       @db.Uuid
-  paymentId        String       @db.Uuid
+  id               String         @id @default(uuid()) @db.Uuid
+  packageOfferId String? @db.Uuid
+  packageOffer TboPackageOffer? @relation(fields: [packageOfferId], references: [id], onDelete: Restrict)
+  settlementReference String? @db.VarChar(120)
+  bookingId        String?        @db.Uuid
+  paymentId        String         @db.Uuid
+  flightBookingId  String?        @db.Uuid
+  flightBooking    FlightBooking? @relation(fields: [flightBookingId], references: [id], onDelete: Restrict)
   providerRefundId String?
-  idempotencyKey   String       @unique
+  idempotencyKey   String         @unique
   amount           Int
-  currency         String       @db.VarChar(3)
+  currency         String         @db.VarChar(3)
   reason           String
-  status           RefundStatus @default(PENDING)
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
-  booking          Booking      @relation(fields: [bookingId], references: [id], onDelete: Restrict)
-  payment          Payment      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  attemptedAt      DateTime?
+  lastError        String?
+  status           RefundStatus   @default(PENDING)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  booking          Booking?       @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  payment          Payment        @relation(fields: [paymentId], references: [id], onDelete: Restrict)
 
   @@index([status, updatedAt])
 }
 
 model HotelFavorite {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @db.Uuid
-  supplier  String
-  hotelCode String
-  hotelName String
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  supplier      String
+  hotelCode     String
+  hotelName     String
+  hotelSnapshot Json     @default("{}")
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, supplier, hotelCode])
 }
@@ -352,13 +396,17 @@ model MockRate {
 // in this catalogue. Public DTOs are validated independently of these records.
 model TboCountry {
   scope                   String           @db.VarChar(64)
+  active                  Boolean          @default(true)
   code                    String           @db.VarChar(2)
   name                    String           @db.VarChar(150)
   destinationsRefreshedAt DateTime?
   updatedAt               DateTime         @updatedAt
   destinations            TboDestination[]
 
+  lastSeenSyncRunId String? @db.Uuid
+
   @@id([scope, code])
+  @@index([scope, lastSeenSyncRunId])
 }
 
 model TboDestination {
@@ -372,8 +420,12 @@ model TboDestination {
   updatedAt         DateTime   @updatedAt
   country           TboCountry @relation(fields: [scope, countryCode], references: [scope, code], onDelete: Restrict)
   hotels            TboHotel[]
+  hotelMemberships  TboHotelDestination[]
+
+  lastSeenSyncRunId String? @db.Uuid
 
   @@id([scope, id])
+  @@index([scope, lastSeenSyncRunId])
   @@index([scope, countryCode, active])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
   @@index([searchText(ops: raw("text_pattern_ops"))], map: "TboDestination_searchText_prefix_idx")
@@ -392,9 +444,315 @@ model TboHotel {
   detailsRefreshedAt DateTime?
   updatedAt          DateTime       @updatedAt
   destination        TboDestination @relation(fields: [scope, destinationId], references: [scope, id], onDelete: Restrict)
+  memberships        TboHotelDestination[]
+
+  lastSeenSyncRunId String? @db.Uuid
 
   @@id([scope, id])
+  @@index([scope, lastSeenSyncRunId])
   @@index([scope, destinationId, active])
   @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
   @@index([searchText(ops: raw("text_pattern_ops"))], map: "TboHotel_searchText_prefix_idx")
+}
+
+model TboHotelDestination {
+  scope             String         @db.VarChar(64)
+  hotelId           String         @db.VarChar(16)
+  destinationId     String         @db.VarChar(16)
+  active            Boolean        @default(true)
+  lastSeenSyncRunId String?        @db.Uuid
+  hotel             TboHotel       @relation(fields: [scope, hotelId], references: [scope, id], onDelete: Cascade)
+  destination       TboDestination @relation(fields: [scope, destinationId], references: [scope, id], onDelete: Cascade)
+
+  @@id([scope, hotelId, destinationId])
+  @@index([scope, destinationId, active])
+  @@index([scope, lastSeenSyncRunId])
+}
+
+model TboCatalogSyncSchedule {
+  scope           String    @id @db.VarChar(64)
+  nextRunAt       DateTime  @default(now())
+  nextDispatchAt  DateTime  @default(now())
+  lastSucceededAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model TboCatalogSyncRun {
+  id           String               @id @default(uuid()) @db.Uuid
+  scope        String               @db.VarChar(64)
+  scheduledFor DateTime
+  status       String               @default("RUNNING") @db.VarChar(20)
+  startedAt    DateTime             @default(now())
+  completedAt  DateTime?
+  lastError    String?              @db.VarChar(100)
+  updatedAt    DateTime             @updatedAt
+  tasks        TboCatalogSyncTask[]
+
+  @@unique([scope, scheduledFor])
+  @@index([scope, status])
+}
+
+model TboCatalogSyncTask {
+  id             String            @id @default(uuid()) @db.Uuid
+  runId          String            @db.Uuid
+  kind           String            @db.VarChar(20)
+  targetId       String            @db.VarChar(16)
+  sourceCityIds  String[]          @default([]) @db.VarChar(16)
+  unresolvedCityIds String[]       @default([]) @db.VarChar(16)
+  status         String            @default("PENDING") @db.VarChar(20)
+  attempts       Int               @default(0)
+  availableAt    DateTime          @default(now())
+  leaseToken     String?           @db.Uuid
+  leaseExpiresAt DateTime?
+  lastError      String?           @db.VarChar(100)
+  completedAt    DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  run            TboCatalogSyncRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, kind, targetId])
+  @@index([runId, status, availableAt])
+  @@index([runId, status, createdAt, id], map: "TboCatalogSyncTask_claim_order_idx")
+  @@index([status, leaseExpiresAt])
+}
+
+model BookingCancellation {
+  id                    String    @id @default(uuid()) @db.Uuid
+  bookingId             String    @unique @db.Uuid
+  status                String    @default("requested") @db.VarChar(20)
+  requestedAt           DateTime  @default(now())
+  attemptedAt           DateTime?
+  completedAt           DateTime?
+  penaltyAmount         Int?
+  refundAmount          Int?
+  acceptedPenaltyAmount Int?
+  penaltyExpiresAt DateTime?
+  lastError             String?
+  booking               Booking   @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+}
+
+model NotificationDelivery {
+  id                String         @id @default(uuid()) @db.Uuid
+  packageOfferId String? @db.Uuid
+  packageOffer TboPackageOffer? @relation(fields: [packageOfferId], references: [id], onDelete: Restrict)
+  bookingId         String?        @db.Uuid
+  kind              String         @db.VarChar(40)
+  dedupeKey         String         @unique
+  providerMessageId String?        @unique
+  status            String         @default("pending") @db.VarChar(20)
+  attemptedAt       DateTime?
+  sentAt            DateTime?
+  deliveredAt       DateTime?
+  lastError         String?
+  lastEventAt       DateTime?
+  lastEventId       String?
+  payload           Json?
+  leaseExpiresAt    DateTime?
+  createdAt         DateTime       @default(now())
+  flightBookingId   String?        @db.Uuid
+  flightBooking     FlightBooking? @relation(fields: [flightBookingId], references: [id], onDelete: Restrict)
+  booking           Booking?       @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+}
+
+model SavedHoliday {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  planKey   String   @db.VarChar(64)
+  plan      Json
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, planKey])
+  @@index([userId, createdAt])
+}
+
+model HolidayEnquiry {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  planKey      String    @db.VarChar(64)
+  plan         Json
+  reply        String?   @db.VarChar(2000)
+  answeredAt   DateTime?
+  createdAt    DateTime  @default(now())
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  packageOffers TboPackageOffer[]
+
+  @@unique([userId, planKey])
+  @@index([answeredAt, createdAt])
+  @@index([userId, createdAt])
+}
+
+enum FlightBookingStatus {
+  AWAITING_PAYMENT
+  AWAITING_FULFILLMENT
+  BOOKING
+  HELD
+  TICKETING
+  TICKETED
+  REVIEW_REQUIRED
+  FAILED
+  CANCELLED
+}
+
+model FlightQuote {
+  id                      String         @id @default(uuid()) @db.Uuid
+  supplierEnvironment     String         @default("staging")
+  userId                  String         @db.Uuid
+  supplierScope           String
+  supplierReference       String
+  reconciliationReference String
+  criteria                Json
+  itinerary               Json
+  pricingSnapshot         Json
+  fareRules               Json
+  services                Json
+  isLcc                   Boolean
+  refundable              Boolean
+  passportRequired        Boolean
+  bookingSupported        Boolean
+  expiresAt               DateTime
+  consumedAt              DateTime?
+  createdAt               DateTime       @default(now())
+  user                    User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  booking                 FlightBooking?
+
+  @@index([userId, expiresAt])
+}
+
+model FlightBooking {
+  serviceRequests         BookingRequest[]
+  id                      String                 @id @default(uuid()) @db.Uuid
+  userId                  String                 @db.Uuid
+  quoteId                 String                 @unique @db.Uuid
+  idempotencyKey          String                 @db.Uuid
+  requestHash             String                 @db.VarChar(64)
+  reconciliationReference String                 @unique
+  currency                String                 @db.VarChar(3)
+  totalAmount             Int
+  travellers              Json
+  contact                 Json
+  paymentStatus           PaymentStatus          @default(PAYMENT_PENDING)
+  status                  FlightBookingStatus    @default(AWAITING_PAYMENT)
+  version                 Int                    @default(0)
+  supplierReference       String?
+  supplierBookingId       String?
+  pnr                     String?
+  bookAttemptedAt         DateTime?
+  ticketAttemptedAt       DateTime?
+  tickets                 Json?
+  cancellation            FlightCancellation?
+  failureCode             String?
+  createdAt               DateTime               @default(now())
+  updatedAt               DateTime               @updatedAt
+  quote                   FlightQuote            @relation(fields: [quoteId], references: [id], onDelete: Restrict)
+  user                    User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  notifications           NotificationDelivery[]
+  payments                Payment[]
+  refunds                 Refund[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([status, updatedAt])
+}
+
+model FlightCancellation {
+  bookingId       String        @id @db.Uuid
+  status          String        @default("requested")
+  requestedAt     DateTime      @default(now())
+  quoteId         String?       @db.Uuid
+  penaltyAmount   Int?
+  expiresAt       DateTime?
+  quoteReference  String?
+  refundQuoteId   String?       @db.Uuid
+  refundQuoteRef  String?
+  refundCredit    Int?
+  automatedRefund Boolean       @default(false)
+  refundReceipt   Json?
+  acceptedAt      DateTime?
+  attemptedAt     DateTime?
+  operatorId      String?       @db.Uuid
+  confirmedAt     DateTime?
+  finalReference  String?
+  refundAmount    Int?
+  booking         FlightBooking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+
+  @@index([status, requestedAt])
+}
+model BookingRequest {
+  id             String         @id @default(uuid()) @db.Uuid
+  bookingId      String?        @db.Uuid
+  flightBookingId String?       @db.Uuid
+  packageOfferId String?       @db.Uuid
+  packageOffer   TboPackageOffer? @relation(fields: [packageOfferId], references: [id], onDelete: Cascade)
+  requestKey     String         @unique @db.VarChar(64)
+  category       String         @db.VarChar(20)
+  message        String         @db.VarChar(2000)
+  reply          String?        @db.VarChar(2000)
+  createdAt      DateTime       @default(now())
+  answeredAt     DateTime?
+  hotel          Booking?       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  flight         FlightBooking? @relation(fields: [flightBookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, createdAt])
+  @@index([flightBookingId, createdAt])
+  @@index([packageOfferId, createdAt])
+  @@index([answeredAt, createdAt])
+}
+
+// Immutable agency-verified TBO portal quote. Supplier identifiers and costs are staff-only.
+model TboPackageOffer {
+  id                    String         @id @default(uuid()) @db.Uuid
+  enquiryId             String         @db.Uuid
+  enquiry               HolidayEnquiry @relation(fields: [enquiryId], references: [id], onDelete: Restrict)
+  version               Int
+  supplierEnvironment   String         @db.VarChar(10)
+  supplierAccountId     String?        @db.VarChar(120)
+  supplierReference     String         @db.VarChar(120)
+  quoteHash             String         @db.VarChar(64)
+  currency              String         @db.VarChar(3)
+  netAmount             Int
+  markupAmount          Int
+  totalAmount           Int
+  includesFlights       Boolean
+  inclusions            String         @db.VarChar(2000)
+  exclusions            String         @db.VarChar(2000)
+  cancellationTerms     String         @db.VarChar(2000)
+  expiresAt             DateTime
+  createdAt             DateTime       @default(now())
+  status                String         @default("offered") @db.VarChar(12)
+  requestedAt           DateTime?
+  completedAt           DateTime?
+  contactEmail          String?        @db.VarChar(254)
+  confirmationReference String?        @db.VarChar(120)
+  customerReference     String?        @db.VarChar(120)
+  unavailableReason     String?        @db.VarChar(2000)
+
+  documents PackageDocument[]
+  requests BookingRequest[]
+  payment Payment?
+  refunds Refund[]
+  notifications NotificationDelivery[]
+
+  @@unique([enquiryId, version])
+  @@unique([supplierEnvironment, supplierAccountId, confirmationReference], map: "TboPackageOffer_issuing_confirmation_key")
+  @@index([status, requestedAt])
+}
+
+model PackageDocument {
+  id             String          @id @default(uuid()) @db.Uuid
+  packageOfferId String          @db.Uuid
+  packageOffer   TboPackageOffer @relation(fields:[packageOfferId],references:[id],onDelete:Restrict)
+  title          String          @db.VarChar(100)
+  kind           String          @db.VarChar(16)
+  digest         String          @db.VarChar(64)
+  content        Bytes
+  createdAt      DateTime        @default(now())
+  withdrawnAt    DateTime?
+
+  @@unique([packageOfferId,digest])
+  @@index([packageOfferId,createdAt])
 }

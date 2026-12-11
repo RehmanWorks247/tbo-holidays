@@ -1,0 +1,26 @@
+$kind: http-request
+name: Read property and room details
+order: 1000
+method: GET
+url: '{{baseUrl}}/hotels/{{hotelId}}'
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Property offers validated room descriptions and photos", () => {
+        pm.response.to.have.status(200);
+        const hotel = pm.response.json().data;
+        pm.expect(hotel.id).to.equal(pm.variables.get('hotelId'));
+        pm.expect(hotel.roomTypes).to.be.an('array').that.is.not.empty;
+        const keys = new Set();
+        hotel.roomTypes.forEach(room => {
+          pm.expect(Object.keys(room)).to.include.members(['key','name','images']);
+          pm.expect(Object.keys(room).every(k => ['key','name','images','description','size'].includes(k))).to.be.true;
+          pm.expect(room.key).to.match(/^[a-f0-9]{32}$/);
+          pm.expect(room.name).to.be.a('string').that.is.not.empty;
+          pm.expect(room.images).to.be.an('array');
+          pm.expect(room.images.every(url => /^https:\/\//.test(url))).to.be.true;
+          keys.add(room.key);
+        });
+        pm.expect(keys.size).to.equal(hotel.roomTypes.length);
+      });

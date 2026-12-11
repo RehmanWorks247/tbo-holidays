@@ -66,6 +66,10 @@ export class PricingService {
     expiresAt?: Date;
   }) {
     const price = this.calculateBookingTotal(input.rate.price);
+    const supplierEnvironment =
+      input.supplier === 'TBO'
+        ? this.config.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true })
+        : undefined;
     return this.db.priceQuote.create({
       data: {
         userId: input.userId,
@@ -89,7 +93,7 @@ export class PricingService {
           calculatedAt: new Date().toISOString(),
         },
         policySnapshot: supplierPolicySnapshot(input.rate),
-        supplierMetadata: {},
+        supplierMetadata: supplierEnvironment ? { supplierEnvironment } : {},
         expiresAt: new Date(
           Math.min(
             Date.now() + this.config.get('QUOTE_TTL_SECONDS', { infer: true }) * 1000,

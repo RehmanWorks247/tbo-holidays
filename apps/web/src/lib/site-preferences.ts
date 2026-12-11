@@ -15,7 +15,7 @@ export type SitePreferences = z.infer<typeof sitePreferencesSchema>;
 
 export const SITE_PREFERENCES_STORAGE_KEY = 'tbo-site-preferences';
 export const SITE_LOCALE_COOKIE_NAME = 'tbo-locale';
-export const DEFAULT_SITE_PREFERENCES: SitePreferences = { currency: 'USD', locale: 'en-US' };
+export const DEFAULT_SITE_PREFERENCES: SitePreferences = { currency: 'GBP', locale: 'en-GB' };
 
 export function parseStoredSitePreferences(value: string | null): {
   preferences: SitePreferences;
@@ -40,7 +40,7 @@ export function parseStoredSitePreferences(value: string | null): {
 export function replaceCurrencyInUrl(
   url: string,
   currency: Currency,
-  fallbackCurrency: Currency = 'USD',
+  fallbackCurrency: Currency = DEFAULT_SITE_PREFERENCES.currency,
 ): string {
   const hashIndex = url.indexOf('#');
   const hash = hashIndex === -1 ? '' : url.slice(hashIndex);

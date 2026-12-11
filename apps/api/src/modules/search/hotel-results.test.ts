@@ -91,6 +91,52 @@ describe('live inventory filtering', () => {
     expect(result.metadata?.total).toBe(ids.length);
   });
 
+  it('compares the rounded stay average across all rooms, adults and children on one eligible rate', () => {
+    const rooms = [
+      { adults: 2, childrenAges: [8] },
+      { adults: 1, childrenAges: [] },
+    ];
+    const rates = [
+      offer('breakfast', 10002, 'BreakFast', true),
+      offer('room-only', 8000, 'Room_Only', false),
+    ];
+    const inventory = [
+      { hotel: { id: 'T', name: 'Two rooms', images: [], facilities: [] }, rates },
+    ];
+    const average = { priceBasis: 'per-traveller' as const, mealTypes: ['BreakFast'] };
+    const match = browseHotelResults(
+      inventory,
+      { rooms, filters: { ...average, minPrice: 2501, maxPrice: 2501 } },
+      'live',
+      'City',
+    );
+    expect(match.hotels[0]?.rates).toMatchObject([
+      { rateId: 'breakfast', averagePerTraveller: 2501, price: { totalAmount: 10002 } },
+    ]);
+    expect(match.metadata?.facets).toMatchObject({
+      minPrice: 8000,
+      maxPrice: 10002,
+      minAveragePerTraveller: 2000,
+      maxAveragePerTraveller: 2501,
+    });
+    expect(
+      browseHotelResults(
+        inventory,
+        { rooms, filters: { ...average, maxPrice: 2500 } },
+        'live',
+        'City',
+      ).hotels,
+    ).toEqual([]);
+    expect(
+      browseHotelResults(inventory, { rooms, filters: { maxPrice: 2501 } }, 'live', 'City').hotels,
+    ).toEqual([]);
+    expect(
+      browseHotelResults(inventory, { rooms: [{ adults: 1, childrenAges: [] }] }, 'live', 'City')
+        .hotels[0]?.rates[1]?.averagePerTraveller,
+    ).toBe(10002);
+    expect(rates[0]).not.toHaveProperty('averagePerTraveller');
+  });
+
   it('requires meal, refundability and budget to match the same bookable rate', () => {
     const breakfast = browseHotelResults(
       inventory,
@@ -107,6 +153,56 @@ describe('live inventory filtering', () => {
       'City',
     );
     expect(incompatible.hotels).toEqual([]);
+  });
+
+  it('counts offers, transfers and room amenities once per hotel, then requires one eligible rate', () => {
+    const example = structuredClone(inventory);
+    const [breakfast, basic] = example[0]!.rates;
+    const terms = {
+      roomNames: ['Double'],
+      amenities: ['Balcony', 'Balcony'],
+      promotions: ['Welcome drink'],
+      withTransfers: true,
+      rateConditions: [],
+      supplements: [],
+    };
+    breakfast!.terms = terms;
+    basic!.terms = { ...terms, amenities: ['Kitchenette'], withTransfers: false };
+    const matching = browseHotelResults(
+      example,
+      { filters: { transfersIncluded: true, roomAmenities: ['Balcony'], specialOffers: true } },
+      'live',
+      'City',
+    );
+    expect(matching.hotels.map((item) => item.rates.map((rate) => rate.rateId))).toEqual([
+      ['breakfast'],
+    ]);
+    expect(matching.metadata?.facets).toMatchObject({
+      transfersCount: 1,
+      specialOfferCount: 1,
+      roomAmenities: [
+        { value: 'Balcony', count: 1 },
+        { value: 'Kitchenette', count: 1 },
+      ],
+    });
+    expect(
+      browseHotelResults(
+        example,
+        { filters: { transfersIncluded: true, roomAmenities: ['Kitchenette'] } },
+        'live',
+        'City',
+      ).hotels,
+    ).toEqual([]);
+    expect(
+      browseHotelResults(example, { sort: 'beach-distance' }, 'live', 'City').hotels.map(
+        (item) => item.hotel.id,
+      ),
+    ).toEqual(['200', '100', '300']);
+    expect(
+      browseHotelResults(example, { sort: 'name' }, 'live', 'City').hotels.map(
+        (item) => item.hotel.id,
+      ),
+    ).toEqual(['100', '200', '300']);
   });
 
   it('sorts by the cheapest matching rate before pagination with deterministic ties', () => {

@@ -3,9 +3,11 @@
 import {
   ArrowRight,
   CalendarDays,
-  Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Heart,
+  Map as MapIcon,
   MapPin,
   Plane,
   PlaneLanding,
@@ -20,8 +22,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import {
   Dialog,
@@ -31,8 +32,19 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import {
+  holidayResultsHref,
+  type HolidaySearchDraft,
+  type HolidaySort,
+  previewEnquiryHref,
+} from '@/features/holidays/holiday-search-draft';
+import { addNights, travelDate } from '@/features/holidays/itinerary';
+import {
+  canonicalSampleAirport,
   getPreviewFlight,
-  getPreviewPackageTotal,
+  matchingPreviewFlights,
+  previewAirports,
+  previewPackageAvailable,
+  previewStayPrice,
 } from '@/features/hotel-search/data/preview-flights';
 import {
   previewDestinations,
@@ -40,21 +52,54 @@ import {
   previewHref,
   previewMoney,
   type PreviewStay,
+  previewStaySchema,
   readPreviewStay,
 } from '@/features/hotel-search/data/preview-hotels';
+import { updateShoppingUrl, useShoppingParams } from '@/lib/use-shopping-params';
 
 import styles from './preview-hotel-results.module.css';
 import { PreviewSearchForm } from './preview-search-form';
 
 type PreviewHotel = (typeof previewHotels)[number];
 type PreviewRoom = PreviewHotel['rooms'][number];
-type Sort = 'recommended' | 'price-low' | 'price-high' | 'rating';
 
-function lowestRoom(hotel: PreviewHotel, refundableOnly = false): PreviewRoom | undefined {
+const boardOptions = [
+  'All inclusive',
+  'Full board',
+  'Breakfast and dinner',
+  'Breakfast included',
+  'Self catering',
+  'Room only',
+];
+const facilityOptions = [...new Set(previewHotels.flatMap((hotel) => hotel.facilities))].sort();
+const facilityGroups = [
+  { name: 'Facilities', options: facilityOptions.filter((item) => item !== 'Outdoor pool') },
+  { name: 'Pool', options: facilityOptions.filter((item) => item === 'Outdoor pool') },
+];
+
+function FilterGroup({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className={styles.filterGroup} aria-label={title} open>
+      <summary>
+        {title} <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      {children}
+    </details>
+  );
+}
+
+function lowestRoom(
+  hotel: PreviewHotel,
+  refundableOnly: boolean,
+  boards: string[],
+): PreviewRoom | undefined {
   return hotel.rooms
-    .filter((room) => !refundableOnly || room.refundable)
+    .filter(
+      (room) =>
+        (!refundableOnly || room.refundable) && (!boards.length || boards.includes(room.board)),
+    )
     .reduce<PreviewRoom | undefined>(
-      (lowest, room) => (!lowest || room.totalMinor < lowest.totalMinor ? room : lowest),
+      (lowest, room) => (!lowest || room.weekPriceMinor < lowest.weekPriceMinor ? room : lowest),
       undefined,
     );
 }
@@ -64,14 +109,12 @@ function resultPrice(
   stay: PreviewStay,
   room: PreviewRoom | undefined,
 ): number {
-  if (!room) return 0;
-  if (stay.product === 'hotel') return room.totalMinor;
-  const baseRoom = lowestRoom(hotel);
-  return getPreviewPackageTotal(hotel, stay) + room.totalMinor - (baseRoom?.totalMinor ?? 0);
+  return room ? previewStayPrice(hotel, room, stay).total : 0;
 }
 
 function FlightsIncluded({ hotel, stay }: { hotel: PreviewHotel; stay: PreviewStay }) {
   const flight = getPreviewFlight(hotel, stay);
+  if (!flight) return null;
   return (
     <details className={styles.flights}>
       <summary>
@@ -97,7 +140,9 @@ function FlightsIncluded({ hotel, stay }: { hotel: PreviewHotel; stay: PreviewSt
               <div>
                 <strong>{leg.departure}</strong>
                 <span>{leg.fromCode}</span>
-                <small>{leg.from}</small>
+                <small>
+                  {leg.from} · {leg.departureDate}
+                </small>
               </div>
               <div className={styles.flightDuration}>
                 <small>{leg.duration}</small>
@@ -108,9 +153,14 @@ function FlightsIncluded({ hotel, stay }: { hotel: PreviewHotel; stay: PreviewSt
                 <small>Direct</small>
               </div>
               <div>
-                <strong>{leg.arrival}</strong>
+                <strong>
+                  {leg.arrival}
+                  {leg.arrivalDayOffset ? <sup>+{leg.arrivalDayOffset}</sup> : null}
+                </strong>
                 <span>{leg.toCode}</span>
-                <small>{leg.to}</small>
+                <small>
+                  {leg.to} · {leg.arrivalDate}
+                </small>
               </div>
             </div>
           </div>
@@ -147,6 +197,8 @@ function HotelCard({
   saved,
   onSave,
   priority,
+  perPerson,
+  returnSearch,
 }: {
   hotel: PreviewHotel;
   stay: PreviewStay;
@@ -154,38 +206,72 @@ function HotelCard({
   saved: boolean;
   onSave: () => void;
   priority: boolean;
+  perPerson: boolean;
+  returnSearch?: string;
 }) {
-  const href = previewHref(`/preview/hotels/${hotel.id}`, stay);
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const total = resultPrice(hotel, stay, room);
+  const displayPrice = previewMoney(perPerson ? averagePrice(total, stay) : total);
+  const photos = hotel.images.length ? hotel.images : [hotel.image];
+  const href = previewHref(`/preview/hotels/${hotel.id}`, stay, {
+    room: room.id,
+    ...(returnSearch !== undefined ? { returnSearch } : {}),
+  });
   const withFlights = stay.product === 'hotel-flights';
+  const canonical = returnSearch !== undefined;
+  const saveButton = (
+    <button
+      type="button"
+      onClick={onSave}
+      className={styles.saveButton}
+      aria-label={`${saved ? 'Unsave' : 'Save'} ${hotel.name}`}
+      aria-pressed={saved}
+      title="Saved for this preview visit"
+    >
+      <Heart size={21} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
+    </button>
+  );
   return (
     <article className={styles.hotelCard}>
       <div className={styles.photoArea}>
         <Link href={href} className={styles.photoLink} aria-label={`View ${hotel.name}`}>
           <Image
-            src={hotel.image}
-            alt={`Illustrative photo for ${hotel.name}`}
+            src={photos[photoIndex] ?? hotel.image}
+            alt={`Illustrative photo ${photoIndex + 1} of ${hotel.name}`}
             fill
             sizes="(max-width: 640px) 100vw, (max-width: 1000px) 40vw, 370px"
             className={styles.photo}
-            priority={priority}
+            priority={priority && photoIndex === 0}
           />
         </Link>
-        <span className={styles.photoLabel}>A little holiday inspiration</span>
-        <button
-          type="button"
-          onClick={onSave}
-          className={styles.saveButton}
-          aria-label={`${saved ? 'Unsave' : 'Save'} ${hotel.name}`}
-          aria-pressed={saved}
-          title="Saved for this preview visit"
-        >
-          <Heart size={21} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
-        </button>
-        <span className={styles.photoDots} aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
+
+        {saveButton}
+        {canonical && room.refundable && (
+          <span className={styles.photoLabel}>
+            <ShieldCheck size={15} aria-hidden="true" /> Free cancellation option
+          </span>
+        )}
+        {photos.length > 1 ? (
+          <div className={styles.photoControls}>
+            <button
+              type="button"
+              aria-label={`Previous photo of ${hotel.name}`}
+              onClick={() => setPhotoIndex((index) => (index + photos.length - 1) % photos.length)}
+            >
+              <ChevronLeft size={17} aria-hidden="true" />
+            </button>
+            <span aria-live="polite">
+              {photoIndex + 1} / {photos.length}
+            </span>
+            <button
+              type="button"
+              aria-label={`Next photo of ${hotel.name}`}
+              onClick={() => setPhotoIndex((index) => (index + 1) % photos.length)}
+            >
+              <ChevronRight size={17} aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
       </div>
       <div className={styles.hotelInfo}>
         <div className={styles.titleRow}>
@@ -222,166 +308,501 @@ function HotelCard({
               <Utensils size={17} aria-hidden="true" />
               {room.board}
             </p>
-            <p>
-              <ShieldCheck size={17} aria-hidden="true" />
-              {room.refundable ? 'Free cancellation option' : 'Non-refundable option'}
-            </p>
+            {canonical && withFlights ? (
+              <FlightsIncluded hotel={hotel} stay={stay} />
+            ) : (
+              <p>
+                <ShieldCheck size={17} aria-hidden="true" />
+                {room.refundable ? 'Free cancellation option' : 'Non-refundable option'}
+              </p>
+            )}
           </div>
           <div className={styles.price}>
-            <span>{withFlights ? 'Sample hotel + flights from' : 'Sample 7-night price from'}</span>
-            <strong>{previewMoney(resultPrice(hotel, stay, room))}</strong>
-            <small>Illustrative total · GBP</small>
-            <Link href={href} className={styles.primaryButton}>
-              {withFlights ? 'View holiday' : 'View rooms'}{' '}
-              <ArrowRight size={17} aria-hidden="true" />
-            </Link>
+            <span>
+              {canonical
+                ? 'Holiday from'
+                : withFlights
+                  ? 'Sample hotel + flights from'
+                  : `Sample ${stay.nights}-night stay from`}
+            </span>
+            <strong>
+              {displayPrice}
+              {perPerson && <span className={styles.priceUnit}> pp</span>}
+            </strong>
+            <small>{perPerson ? previewMoney(total) + ' total' : 'Illustrative total'} · GBP</small>
+            {!canonical && (
+              <Link href={href} className={styles.primaryButton}>
+                {withFlights ? 'View holiday' : 'View rooms'}{' '}
+                <ArrowRight size={17} aria-hidden="true" />
+              </Link>
+            )}
           </div>
         </div>
+        {canonical && (
+          <Link href={href} className={styles.viewDeal}>
+            View deal
+          </Link>
+        )}
       </div>
-      {withFlights ? <FlightsIncluded hotel={hotel} stay={stay} /> : null}
+      {!canonical && withFlights ? <FlightsIncluded hotel={hotel} stay={stay} /> : null}
     </article>
   );
 }
 
+function updatePreviewStay(stay: PreviewStay) {
+  updateShoppingUrl(previewHref('/preview/hotels', stay));
+}
+
+function averagePrice(total: number, stay: PreviewStay) {
+  const guests = stay.rooms.reduce(
+    (count, room) => count + room.adults + room.childrenAges.length,
+    0,
+  );
+  return Math.round(total / guests);
+}
+
+function updateResultParams(values: Record<string, string | undefined>, replace = false) {
+  const url = new URL(window.location.href);
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined || value === '') url.searchParams.delete(key);
+    else url.searchParams.set(key, value);
+  }
+  updateShoppingUrl(url.pathname + url.search, replace);
+}
+
+function comparisonDates(stay: PreviewStay, month?: string) {
+  const flex = stay.flexibility ?? 0;
+  const first = month ? month + '-01' : addNights(stay.preferredDeparture ?? stay.checkIn, -flex);
+  const today = new Date().toISOString().slice(0, 10);
+  if (!month && !flex) return [];
+  return Array.from({ length: month ? 31 : flex * 2 + 1 }, (_, offset) =>
+    addNights(first, offset),
+  ).filter(
+    (day) =>
+      (!month || day.startsWith(month)) &&
+      (day >= today || day === stay.checkIn) &&
+      day <= '2099-12-31',
+  );
+}
+
 export function PreviewHotelResults() {
-  const params = useSearchParams();
-  const stay = useMemo(() => readPreviewStay(params), [params]);
+  const params = useShoppingParams();
+  const stay = readPreviewStay(params);
+  return <SampleResults stay={stay} params={params} dates={comparisonDates(stay)} />;
+}
+
+export function SampleHolidayResults({
+  draft,
+  stay,
+  sort,
+}: {
+  draft: HolidaySearchDraft;
+  stay: PreviewStay;
+  sort: HolidaySort;
+}) {
+  const params = useShoppingParams();
+  const dates = comparisonDates(stay, draft.departureMonth);
+  const date = params.get('sampleDate');
+  const flight = previewStaySchema
+    .pick({ flightId: true, outboundTime: true, returnTime: true })
+    .safeParse({
+      flightId: params.get('flightId') ?? undefined,
+      outboundTime: params.get('outboundTime') ?? undefined,
+      returnTime: params.get('returnTime') ?? undefined,
+    });
+  const selectedStay = {
+    ...stay,
+    ...(flight.success ? flight.data : {}),
+    ...(date && dates.includes(date) ? { checkIn: date, exampleDeparture: undefined } : {}),
+  };
+  return (
+    <SampleResults
+      stay={selectedStay}
+      params={params}
+      dates={dates}
+      draft={draft}
+      initialSort={sort}
+    />
+  );
+}
+
+function SampleResults({
+  stay,
+  params,
+  dates,
+  draft,
+  initialSort,
+}: {
+  stay: PreviewStay;
+  params: URLSearchParams;
+  dates: string[];
+  draft?: HolidaySearchDraft;
+  initialSort?: HolidaySort;
+}) {
   const withFlights = stay.product === 'hotel-flights';
-  const [name, setName] = useState('');
-  const [maxPrice, setMaxPrice] = useState(250000);
-  const [stars, setStars] = useState<number[]>([]);
-  const [refundableOnly, setRefundableOnly] = useState(false);
-  const [sort, setSort] = useState<Sort>('recommended');
+  const returnSearch = draft ? params.toString() : undefined;
+  const name = params.get('filterName')?.slice(0, 150) ?? '';
+  const limit = params.get('maxPrice');
+  const maxPrice = limit && /^\d{1,9}$/.test(limit) ? Number(limit) : null;
+  const stars = (params.get('stars') ?? '')
+    .split(',')
+    .map(Number)
+    .filter((value) => [3, 4, 5].includes(value));
+  const queriedBoards = (params.get('boardBasis') ?? '').split(',');
+  const boards = boardOptions.filter((board) => queriedBoards.includes(board));
+  const selectedFacilities = (params.get('facilities') ?? '').split(',');
+  const facilities = facilityOptions.filter((facility) => selectedFacilities.includes(facility));
+  const minScore = [8, 9].includes(Number(params.get('score'))) ? Number(params.get('score')) : 0;
+  const refundableOnly = params.get('refundable') === '1';
+  const sort = params.get('sort') ?? initialSort ?? 'POPULAR';
+  const perPerson = params.has('priceView')
+    ? params.get('priceView') === 'perPerson'
+    : Boolean(draft);
+  function updateStay(next: PreviewStay) {
+    if (!draft) {
+      updateResultParams({
+        checkIn: next.checkIn,
+        exampleDeparture: next.exampleDeparture ? 'true' : undefined,
+        departureAirport: next.departureAirport,
+        additionalAirports: next.additionalAirports?.join(','),
+        flightId: next.flightId,
+        outboundTime: next.outboundTime,
+        returnTime: next.returnTime,
+      });
+      return;
+    }
+    const airportCodes = [next.departureAirport, ...(next.additionalAirports ?? [])].map(
+      (id) => canonicalSampleAirport[id],
+    );
+    updateResultParams({
+      departureAirports: airportCodes.join(','),
+      sampleDate: dates.includes(next.checkIn) && !next.exampleDeparture ? next.checkIn : undefined,
+      flightId: next.flightId !== 'standard' ? next.flightId : undefined,
+      outboundTime: next.outboundTime,
+      returnTime: next.returnTime,
+    });
+  }
+  const flightOptions = matchingPreviewFlights(stay);
+  function changeFlightTime(key: 'outboundTime' | 'returnTime', value: string) {
+    const time =
+      value === 'morning' || value === 'afternoon' || value === 'evening' ? value : undefined;
+    const next = { ...stay, [key]: time };
+    const choices = matchingPreviewFlights(next);
+    if (choices[0] && !choices.some((option) => option.id === next.flightId))
+      next.flightId = choices[0].id;
+    updateStay(next);
+  }
   const [saved, setSaved] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const destination = previewDestinations.find((item) => item.id === stay.destination);
-  const filtered = useMemo(() => {
-    const selected = previewDestinations.find((item) => item.id === stay.destination);
-    const rows = previewHotels.filter((hotel) => {
-      const matchesDestination =
-        !stay.destination ||
+  const availableHotels = previewHotels.filter(
+    (hotel) =>
+      previewPackageAvailable(hotel, stay) &&
+      (!stay.destination ||
         hotel.destination === stay.destination ||
-        (selected &&
-          `${hotel.location} ${hotel.name}`
+        (destination &&
+          (hotel.location + ' ' + hotel.name)
             .toLocaleLowerCase('en-GB')
-            .includes(selected.name.toLocaleLowerCase('en-GB')));
-      const room = lowestRoom(hotel, refundableOnly);
-      return (
-        matchesDestination &&
-        hotel.name.toLocaleLowerCase('en-GB').includes(name.trim().toLocaleLowerCase('en-GB')) &&
-        (!stars.length || stars.includes(hotel.stars)) &&
-        room &&
-        resultPrice(hotel, stay, room) <= maxPrice
-      );
-    });
-    if (sort === 'price-low' || sort === 'price-high') {
-      rows.sort(
-        (a, b) =>
-          (resultPrice(a, stay, lowestRoom(a, refundableOnly)) -
-            resultPrice(b, stay, lowestRoom(b, refundableOnly))) *
-          (sort === 'price-low' ? 1 : -1),
-      );
-    } else if (sort === 'rating') {
-      rows.sort((a, b) => b.reviewScore - a.reviewScore);
-    } else if (stay.product === 'hotel-flights') {
-      rows.sort(
-        (a, b) => Number(b.destination === 'amsterdam') - Number(a.destination === 'amsterdam'),
-      );
-    }
-    return rows;
-  }, [stay, name, maxPrice, stars, refundableOnly, sort]);
+            .includes(destination.name.toLocaleLowerCase('en-GB')))),
+  );
+  const boardCount = (board: string) =>
+    availableHotels.filter((hotel) => hotel.rooms.some((room) => room.board === board)).length;
+  const availableFacilities = new Set(availableHotels.flatMap((hotel) => hotel.facilities));
+  const guests = stay.rooms.reduce(
+    (count, room) => count + room.adults + room.childrenAges.length,
+    0,
+  );
+  const priceDivisor = perPerson ? guests : 1;
+  const budget = maxPrice === null ? null : Math.round(maxPrice / priceDivisor);
+  const maximum = availableHotels.reduce(
+    (highest, hotel) =>
+      hotel.rooms.reduce((price, room) => Math.max(price, resultPrice(hotel, stay, room)), highest),
+    0,
+  );
+  const budgetLimit =
+    Math.ceil(Math.max(250000 / priceDivisor, maximum / priceDivisor, budget ?? 0) / 5000) * 5000;
+  const filtered = availableHotels.flatMap((hotel) => {
+    const room = lowestRoom(hotel, refundableOnly, boards);
+    if (
+      !room ||
+      hotel.reviewScore < minScore ||
+      !facilities.every((facility) => hotel.facilities.includes(facility)) ||
+      !hotel.name.toLocaleLowerCase('en-GB').includes(name.trim().toLocaleLowerCase('en-GB')) ||
+      (stars.length && !stars.includes(hotel.stars))
+    )
+      return [];
+    const total = resultPrice(hotel, stay, room);
+    return maxPrice !== null && total > maxPrice ? [] : [{ hotel, room, total }];
+  });
+  if (sort === 'PRICE_ASC' || sort === 'PRICE_DESC') {
+    filtered.sort((a, b) => (a.total - b.total) * (sort === 'PRICE_ASC' ? 1 : -1));
+  } else if (sort === 'RATING') {
+    filtered.sort((a, b) => b.hotel.reviewScore - a.hotel.reviewScore);
+  } else if (stay.product === 'hotel-flights') {
+    filtered.sort(
+      (a, b) =>
+        Number(b.hotel.destination === 'amsterdam') - Number(a.hotel.destination === 'amsterdam'),
+    );
+  }
+  function toggleChoice<T extends number | string>(key: string, selected: T[], value: T) {
+    const next = selected.includes(value)
+      ? selected.filter((item) => item !== value)
+      : [...selected, value];
+    updateResultParams({ [key]: next.join(',') });
+  }
   const activeCount =
-    Number(Boolean(name)) + Number(maxPrice < 250000) + stars.length + Number(refundableOnly);
+    Number(Boolean(name)) +
+    Number(maxPrice !== null) +
+    Number(withFlights && Boolean(stay.outboundTime)) +
+    Number(withFlights && Boolean(stay.returnTime)) +
+    stars.length +
+    Number(refundableOnly) +
+    facilities.length +
+    boards.length +
+    Number(minScore > 0);
 
   function resetFilters() {
-    setName('');
-    setMaxPrice(250000);
-    setStars([]);
-    setRefundableOnly(false);
+    updateResultParams({
+      filterName: undefined,
+      maxPrice: undefined,
+      outboundTime: undefined,
+      returnTime: undefined,
+      flightId: undefined,
+      stars: undefined,
+      facilities: undefined,
+      boardBasis: undefined,
+      score: undefined,
+      refundable: undefined,
+    });
   }
 
-  return (
-    <div className={styles.page} lang="en" dir="ltr" data-hotel-results>
-      <section
-        className={styles.searchBand}
-        aria-label={withFlights ? 'Find your holiday' : 'Find your hotel'}
+  const priceMode = draft ? (
+    <div className={styles.priceSwitch}>
+      <span>Per person</span>
+      <button
+        type="button"
+        aria-label="Total price"
+        aria-pressed={!perPerson}
+        onClick={() => updateResultParams({ priceView: perPerson ? 'total' : 'perPerson' })}
       >
-        <div className={styles.inner}>
-          <PreviewSearchForm key={JSON.stringify(stay)} initialStay={stay} />
+        <span className={styles.switchTrack} aria-hidden="true" />
+        Total price
+      </button>
+    </div>
+  ) : (
+    <div className={styles.priceMode} role="group" aria-label="Show prices">
+      <button
+        type="button"
+        aria-pressed={perPerson}
+        onClick={() => updateResultParams({ priceView: 'perPerson' })}
+      >
+        Per person
+      </button>
+      <button
+        type="button"
+        aria-pressed={!perPerson}
+        onClick={() => updateResultParams({ priceView: 'total' })}
+      >
+        Total price
+      </button>
+    </div>
+  );
+  const map = (
+    <Dialog>
+      <DialogTrigger asChild>
+        {draft ? (
+          <button type="button" className={styles.mapButton}>
+            <MapIcon size={17} aria-hidden="true" /> Map
+          </button>
+        ) : (
+          <button type="button" className={styles.mapPreview}>
+            <MapArtwork />
+            <MapPin
+              className={styles.mapPin}
+              size={33}
+              fill="var(--primary)"
+              color="var(--primary-foreground)"
+              aria-hidden="true"
+            />
+            <span>Show on map</span>
+          </button>
+        )}
+      </DialogTrigger>
+      <DialogContent className={styles.mapDialog} lang="en" dir="ltr">
+        <DialogTitle>Explore your hotel options</DialogTitle>
+        <DialogDescription>
+          Illustrative map layout for this UI preview. Pins do not represent real hotel locations.
+        </DialogDescription>
+        <div className={styles.largeMap}>
+          <MapArtwork />
+          {filtered.slice(0, 8).map(({ hotel, room, total }, index) => (
+            <Link
+              key={hotel.id}
+              className={styles.mapMarker}
+              style={{
+                left: `${15 + (index % 3) * 29}%`,
+                top: `${18 + Math.floor(index / 3) * 28}%`,
+              }}
+              href={previewHref(`/preview/hotels/${hotel.id}`, stay, {
+                room: room.id,
+                ...(returnSearch !== undefined ? { returnSearch } : {}),
+              })}
+              aria-label={`View ${hotel.name}`}
+            >
+              <MapPin size={16} aria-hidden="true" />
+              {previewMoney(perPerson ? averagePrice(total, stay) : total)}
+              {perPerson && ' pp'}
+            </Link>
+          ))}
         </div>
-      </section>
+        <p className={styles.mapHelp}>
+          {filtered.length
+            ? 'Choose a price pin to explore a hotel.'
+            : 'Clear a filter to see sample hotels on the map.'}
+        </p>
+      </DialogContent>
+    </Dialog>
+  );
+  return (
+    <div
+      className={draft ? styles.page + ' ' + styles.canonical : styles.page}
+      lang="en"
+      dir="ltr"
+      data-hotel-results={draft ? undefined : true}
+    >
+      {!draft && (
+        <section
+          className={styles.searchBand}
+          aria-label={withFlights ? 'Find your holiday' : 'Find your hotel'}
+        >
+          <div className={styles.inner}>
+            <PreviewSearchForm
+              key={JSON.stringify(stay)}
+              initialStay={stay}
+              onSearch={updatePreviewStay}
+            />
+          </div>
+        </section>
+      )}
       <div className={styles.resultsArea}>
+        {!draft && withFlights && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3 text-sm">
+            <span>
+              {stay.exampleDeparture
+                ? 'Example departure on ' + travelDate(stay.checkIn) + '. '
+                : ''}
+              These sample holidays use illustrative fares.
+            </span>
+            <Link className="font-semibold underline" href={previewEnquiryHref(stay)}>
+              Plan a real package enquiry
+            </Link>
+          </div>
+        )}
+        {withFlights && (dates.length > 0 || Boolean(stay.additionalAirports?.length)) && (
+          <div className="mb-4 flex flex-wrap gap-4">
+            {dates.length > 0 && (
+              <label className="grid gap-1 text-sm">
+                Compare flexible departure dates
+                <select
+                  className="rounded border bg-card p-2"
+                  value={stay.checkIn}
+                  onChange={(event) => {
+                    updateStay({
+                      ...stay,
+                      checkIn: event.target.value,
+                      exampleDeparture: undefined,
+                    });
+                  }}
+                >
+                  {dates.map((day) => (
+                    <option key={day} value={day}>
+                      {travelDate(day)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!!stay.additionalAirports?.length && (
+              <label className="grid gap-1 text-sm">
+                Compare your departure airports
+                <select
+                  className="rounded border bg-card p-2"
+                  value={stay.departureAirport}
+                  onChange={(event) => {
+                    const options = [stay.departureAirport, ...(stay.additionalAirports ?? [])];
+                    const selected = options.find((item) => item === event.target.value);
+                    if (selected)
+                      updateStay({
+                        ...stay,
+                        departureAirport: selected,
+                        additionalAirports: options.filter(
+                          (id) => id !== selected && id !== 'any',
+                        ) as PreviewStay['additionalAirports'],
+                      });
+                  }}
+                >
+                  {[stay.departureAirport, ...stay.additionalAirports].map((code) => (
+                    <option key={code} value={code}>
+                      {previewAirports.find((row) => row.id === code)?.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+        )}
         <div className={styles.headingRow}>
           <div className={styles.heading}>
-            <h1>{withFlights ? 'Holiday Results' : 'Hotel Results'}</h1>
-            <button type="button" onClick={resetFilters} className={styles.resetButton}>
-              <RotateCcw size={14} aria-hidden="true" />
-              Reset filters
-            </button>
+            <h1 aria-live="polite">
+              {draft
+                ? filtered.length + (filtered.length === 1 ? ' holiday found' : ' holidays found')
+                : withFlights
+                  ? 'Holiday Results'
+                  : 'Hotel Results'}
+            </h1>
+            {(!draft || activeCount > 0) && (
+              <button type="button" onClick={resetFilters} className={styles.resetButton}>
+                <RotateCcw size={14} aria-hidden="true" />
+                Reset filters
+              </button>
+            )}
           </div>
-          <p className={styles.resultCount} aria-live="polite">
-            <strong>
-              {filtered.length} {withFlights ? 'holidays found' : 'hotels'}
-            </strong>
-            {destination ? ` in ${destination.name}` : ' to explore'}
-          </p>
+          {!draft && (
+            <p className={styles.resultCount} aria-live="polite">
+              <strong>
+                {filtered.length} {withFlights ? 'holidays found' : 'hotels'}
+              </strong>
+              {destination ? ` in ${destination.name}` : ' to explore'}
+            </p>
+          )}
+          {!draft && withFlights && priceMode}
           <label className={styles.sort}>
             Sort by
-            <select value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
-              <option value="recommended">Most popular</option>
-              <option value="price-low">Price: low to high</option>
-              <option value="price-high">Price: high to low</option>
-              <option value="rating">Guest rating</option>
+            <select
+              value={sort}
+              onChange={(event) =>
+                updateResultParams({ sort: event.target.value, page: undefined })
+              }
+            >
+              <option value="POPULAR">Most popular</option>
+              <option value="PRICE_ASC">Price: low to high</option>
+              <option value="PRICE_DESC">Price: high to low</option>
+              <option value="RATING">Guest rating</option>
             </select>
           </label>
+          {draft && map}
         </div>
+        {draft && (
+          <p className={styles.canonicalNotice}>
+            Sample holidays · Illustrative fares, photos and reviews
+            {stay.exampleDeparture ? ' · Example departure ' + travelDate(stay.checkIn) : ''}.{' '}
+            <Link href={previewEnquiryHref(stay)}>Plan a real package enquiry</Link>
+          </p>
+        )}
         <div className={styles.layout}>
           <aside className={styles.sidebar} aria-label="Filter sample hotels">
-            <Dialog>
-              <DialogTrigger asChild>
-                <button type="button" className={styles.mapPreview}>
-                  <MapArtwork />
-                  <MapPin
-                    className={styles.mapPin}
-                    size={33}
-                    fill="#0876ce"
-                    color="white"
-                    aria-hidden="true"
-                  />
-                  <span>Show on map</span>
-                </button>
-              </DialogTrigger>
-              <DialogContent className={styles.mapDialog} lang="en" dir="ltr">
-                <DialogTitle>Explore your hotel options</DialogTitle>
-                <DialogDescription>
-                  Illustrative map layout for this UI preview. Pins do not represent real hotel
-                  locations.
-                </DialogDescription>
-                <div className={styles.largeMap}>
-                  <MapArtwork />
-                  {filtered.slice(0, 8).map((hotel, index) => (
-                    <Link
-                      key={hotel.id}
-                      className={styles.mapMarker}
-                      style={{
-                        left: `${15 + (index % 3) * 29}%`,
-                        top: `${18 + Math.floor(index / 3) * 28}%`,
-                      }}
-                      href={previewHref(`/preview/hotels/${hotel.id}`, stay)}
-                      aria-label={`View ${hotel.name}`}
-                    >
-                      <MapPin size={16} aria-hidden="true" />
-                      {previewMoney(resultPrice(hotel, stay, lowestRoom(hotel, refundableOnly)))}
-                    </Link>
-                  ))}
-                </div>
-                <p className={styles.mapHelp}>
-                  {filtered.length
-                    ? 'Choose a price pin to explore a hotel.'
-                    : 'Clear a filter to see sample hotels on the map.'}
-                </p>
-              </DialogContent>
-            </Dialog>
+            {draft ? priceMode : map}
+
             <button
               type="button"
               className={styles.mobileFiltersButton}
@@ -398,60 +819,128 @@ export function PreviewHotelResults() {
               className={`${styles.filterPanel} ${filtersOpen ? styles.filterPanelOpen : ''}`}
             >
               <div className={styles.filterTitle}>
-                <h2>Find your perfect stay</h2>
+                <h2>Filters</h2>
                 {activeCount ? <span>{activeCount}</span> : null}
               </div>
+              <FilterGroup title="Popular filters">
+                <div className={styles.quickFilters}>
+                  {[4, 5].map((rating) => (
+                    <button
+                      key={rating}
+                      type="button"
+                      aria-pressed={stars.includes(rating)}
+                      disabled={
+                        !stars.includes(rating) &&
+                        !availableHotels.some((hotel) => hotel.stars === rating)
+                      }
+                      onClick={() => toggleChoice('stars', stars, rating)}
+                    >
+                      {rating}-star hotel
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    aria-pressed={minScore === 8}
+                    onClick={() => updateResultParams({ score: minScore === 8 ? undefined : '8' })}
+                  >
+                    8+ guest score
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={boards.includes('All inclusive')}
+                    disabled={!boards.includes('All inclusive') && !boardCount('All inclusive')}
+                    onClick={() => toggleChoice('boardBasis', boards, 'All inclusive')}
+                  >
+                    All inclusive
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={facilities.includes('Private beach')}
+                    disabled={
+                      !facilities.includes('Private beach') &&
+                      !availableFacilities.has('Private beach')
+                    }
+                    onClick={() => toggleChoice('facilities', facilities, 'Private beach')}
+                  >
+                    Beach
+                  </button>
+                </div>
+              </FilterGroup>
+              <FilterGroup title="Board basis">
+                {boardOptions.map((board) => {
+                  const count = boardCount(board);
+                  return (
+                    <label key={board} className={styles.checkbox}>
+                      <input
+                        type="checkbox"
+                        checked={boards.includes(board)}
+                        disabled={!count && !boards.includes(board)}
+                        onChange={() => toggleChoice('boardBasis', boards, board)}
+                      />
+                      {board}
+                      <small className={styles.filterCount}>{count}</small>
+                    </label>
+                  );
+                })}
+              </FilterGroup>
               <label className={styles.nameFilter}>
                 Hotel name
                 <div>
                   <Search size={17} aria-hidden="true" />
                   <input
                     value={name}
-                    onChange={(event) => setName(event.target.value)}
+                    maxLength={150}
+                    onChange={(event) =>
+                      updateResultParams({ filterName: event.target.value }, true)
+                    }
                     placeholder="Search hotel name"
                   />
                 </div>
               </label>
-              <fieldset className={styles.filterGroup}>
-                <legend>Your budget</legend>
+              <FilterGroup title="Your budget">
                 <p className={styles.budgetValue}>
-                  Up to <strong>{previewMoney(maxPrice)}</strong>
+                  Up to <strong>{previewMoney(budget ?? budgetLimit)}</strong>
                 </p>
                 <input
                   aria-label={
                     withFlights ? 'Maximum sample holiday price' : 'Maximum sample stay price'
                   }
                   type="range"
-                  min={10000}
-                  max={250000}
+                  min={0}
+                  max={budgetLimit}
                   step={5000}
-                  value={maxPrice}
-                  onChange={(event) => setMaxPrice(Number(event.target.value))}
+                  value={budget ?? budgetLimit}
+                  onChange={(event) =>
+                    updateResultParams(
+                      {
+                        maxPrice:
+                          Number(event.target.value) === budgetLimit
+                            ? undefined
+                            : String(Number(event.target.value) * priceDivisor),
+                      },
+                      true,
+                    )
+                  }
                 />
                 <div className={styles.rangeLabels}>
-                  <span>£100</span>
-                  <span>£2,500</span>
+                  <span>£0</span>
+                  <span>{previewMoney(budgetLimit)}</span>
                 </div>
                 <small>
-                  {withFlights
-                    ? 'Illustrative hotel + flights total'
-                    : 'Illustrative total for the stay'}
+                  {perPerson
+                    ? 'Sample price per person'
+                    : withFlights
+                      ? 'Illustrative hotel + flights total'
+                      : 'Illustrative total for the stay'}
                 </small>
-              </fieldset>
-              <fieldset className={styles.filterGroup}>
-                <legend>Hotel star rating</legend>
+              </FilterGroup>
+              <FilterGroup title="Hotel star rating">
                 {[5, 4, 3].map((rating) => (
                   <label key={rating} className={styles.checkbox}>
                     <input
                       type="checkbox"
                       checked={stars.includes(rating)}
-                      onChange={() =>
-                        setStars(
-                          stars.includes(rating)
-                            ? stars.filter((value) => value !== rating)
-                            : [...stars, rating],
-                        )
-                      }
+                      onChange={() => toggleChoice('stars', stars, rating)}
                     />
                     <span aria-label={`${rating} stars`}>
                       {Array.from({ length: rating }, (_, index) => (
@@ -460,56 +949,118 @@ export function PreviewHotelResults() {
                     </span>
                   </label>
                 ))}
-              </fieldset>
-              <fieldset className={styles.filterGroup}>
-                <legend>A little more flexibility</legend>
+              </FilterGroup>
+              <FilterGroup title="A little more flexibility">
                 <label className={styles.checkbox}>
                   <input
                     type="checkbox"
                     checked={refundableOnly}
-                    onChange={(event) => setRefundableOnly(event.target.checked)}
+                    onChange={(event) =>
+                      updateResultParams({ refundable: event.target.checked ? '1' : undefined })
+                    }
                   />
                   <span>Free cancellation option</span>
                 </label>
-              </fieldset>
-              <div className={styles.promise}>
-                <Check size={18} aria-hidden="true" />
-                <p>
-                  Make it a stay to remember.<small>Compare rooms and explore your options.</small>
-                </p>
-              </div>
+              </FilterGroup>
+              <FilterGroup title="Guest score">
+                {[0, 8, 9].map((score) => (
+                  <label key={score} className={styles.checkbox}>
+                    <input
+                      type="radio"
+                      name="preview-rating"
+                      checked={minScore === score}
+                      onChange={() =>
+                        updateResultParams({ score: score ? String(score) : undefined })
+                      }
+                    />
+                    {score ? `${score}+ out of 10` : 'Any guest score'}
+                  </label>
+                ))}
+              </FilterGroup>
+              {facilityGroups.map((group) => (
+                <FilterGroup title={group.name} key={group.name}>
+                  {group.options.map((facility) => (
+                    <label key={facility} className={styles.checkbox}>
+                      <input
+                        type="checkbox"
+                        checked={facilities.includes(facility)}
+                        disabled={
+                          !facilities.includes(facility) && !availableFacilities.has(facility)
+                        }
+                        onChange={() => toggleChoice('facilities', facilities, facility)}
+                      />
+                      {facility}
+                    </label>
+                  ))}
+                </FilterGroup>
+              ))}
+              {withFlights ? (
+                <FilterGroup title="Flight options">
+                  {(['outboundTime', 'returnTime'] as const).map((key) => (
+                    <label key={key} className={styles.timeFilter}>
+                      {key === 'outboundTime' ? 'Outbound departure time' : 'Return departure time'}
+                      <select
+                        value={stay[key] ?? ''}
+                        onChange={(event) => changeFlightTime(key, event.target.value)}
+                      >
+                        <option value="">Any time</option>
+                        <option value="morning">Morning · before 12:00</option>
+                        <option value="afternoon">Afternoon · 12:00–17:59</option>
+                        <option value="evening">Evening · from 18:00</option>
+                      </select>
+                    </label>
+                  ))}
+                  {!flightOptions.length ? <p>No sample flights match both times.</p> : null}
+                  {flightOptions.map((option) => (
+                    <label key={option.id} className={styles.checkbox}>
+                      <input
+                        type="radio"
+                        name="preview-flight"
+                        checked={stay.flightId === option.id}
+                        onChange={() => updateStay({ ...stay, flightId: option.id })}
+                      />
+                      {option.label}
+                      {option.priceMinor
+                        ? ` (+${previewMoney(option.priceMinor)} per traveller)`
+                        : ''}
+                    </label>
+                  ))}
+                </FilterGroup>
+              ) : null}
             </div>
           </aside>
           <section
             className={styles.hotelList}
             aria-label={withFlights ? 'Sample holidays' : 'Sample hotels'}
           >
-            <p className={styles.sampleNotice}>
-              UI preview · Illustrative photos and reviews. Prices show a fixed 7-night sample;
-              {withFlights ? ' with sample return flights.' : ';'} Changing dates or guests does not
-              recalculate them.
-            </p>
+            {!draft && (
+              <p className={styles.sampleNotice}>
+                Sample prices cover {stay.nights} {stay.nights === 1 ? 'night' : 'nights'} in{' '}
+                {stay.rooms.length} {stay.rooms.length === 1 ? 'room' : 'rooms'}
+                {withFlights ? ' and return flights for all selected travellers' : ''}. Photos and
+                reviews are illustrative.
+              </p>
+            )}
             {filtered.length ? (
-              filtered.map((hotel, index) => {
-                const room = lowestRoom(hotel, refundableOnly);
-                return room ? (
-                  <HotelCard
-                    key={hotel.id}
-                    hotel={hotel}
-                    stay={stay}
-                    room={room}
-                    saved={saved.includes(hotel.id)}
-                    onSave={() =>
-                      setSaved(
-                        saved.includes(hotel.id)
-                          ? saved.filter((id) => id !== hotel.id)
-                          : [...saved, hotel.id],
-                      )
-                    }
-                    priority={index === 0}
-                  />
-                ) : null;
-              })
+              filtered.map(({ hotel, room }, index) => (
+                <HotelCard
+                  key={hotel.id}
+                  hotel={hotel}
+                  stay={stay}
+                  room={room}
+                  saved={saved.includes(hotel.id)}
+                  onSave={() =>
+                    setSaved(
+                      saved.includes(hotel.id)
+                        ? saved.filter((id) => id !== hotel.id)
+                        : [...saved, hotel.id],
+                    )
+                  }
+                  priority={index === 0}
+                  perPerson={perPerson}
+                  returnSearch={returnSearch}
+                />
+              ))
             ) : (
               <div className={styles.empty}>
                 <SearchX size={36} aria-hidden="true" />
@@ -518,7 +1069,24 @@ export function PreviewHotelResults() {
                 <button type="button" className={styles.primaryButton} onClick={resetFilters}>
                   Clear filters
                 </button>
-                <Link href={previewHref('/preview/hotels', { ...stay, destination: '' })}>
+                <Link
+                  href={
+                    draft
+                      ? holidayResultsHref(
+                          {
+                            ...draft,
+                            destination: '',
+                            destinationLabel: undefined,
+                            destinationCountryCode: undefined,
+                            destinationRegion: undefined,
+                            hotelId: undefined,
+                            hotelName: undefined,
+                          },
+                          initialSort,
+                        )
+                      : previewHref('/preview/hotels', { ...stay, destination: '' })
+                  }
+                >
                   Explore all destinations
                 </Link>
               </div>

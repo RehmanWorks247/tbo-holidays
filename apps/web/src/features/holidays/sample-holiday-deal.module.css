@@ -1,0 +1,181 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 294fr) minmax(0, 550fr) minmax(0, 344fr);
+  align-items: start;
+  gap: clamp(1rem, 2.7vw, 2.5rem);
+  margin-bottom: 2rem;
+}
+.hotelColumn,
+.dateColumn {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+}
+.comparison,
+.dates {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  padding: clamp(0.85rem, 1.6vw, 1.5rem);
+}
+.comparison {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  box-shadow: var(--shadow-card);
+}
+.comparison svg {
+  flex-shrink: 0;
+  color: var(--text-link);
+}
+.comparison strong {
+  font-size: 1.03rem;
+}
+.comparison p {
+  margin-top: 0.25rem;
+  font-size: 0.92rem;
+  color: var(--text-secondary);
+}
+.comparison button {
+  text-decoration: underline;
+  color: var(--text-link);
+  font-weight: 600;
+}
+.dates h2,
+.summary h2 {
+  font-size: 1.24rem;
+  font-weight: 750;
+  line-height: 1.3;
+}
+.dates h2 {
+  margin-bottom: 1.2rem;
+}
+.calendarFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 1rem;
+  border-top: 1px solid var(--border);
+  margin-top: 1rem;
+  padding-top: 1rem;
+}
+.calendarFooter > p {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+.legend::before {
+  content: '';
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #157742;
+}
+.summary {
+  border: 2px solid #1976cf;
+  background: var(--card);
+  border-radius: 0.85rem;
+  overflow: hidden;
+}
+.summary h2 {
+  color: white;
+  background: #1976cf;
+  padding: 0.88rem 1.05rem;
+}
+.summaryBody {
+  padding: 1.05rem;
+}
+.summaryBody h3 {
+  font-weight: 750;
+  font-size: 1.04rem;
+  margin-bottom: 0.4rem;
+}
+.summaryBody > p {
+  font-size: 0.94rem;
+}
+.itinerary {
+  margin-block: 0.9rem;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.itinerary > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.9rem;
+  text-decoration: underline;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+.guestCount,
+.flexible {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.flexible {
+  margin-top: 0.5rem;
+  color: var(--text-link);
+}
+.breakdown {
+  display: grid;
+  gap: 0.7rem;
+  margin-block: 1rem;
+  padding-block-start: 1rem;
+  border-top: 1px solid var(--border);
+}
+.breakdown > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.7rem;
+}
+.breakdown strong {
+  font-size: 1.2rem;
+}
+.breakdown > div:last-child strong {
+  font-size: 1.55rem;
+}
+.stayDates {
+  margin-block-start: 0.4rem;
+  color: var(--text-secondary);
+}
+.continue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  text-align: center;
+  border-radius: 0.5rem;
+  color: white;
+  background: #087747;
+  padding: 0.65rem 1rem;
+  font-weight: 700;
+}
+.continue:hover {
+  background: #075f3a;
+}
+@media (max-width: 1030px) and (min-width: 761px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+  }
+  .summary {
+    grid-column: 2;
+  }
+  .hotelColumn {
+    grid-row: span 2;
+  }
+}
+@media (max-width: 760px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.1rem;
+  }
+}

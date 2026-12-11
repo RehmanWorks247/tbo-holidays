@@ -44,16 +44,19 @@ export function assertMockSeedAllowed(options: MockSeedOptions): void {
     throw new Error('Custom preview seed prefixes are reserved for isolated test records.');
 }
 
+const destinationAliases: Record<string, string[]> = {
+  dubai: ['100', '115936', 'dubai, united arab emirates'],
+  makkah: ['mecca', 'makkah, saudi arabia'],
+  madinah: ['medina', 'madinah, saudi arabia'],
+};
+
 export function buildMockSeedRecords(idPrefix = '') {
   const destinations: Omit<MockDestination, 'createdAt' | 'updatedAt'>[] = MOCK_DESTINATIONS.map(
     (destination, index) => ({
       ...destination,
       id: idPrefix + destination.id,
       sortOrder: index,
-      aliases: (destination.id === 'dubai'
-        ? ['100', '115936', 'dubai, united arab emirates']
-        : []
-      ).map((alias) => idPrefix + alias),
+      aliases: (destinationAliases[destination.id] ?? []).map((alias) => idPrefix + alias),
     }),
   );
   const hotels: Omit<MockHotel, 'createdAt' | 'updatedAt'>[] = [];

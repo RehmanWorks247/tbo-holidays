@@ -43,9 +43,10 @@ frontend code, payment code, or public contracts.
   `BookingCode` tokens, and guest/payment details server-side and out of logs,
   checked-in examples, and errors. Use synthetic, sanitized test fixtures.
 - Keep `TBO_READS_ENABLED=false` until the account's HTTPS endpoints, schemas,
-  pricing semantics and fixtures have been validated. `Book`, `BookingDetail`
-  and `Cancel` are still disabled in code; adding credentials does not implement
-  them. The supplied PDF does not establish sandbox certification.
+  pricing semantics and fixtures have been validated. `Book` and `Cancel` are
+  implemented behind independent opt-in gates, disabled by default; lookup uses
+  the read gate. Adding credentials does not authorize enabling sales. The
+  supplied PDF does not establish sandbox certification.
 - The PDF has inconsistent endpoint casing, field types, pagination and examples.
   Consult the reference's discrepancy table and verify uncertain details against
   account-specific fixtures. Do not copy examples directly into production code.
@@ -56,15 +57,15 @@ frontend code, payment code, or public contracts.
   Preserve room association, disclose mandatory `AtProperty` charges, and handle
   `RecommendedSellingRate` before enabling sales. Do not infer free cancellation
   or zero extra charges from absent supplier fields. The backend now preserves
-  these terms and enforces the selling floor; customer-facing presentation and
-  account-specific verification remain required before sales.
+  these terms and enforces the selling floor; checkout requires explicit customer
+  acceptance. Account-specific verification remains required before sales.
 - Preserve durable claims, dispatch timestamps and the original booking reference.
   Booking mutations must never use `TboClient.read` or its automatic retries.
   Persist and reconcile unknown outcomes; a timeout or temporary absence does not
   prove failure and never authorizes a second booking or immediate refund.
 - Distinguish `ClientReferenceId`, lookup-capable `BookingReferenceId`, supplier
   `ConfirmationNumber`, and hotel `HotelConfirmationNumber`. Explicitly map and
-  persist the references needed by `BookingDetail` before implementing `Book`.
+  persist the references needed by `BookingDetail` before dispatching `Book`.
 - Supplier payment mode (`Limit`, `SavedCard`, `NewCard`) is separate from the
   customer's gateway payment. Keep the existing verified-payment and outbox
   boundaries; do not add card collection merely because the PDF shows card fields.

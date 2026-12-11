@@ -45,7 +45,7 @@ export const dutchPage: PageMessages = {
       farawayAction: 'Ontdek verre favorieten',
     },
     benefits: {
-      label: 'Waarom Best Holiday Packages',
+      label: 'Waarom Best Holidays',
       title: 'Nog meer om van te houden',
       getawayTitle: 'Vind jouw ideale uitje',
       getawayDescription: 'Van stranddagen tot stedentrips',
@@ -321,8 +321,8 @@ export const dutchPage: PageMessages = {
   },
   app: {
     skipContent: 'Ga naar inhoud',
-    pageTitle: 'Best Holiday Packages · Vind je volgende verblijf',
-    pageDescription: 'Ontdek je volgende bestemming en vind een hotel met Best Holiday Packages.',
+    pageTitle: 'Best Holidays · Vind je volgende verblijf',
+    pageDescription: 'Ontdek je volgende bestemming en vind een hotel met Best Holidays.',
     languageDescription: 'Kies je taal voor de website, inclusief zoek- en boekingspagina’s.',
     accountTitle: 'Mijn account',
     accountDescription: 'Houd je contactgegevens klaar voor je volgende verblijf.',

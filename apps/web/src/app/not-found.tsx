@@ -10,12 +10,15 @@ export default function NotFound() {
     messages: { app },
   } = usePageMessages();
   return (
-    <div className="space-y-4">
+    <main
+      id="main-content"
+      className="mx-auto my-16 max-w-xl space-y-4 rounded-2xl border bg-card p-8"
+    >
       <h1 className="text-2xl font-semibold">{app.notFoundTitle}</h1>
       <p>{app.notFoundDescription}</p>
       <Button asChild>
         <Link href="/">{app.returnHome}</Link>
       </Button>
-    </div>
+    </main>
   );
 }

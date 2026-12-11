@@ -1,12 +1,11 @@
+import {
+  apiErrorSchema,
+  type HotelSearchRequest,
+  supplierCurrencyMismatchDetailsSchema,
+} from '@hotel/contracts';
 import { z } from 'zod';
 
 import { publicEnvironment } from '@/config/env';
-
-const errorResponseSchema = z.object({
-  code: z.string(),
-  message: z.string(),
-  requestId: z.string().optional(),
-});
 
 export class ApiError extends Error {
   constructor(
@@ -14,6 +13,7 @@ export class ApiError extends Error {
     message: string,
     public readonly status: number,
     public readonly requestId?: string,
+    public readonly availableCurrency?: HotelSearchRequest['currency'],
   ) {
     super(message);
     this.name = 'ApiError';
@@ -21,7 +21,7 @@ export class ApiError extends Error {
 }
 
 type RequestOptions = {
-  method?: 'GET' | 'POST' | 'PATCH';
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
   token?: string;
   signal?: AbortSignal;
@@ -34,7 +34,8 @@ export async function apiRequest<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' });
-  if (options.body !== undefined) headers.set('Content-Type', 'application/json');
+  const form = options.body instanceof FormData ? options.body : undefined;
+  if (options.body !== undefined && !form) headers.set('Content-Type', 'application/json');
   if (options.token) headers.set('Authorization', `Bearer ${options.token}`);
   const timeout = AbortSignal.timeout(options.timeoutMs ?? 20_000);
   let response: Response;
@@ -42,7 +43,7 @@ export async function apiRequest<T>(
     response = await fetch(`${publicEnvironment.apiUrl.replace(/\/$/, '')}${path}`, {
       method: options.method ?? 'GET',
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: form ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
       signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
       cache: 'no-store',
     });
@@ -56,14 +57,20 @@ export async function apiRequest<T>(
   }
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    const parsed = errorResponseSchema.safeParse(payload);
-    if (parsed.success)
+    const parsed = apiErrorSchema.safeParse(payload);
+    if (parsed.success) {
+      const suggestion =
+        parsed.data.code === 'SUPPLIER_CURRENCY_MISMATCH' && [409, 422].includes(response.status)
+          ? supplierCurrencyMismatchDetailsSchema.safeParse(parsed.data.details)
+          : undefined;
       throw new ApiError(
         parsed.data.code,
         parsed.data.message,
         response.status,
         parsed.data.requestId,
+        suggestion?.success ? suggestion.data.availableCurrency : undefined,
       );
+    }
     throw new ApiError(
       'REQUEST_FAILED',
       'The request could not be completed. Please try again.',

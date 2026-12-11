@@ -124,8 +124,8 @@ export const spanishArgentinaPage: PageMessages = {
   },
   app: {
     ...spanishPage.app,
-    pageTitle: 'Best Holiday Packages · Encontrá tu próxima estadía',
-    pageDescription: 'Descubrí tu próximo destino y encontrá un hotel con Best Holiday Packages.',
+    pageTitle: 'Best Holidays · Encontrá tu próxima estadía',
+    pageDescription: 'Descubrí tu próximo destino y encontrá un hotel con Best Holidays.',
     languageDescription:
       'Elegí el idioma del sitio web, incluidas las páginas de búsqueda y reserva.',
     accountDescription: 'Tené listos tus datos de contacto para tu próxima estadía.',
@@ -236,7 +236,7 @@ export const portugueseBrazilPage: PageMessages = {
     },
     benefits: {
       ...portuguesePage.home.benefits,
-      label: 'Por que escolher Best Holiday Packages',
+      label: 'Por que escolher Best Holidays',
       getawayTitle: 'Encontre sua viagem ideal',
       getawayDescription: 'De dias de praia a hospedagens na cidade',
       pricingDescription: 'Confira o preço antes de reservar',
@@ -402,8 +402,8 @@ export const portugueseBrazilPage: PageMessages = {
   app: {
     ...portuguesePage.app,
     skipContent: 'Pular para o conteúdo',
-    pageTitle: 'Best Holiday Packages · Encontre sua próxima hospedagem',
-    pageDescription: 'Descubra seu próximo destino e encontre um hotel com Best Holiday Packages.',
+    pageTitle: 'Best Holidays · Encontre sua próxima hospedagem',
+    pageDescription: 'Descubra seu próximo destino e encontre um hotel com Best Holidays.',
     languageDescription: 'Escolha o idioma do site, incluindo as páginas de busca e reserva.',
     accountTitle: 'Minha conta',
     accountDescription: 'Tenha seus dados de contato prontos para a próxima hospedagem.',

@@ -2,8 +2,8 @@ import type { SiteMessages } from './site-messages';
 
 const japanese: SiteMessages = {
   header: {
-    home: 'Best Holiday Packages ホーム',
-    benefitsLabel: 'Best Holiday Packages が選ばれる理由',
+    home: 'Best Holidays ホーム',
+    benefitsLabel: 'Best Holidays が選ばれる理由',
     benefitStay: 'どんな旅にもぴったりの宿泊先',
     benefitPricing: 'わかりやすい料金',
     benefitTrip: '旅の情報をひとつに',
@@ -114,10 +114,10 @@ const japanese: SiteMessages = {
   },
   footer: {
     introduction: '旅のヒントと、心に残る場所。次の滞在はここから始まります。',
-    exploreLabel: 'Best Holiday Packages を探す',
+    exploreLabel: 'Best Holidays を探す',
     escape: '次の旅を見つけよう',
     searchHotels: 'ホテルを検索',
-    tripLabel: 'Best Holiday Packages でのあなたの旅',
+    tripLabel: 'Best Holidays でのあなたの旅',
     trip: 'あなたの旅',
     manageBooking: '予約を管理',
     account: 'あなたのアカウント',
@@ -134,8 +134,8 @@ const japanese: SiteMessages = {
 
 const simplifiedChinese: SiteMessages = {
   header: {
-    home: 'Best Holiday Packages 首页',
-    benefitsLabel: '为什么选择 Best Holiday Packages',
+    home: 'Best Holidays 首页',
+    benefitsLabel: '为什么选择 Best Holidays',
     benefitStay: '每段旅程都有理想住处',
     benefitPricing: '价格透明',
     benefitTrip: '一站管理您的旅程',
@@ -241,10 +241,10 @@ const simplifiedChinese: SiteMessages = {
   },
   footer: {
     introduction: '一些旅行灵感，一处心仪住处。您的下一次入住从这里开始。',
-    exploreLabel: '探索 Best Holiday Packages',
+    exploreLabel: '探索 Best Holidays',
     escape: '寻找下一段旅程',
     searchHotels: '搜索酒店',
-    tripLabel: '您在 Best Holiday Packages 的旅程',
+    tripLabel: '您在 Best Holidays 的旅程',
     trip: '您的旅程',
     manageBooking: '管理您的预订',
     account: '您的账户',
@@ -261,8 +261,8 @@ const simplifiedChinese: SiteMessages = {
 
 const traditionalChinese: SiteMessages = {
   header: {
-    home: 'Best Holiday Packages 首頁',
-    benefitsLabel: '為什麼選擇 Best Holiday Packages',
+    home: 'Best Holidays 首頁',
+    benefitsLabel: '為什麼選擇 Best Holidays',
     benefitStay: '每趟旅程都有理想住宿',
     benefitPricing: '價格透明',
     benefitTrip: '一站管理您的旅程',
@@ -368,10 +368,10 @@ const traditionalChinese: SiteMessages = {
   },
   footer: {
     introduction: '一點旅遊靈感，一處心儀住宿。您的下次入住從這裡開始。',
-    exploreLabel: '探索 Best Holiday Packages',
+    exploreLabel: '探索 Best Holidays',
     escape: '尋找下一趟旅程',
     searchHotels: '搜尋飯店',
-    tripLabel: '您在 Best Holiday Packages 的旅程',
+    tripLabel: '您在 Best Holidays 的旅程',
     trip: '您的旅程',
     manageBooking: '管理您的訂單',
     account: '您的帳戶',
@@ -388,8 +388,8 @@ const traditionalChinese: SiteMessages = {
 
 const korean: SiteMessages = {
   header: {
-    home: 'Best Holiday Packages 홈',
-    benefitsLabel: 'Best Holiday Packages를 선택하는 이유',
+    home: 'Best Holidays 홈',
+    benefitsLabel: 'Best Holidays를 선택하는 이유',
     benefitStay: '모든 여행에 어울리는 숙소',
     benefitPricing: '투명한 가격',
     benefitTrip: '여행 정보를 한곳에서',
@@ -499,10 +499,10 @@ const korean: SiteMessages = {
   },
   footer: {
     introduction: '작은 여행 아이디어, 마음에 드는 숙소. 다음 여행은 여기서 시작됩니다.',
-    exploreLabel: 'Best Holiday Packages 둘러보기',
+    exploreLabel: 'Best Holidays 둘러보기',
     escape: '다음 여행 찾기',
     searchHotels: '호텔 검색',
-    tripLabel: 'Best Holiday Packages와 함께하는 내 여행',
+    tripLabel: 'Best Holidays와 함께하는 내 여행',
     trip: '내 여행',
     manageBooking: '내 예약 관리',
     account: '내 계정',
@@ -519,8 +519,8 @@ const korean: SiteMessages = {
 
 const hebrew: SiteMessages = {
   header: {
-    home: 'דף הבית של Best Holiday Packages',
-    benefitsLabel: 'למה לבחור ב־Best Holiday Packages',
+    home: 'דף הבית של Best Holidays',
+    benefitsLabel: 'למה לבחור ב־Best Holidays',
     benefitStay: 'מקום אירוח לכל חופשה',
     benefitPricing: 'מחירים ברורים',
     benefitTrip: 'כל הנסיעה שלכם במקום אחד',
@@ -628,10 +628,10 @@ const hebrew: SiteMessages = {
   },
   footer: {
     introduction: 'קצת השראה. מקום שתאהבו. השהייה הבאה שלכם מתחילה כאן.',
-    exploreLabel: 'גלו את Best Holiday Packages',
+    exploreLabel: 'גלו את Best Holidays',
     escape: 'מצאו את החופשה הבאה שלכם',
     searchHotels: 'חיפוש מלונות',
-    tripLabel: 'הנסיעה שלכם עם Best Holiday Packages',
+    tripLabel: 'הנסיעה שלכם עם Best Holidays',
     trip: 'הנסיעה שלכם',
     manageBooking: 'ניהול ההזמנה שלכם',
     account: 'החשבון שלכם',
@@ -648,8 +648,8 @@ const hebrew: SiteMessages = {
 
 const hindi: SiteMessages = {
   header: {
-    home: 'Best Holiday Packages का होम पेज',
-    benefitsLabel: 'Best Holiday Packages क्यों चुनें',
+    home: 'Best Holidays का होम पेज',
+    benefitsLabel: 'Best Holidays क्यों चुनें',
     benefitStay: 'हर यात्रा के लिए रहने की जगह',
     benefitPricing: 'पारदर्शी कीमतें',
     benefitTrip: 'आपकी यात्रा, सब एक जगह',
@@ -758,10 +758,10 @@ const hindi: SiteMessages = {
   },
   footer: {
     introduction: 'थोड़ी प्रेरणा। एक मनपसंद जगह। आपका अगला प्रवास यहाँ से शुरू होता है।',
-    exploreLabel: 'Best Holiday Packages देखें',
+    exploreLabel: 'Best Holidays देखें',
     escape: 'अपनी अगली यात्रा खोजें',
     searchHotels: 'होटल खोजें',
-    tripLabel: 'Best Holiday Packages के साथ आपकी यात्रा',
+    tripLabel: 'Best Holidays के साथ आपकी यात्रा',
     trip: 'आपकी यात्रा',
     manageBooking: 'अपनी बुकिंग प्रबंधित करें',
     account: 'आपका खाता',
@@ -778,8 +778,8 @@ const hindi: SiteMessages = {
 
 const indonesian: SiteMessages = {
   header: {
-    home: 'Beranda Best Holiday Packages',
-    benefitsLabel: 'Mengapa memilih Best Holiday Packages',
+    home: 'Beranda Best Holidays',
+    benefitsLabel: 'Mengapa memilih Best Holidays',
     benefitStay: 'Akomodasi untuk setiap perjalanan',
     benefitPricing: 'Harga transparan',
     benefitTrip: 'Perjalanan Anda, semua di satu tempat',
@@ -889,10 +889,10 @@ const indonesian: SiteMessages = {
   footer: {
     introduction:
       'Sedikit inspirasi. Tempat yang Anda sukai. Penginapan berikutnya dimulai di sini.',
-    exploreLabel: 'Jelajahi Best Holiday Packages',
+    exploreLabel: 'Jelajahi Best Holidays',
     escape: 'Temukan liburan berikutnya',
     searchHotels: 'Cari hotel',
-    tripLabel: 'Perjalanan Anda bersama Best Holiday Packages',
+    tripLabel: 'Perjalanan Anda bersama Best Holidays',
     trip: 'Perjalanan Anda',
     manageBooking: 'Kelola pemesanan Anda',
     account: 'Akun Anda',
@@ -909,8 +909,8 @@ const indonesian: SiteMessages = {
 
 const malay: SiteMessages = {
   header: {
-    home: 'Laman utama Best Holiday Packages',
-    benefitsLabel: 'Mengapa memilih Best Holiday Packages',
+    home: 'Laman utama Best Holidays',
+    benefitsLabel: 'Mengapa memilih Best Holidays',
     benefitStay: 'Penginapan untuk setiap percutian',
     benefitPricing: 'Harga yang jelas',
     benefitTrip: 'Perjalanan anda, semuanya di satu tempat',
@@ -1021,10 +1021,10 @@ const malay: SiteMessages = {
   footer: {
     introduction:
       'Sedikit inspirasi. Tempat yang anda gemari. Penginapan seterusnya bermula di sini.',
-    exploreLabel: 'Terokai Best Holiday Packages',
+    exploreLabel: 'Terokai Best Holidays',
     escape: 'Cari percutian seterusnya',
     searchHotels: 'Cari hotel',
-    tripLabel: 'Perjalanan anda bersama Best Holiday Packages',
+    tripLabel: 'Perjalanan anda bersama Best Holidays',
     trip: 'Perjalanan anda',
     manageBooking: 'Urus tempahan anda',
     account: 'Akaun anda',
@@ -1041,8 +1041,8 @@ const malay: SiteMessages = {
 
 const thai: SiteMessages = {
   header: {
-    home: 'หน้าแรก Best Holiday Packages',
-    benefitsLabel: 'ทำไมต้องเลือก Best Holiday Packages',
+    home: 'หน้าแรก Best Holidays',
+    benefitsLabel: 'ทำไมต้องเลือก Best Holidays',
     benefitStay: 'ที่พักสำหรับทุกการเดินทาง',
     benefitPricing: 'ราคาชัดเจน',
     benefitTrip: 'รวมทุกเรื่องการเดินทางไว้ในที่เดียว',
@@ -1151,10 +1151,10 @@ const thai: SiteMessages = {
   },
   footer: {
     introduction: 'แรงบันดาลใจเล็ก ๆ กับสถานที่ที่คุณจะหลงรัก การเข้าพักครั้งถัดไปเริ่มต้นที่นี่',
-    exploreLabel: 'สำรวจ Best Holiday Packages',
+    exploreLabel: 'สำรวจ Best Holidays',
     escape: 'ค้นหาทริปพักผ่อนครั้งถัดไป',
     searchHotels: 'ค้นหาโรงแรม',
-    tripLabel: 'การเดินทางของคุณกับ Best Holiday Packages',
+    tripLabel: 'การเดินทางของคุณกับ Best Holidays',
     trip: 'การเดินทางของคุณ',
     manageBooking: 'จัดการการจองของคุณ',
     account: 'บัญชีของคุณ',
@@ -1171,8 +1171,8 @@ const thai: SiteMessages = {
 
 const vietnamese: SiteMessages = {
   header: {
-    home: 'Trang chủ Best Holiday Packages',
-    benefitsLabel: 'Vì sao chọn Best Holiday Packages',
+    home: 'Trang chủ Best Holidays',
+    benefitsLabel: 'Vì sao chọn Best Holidays',
     benefitStay: 'Chỗ nghỉ cho mọi chuyến đi',
     benefitPricing: 'Giá cả rõ ràng',
     benefitTrip: 'Mọi thông tin chuyến đi ở cùng một nơi',
@@ -1282,10 +1282,10 @@ const vietnamese: SiteMessages = {
   },
   footer: {
     introduction: 'Một chút cảm hứng. Một nơi bạn yêu thích. Kỳ nghỉ tiếp theo bắt đầu từ đây.',
-    exploreLabel: 'Khám phá Best Holiday Packages',
+    exploreLabel: 'Khám phá Best Holidays',
     escape: 'Tìm kỳ nghỉ tiếp theo',
     searchHotels: 'Tìm khách sạn',
-    tripLabel: 'Chuyến đi của bạn cùng Best Holiday Packages',
+    tripLabel: 'Chuyến đi của bạn cùng Best Holidays',
     trip: 'Chuyến đi của bạn',
     manageBooking: 'Quản lý đặt phòng của bạn',
     account: 'Tài khoản của bạn',
@@ -1302,8 +1302,8 @@ const vietnamese: SiteMessages = {
 
 const filipino: SiteMessages = {
   header: {
-    home: 'Pangunahing pahina ng Best Holiday Packages',
-    benefitsLabel: 'Bakit piliin ang Best Holiday Packages',
+    home: 'Pangunahing pahina ng Best Holidays',
+    benefitsLabel: 'Bakit piliin ang Best Holidays',
     benefitStay: 'Matutuluyan para sa bawat bakasyon',
     benefitPricing: 'Malinaw na mga presyo',
     benefitTrip: 'Ang iyong biyahe, lahat sa iisang lugar',
@@ -1415,10 +1415,10 @@ const filipino: SiteMessages = {
   footer: {
     introduction:
       'Kaunting inspirasyon. Isang lugar na magugustuhan mo. Dito magsisimula ang susunod mong paglagi.',
-    exploreLabel: 'Tuklasin ang Best Holiday Packages',
+    exploreLabel: 'Tuklasin ang Best Holidays',
     escape: 'Hanapin ang susunod mong bakasyon',
     searchHotels: 'Maghanap ng mga hotel',
-    tripLabel: 'Ang iyong biyahe kasama ang Best Holiday Packages',
+    tripLabel: 'Ang iyong biyahe kasama ang Best Holidays',
     trip: 'Ang iyong biyahe',
     manageBooking: 'Pamahalaan ang iyong reserbasyon',
     account: 'Ang iyong account',

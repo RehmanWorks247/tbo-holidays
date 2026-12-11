@@ -1,17 +1,13 @@
 import { Plane, PlaneLanding, PlaneTakeoff } from 'lucide-react';
 
-import { getPreviewFlight } from '@/features/hotel-search/data/preview-flights';
-import type { PreviewHotel, PreviewStay } from '@/features/hotel-search/data/preview-hotels';
+import type { PreviewFlight, PreviewFlightLeg } from '@/features/hotel-search/data/preview-flights';
 
 import styles from './preview-flight-summary.module.css';
 
 type PreviewFlightSummaryProps = {
-  hotel: PreviewHotel;
-  stay: PreviewStay;
+  flight: PreviewFlight;
   compact?: boolean;
 };
-
-type FlightLeg = ReturnType<typeof getPreviewFlight>['outbound'];
 
 const dateFormatter = new Intl.DateTimeFormat('en-GB', {
   weekday: 'short',
@@ -24,14 +20,13 @@ const dateFormatter = new Intl.DateTimeFormat('en-GB', {
 function FlightJourney({
   leg,
   airline,
-  date,
   inbound = false,
 }: {
-  leg: FlightLeg;
+  leg: PreviewFlightLeg;
   airline: string;
-  date: Date;
   inbound?: boolean;
 }) {
+  const date = new Date(leg.departureDate);
   const heading = inbound ? 'Return flight' : 'Outbound flight';
 
   return (
@@ -69,24 +64,26 @@ function FlightJourney({
           <span className={styles.direct}>Direct</span>
         </div>
         <div className={`${styles.airport} ${styles.arrival}`}>
-          <strong>{leg.arrival}</strong>
+          <strong>
+            {leg.arrival}
+            {leg.arrivalDayOffset ? <sup>+{leg.arrivalDayOffset}</sup> : null}
+          </strong>
           <abbr title={leg.to}>{leg.toCode}</abbr>
         </div>
       </div>
       <div className={styles.airportNames}>
         <span>{leg.from}</span>
-        <span>{leg.to}</span>
+        <span>
+          {leg.to}
+          {leg.arrivalDayOffset ? ` · ${dateFormatter.format(new Date(leg.arrivalDate))}` : ''}
+        </span>
       </div>
     </section>
   );
 }
 
 /** Read-only flight itinerary for the fictional package preview. */
-export function PreviewFlightSummary({ hotel, stay, compact = false }: PreviewFlightSummaryProps) {
-  const flight = getPreviewFlight(hotel, stay);
-  const outboundDate = new Date(`${stay.checkIn}T12:00:00Z`);
-  const returnDate = new Date(outboundDate.getTime() + stay.nights * 86_400_000);
-
+export function PreviewFlightSummary({ flight, compact = false }: PreviewFlightSummaryProps) {
   return (
     <section
       className={styles.summary}
@@ -97,8 +94,8 @@ export function PreviewFlightSummary({ hotel, stay, compact = false }: PreviewFl
       <h3 className={styles.heading}>
         <Plane size={18} aria-hidden="true" /> Your flights
       </h3>
-      <FlightJourney leg={flight.outbound} airline={flight.airline} date={outboundDate} />
-      <FlightJourney leg={flight.inbound} airline={flight.airline} date={returnDate} inbound />
+      <FlightJourney leg={flight.outbound} airline={flight.airline} />
+      <FlightJourney leg={flight.inbound} airline={flight.airline} inbound />
       <p className={styles.note}>Illustrative flights · times are local</p>
     </section>
   );

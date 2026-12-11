@@ -9,11 +9,15 @@ export class UsersService {
   constructor(private readonly database: DatabaseService) {}
 
   async resolveClerkUser(clerkId: string): Promise<AuthenticatedUser> {
+    const select = { id: true, clerkId: true, role: true } as const;
+    const existing = await this.database.user.findUnique({ where: { clerkId }, select });
+    if (existing) return existing;
+    // A non-empty update lets Prisma use PostgreSQL ON CONFLICT for concurrent first requests.
     return this.database.user.upsert({
       where: { clerkId },
       create: { clerkId },
-      update: {},
-      select: { id: true, clerkId: true, role: true },
+      update: { clerkId },
+      select,
     });
   }
 

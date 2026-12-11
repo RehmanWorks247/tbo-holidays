@@ -1,0 +1,198 @@
+.page {
+  max-width: 70rem;
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.5rem) 0;
+  display: grid;
+  gap: 1.5rem;
+}
+.page h1 {
+  font-size: clamp(1.8rem, 3.8vw, 3rem);
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.page h2 {
+  font-size: 1.3rem;
+  font-weight: 650;
+}
+.page h3,
+.trip strong {
+  font-weight: 650;
+}
+.form,
+.list,
+.trip,
+.section {
+  display: grid;
+  gap: 1rem;
+}
+.routeFields,
+.fields {
+  display: grid;
+  gap: 0.85rem;
+  align-items: end;
+}
+.routeFields {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) repeat(2, minmax(8rem, 0.9fr)) minmax(
+      11.5rem,
+      1.3fr
+    ) auto;
+}
+.party,
+.partyTrigger {
+  width: 100%;
+  min-width: 0;
+}
+.partyTrigger,
+.partyPopup,
+.cabin {
+  display: grid;
+  gap: 0.3rem;
+}
+.partyTrigger {
+  text-align: start;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.partyTrigger > span:last-child,
+.cabin select {
+  min-height: 2.5rem;
+  border: 1px solid var(--input);
+  border-radius: 0.4rem;
+  padding: 0.4rem 0.6rem;
+  background: var(--background);
+  font-weight: 400;
+}
+.partyTrigger > span:last-child,
+.partyRow,
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.partyTrigger > span:last-child > svg {
+  flex-shrink: 0;
+}
+.partyTrigger > span:last-child > svg:last-child {
+  margin-inline-start: auto;
+}
+.partyPopup {
+  gap: 1rem;
+  max-height: min(32rem, var(--radix-popover-content-available-height));
+  overflow-y: auto;
+}
+.partyPopup h2,
+.cabin {
+  font-weight: 600;
+}
+.partyRow {
+  justify-content: space-between;
+}
+.stepper button {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text-link);
+}
+.stepper button:disabled {
+  opacity: 0.4;
+}
+.stepper output {
+  min-width: 1.25rem;
+  text-align: center;
+}
+.fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(11.5rem, 100%), 1fr));
+}
+.form label,
+.fields label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.form input,
+.fields input,
+.form select,
+.fields select {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
+.form select,
+.fields select {
+  height: 2.5rem;
+  border: 1px solid var(--input);
+  border-radius: 0.4rem;
+  padding: 0.4rem 0.7rem;
+  background: var(--background);
+}
+.hint {
+  font-size: 0.82rem;
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.tripHeading,
+.tripActions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.trip {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  padding: clamp(1rem, 2vw, 1.5rem);
+}
+.leg {
+  padding-inline-start: 1rem;
+  border-inline-start: 2px solid var(--border);
+}
+.leg li + li {
+  margin-top: 0.5rem;
+}
+.action {
+  color: var(--text-link);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  font-weight: 600;
+}
+.section details {
+  padding-block: 0.75rem;
+  border-block-end: 1px solid var(--border);
+}
+.section summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.section details p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 0.5rem;
+}
+@media (max-width: 1100px) {
+  .routeFields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 740px) {
+  .routeFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .party {
+    grid-column: 1 / -1;
+  }
+  .routeFields > button {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 390px) {
+  .routeFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

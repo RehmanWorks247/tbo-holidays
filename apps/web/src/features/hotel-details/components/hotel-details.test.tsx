@@ -1,7 +1,10 @@
 import type { Hotel, HotelPreviewStay, HotelRate, MockHotelSearchRequest } from '@hotel/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { publicEnvironment } from '@/config/env';
 import { SitePreferencesProvider } from '@/providers/site-preferences-provider';
 
 import { HotelDetails } from './hotel-details';
@@ -12,19 +15,26 @@ const fixture = vi.hoisted(() => ({
   previewStay: undefined as HotelPreviewStay | undefined,
   requests: [] as (MockHotelSearchRequest | null)[],
   detailsPending: false,
-  formSearch: undefined as MockHotelSearchRequest | undefined,
 }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(fixture.query),
 }));
-vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({
-    data: fixture.detailsPending ? undefined : { ...hotel, source: fixture.source },
-    isPending: fixture.detailsPending,
-    error: null,
-  }),
-}));
-vi.mock('@/features/hotel-search/queries/use-hotel-search', () => ({
+vi.mock('@tanstack/react-query', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-query')>();
+  return {
+    ...actual,
+    useQuery: (options: { queryKey: unknown[] }) =>
+      options.queryKey[0] === 'hotel'
+        ? {
+            data: fixture.detailsPending ? undefined : { ...hotel, source: fixture.source },
+            isPending: fixture.detailsPending,
+            error: null,
+          }
+        : { data: undefined, isFetching: false },
+  };
+});
+vi.mock('@/features/hotel-search/queries/use-hotel-search', async (original) => ({
+  ...(await original<typeof import('@/features/hotel-search/queries/use-hotel-search')>()),
   useHotelSearch: (request: MockHotelSearchRequest | null) => {
     fixture.requests.push(request);
     return {
@@ -39,21 +49,25 @@ vi.mock('@/features/hotel-search/queries/use-hotel-search', () => ({
     };
   },
 }));
-vi.mock('@/features/hotel-search/components/hotel-search-form', () => ({
-  HotelSearchForm: ({ initialSearch }: { initialSearch: MockHotelSearchRequest }) => {
-    fixture.formSearch = initialSearch;
-    return <form aria-label="Check this hotel's availability" />;
-  },
-}));
+// Render portal content inline during SSR so the actual booking conditions can be verified.
+vi.mock('@/components/ui/dialog', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/ui/dialog')>();
+  return {
+    ...actual,
+    DialogContent: ({ children }: ComponentProps<typeof actual.DialogContent>) => (
+      <div role="dialog">{children}</div>
+    ),
+  };
+});
 
 const hotel: Hotel = {
-  id: 'sample-1',
+  id: '123456',
   name: 'Palm House',
   images: [],
   facilities: ['Swimming pool'],
 };
 const rate: HotelRate = {
-  rateId: 'opaque-rate-id',
+  rateId: '18e78e89-d19a-4f55-810b-5d3eddbd2832',
   roomName: 'Deluxe double',
   mealType: 'Breakfast included',
   refundable: true,
@@ -88,7 +102,9 @@ const rate: HotelRate = {
 const render = () =>
   renderToStaticMarkup(
     <SitePreferencesProvider initialLocale="en-GB">
-      <HotelDetails hotelId={hotel.id} />
+      <QueryClientProvider client={new QueryClient()}>
+        <HotelDetails hotelId={hotel.id} />
+      </QueryClientProvider>
     </SitePreferencesProvider>,
   );
 
@@ -106,25 +122,31 @@ describe('hotel detail sample and live boundaries', () => {
     fixture.previewStay = undefined;
     fixture.requests = [];
     fixture.detailsPending = false;
-    fixture.formSearch = undefined;
   });
   it('shows sample inventory with disabled booking and preserves displayed backend charges', () => {
     const html = render();
-    expect(html).toContain('Sample hotel');
+    expect(html).toContain('Sample room rates · Booking unavailable');
     expect(html).toContain('Sample rate — booking unavailable');
     expect(html).toContain('disabled=""');
     expect(html).not.toContain('/checkout?');
     expect(html).toContain('£110.00');
-    expect(html).toContain('Payable at the property:');
+    expect(html).toContain('Room and rate conditions');
+    expect(html).toContain('Charges payable at the property');
+    expect(html).toMatch(/Pay at the property: AED\s*20\.00/);
     expect(html).toContain('Tourism levy');
-    expect(html).toContain('50% penalty');
-    expect(html).toContain('property local time');
+    expect(html).toContain('50% cancellation charge');
+    expect(html).toContain('property’s local time');
     expect(html).toContain('Photo ID is required at arrival.');
   });
-  it('keeps the existing checkout action for live inventory', () => {
+  it('keeps the existing checkout action for production inventory', ({ onTestFinished }) => {
+    const previous = publicEnvironment.hotelSupplierEnvironment;
+    publicEnvironment.hotelSupplierEnvironment = 'production';
+    onTestFinished(() => {
+      publicEnvironment.hotelSupplierEnvironment = previous;
+    });
     fixture.source = 'live';
     const html = render();
-    expect(html).toContain('/checkout?rateId=opaque-rate-id');
+    expect(html).toContain('/checkout?rateId=' + rate.rateId);
     expect(html).not.toContain('Sample rate — booking unavailable');
   });
 
@@ -150,21 +172,19 @@ describe('hotel detail sample and live boundaries', () => {
     expect(request?.destination).toBeUndefined();
     expect(request?.checkIn).toBeUndefined();
     expect(request?.rooms).toBeUndefined();
-    expect(html).toContain('Sample stay</h2>');
-    expect(html).toContain('1 Jul 2030');
-    expect(html).toContain('8 Jul 2030');
-    expect(html).toContain('4 guests');
-    expect(html).toContain('Sample rooms &amp; rates');
+    expect(html).toContain('aria-label="Check-in date, Mon 1 Jul 2030"');
+    expect(html).toContain('<option value="7" selected="">7 nights</option>');
+    expect(html).toContain('Room 1 (3 Adults, 1 Child)');
+    expect(html).toContain('Sample room rates · Booking unavailable');
     expect(html).toContain(`href="/hotels?${fixture.query.replaceAll('&', '&amp;')}"`);
-    expect(html).not.toContain('checkIn=');
     expect(html).not.toContain('/checkout?');
   });
 
-  it('leaves a direct mock hotel link empty and requests sample rates after confirmation', () => {
+  it('uses the sample name search on a direct mock hotel link', () => {
     fixture.query = '';
     const html = render();
     expect(fixture.requests.at(-1)).toMatchObject({
-      currency: 'USD',
+      currency: 'GBP',
       filters: { name: hotel.name },
     });
     expect(html).toContain('href="/hotels"');
@@ -177,18 +197,33 @@ describe('hotel detail sample and live boundaries', () => {
     fixture.query = 'currency=GBP&checkIn=2030-07-01';
     fixture.detailsPending = true;
     render();
-    expect(fixture.requests.at(-1)).toBeNull();
+    expect(fixture.requests).toHaveLength(0);
   });
 
-  it('offers a date and guest search for the exact hotel without inventing rates', () => {
+  it('checks the exact live hotel for a one-night stay and displays the editable default market', ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2028-05-31T12:00:00Z'));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     fixture.source = 'live';
     fixture.query = 'currency=GBP';
     const html = render();
-    expect(fixture.requests.at(-1)).toBeNull();
-    expect(html).not.toContain('/checkout?');
-    expect(html).not.toContain('Sample stay');
-    expect(html).toContain('Check this hotel&#x27;s availability');
-    expect(fixture.formSearch?.hotelId).toBe(hotel.id);
-    expect(fixture.formSearch?.checkIn).toBeUndefined();
+    expect(fixture.requests).toMatchObject([
+      {
+        hotelId: hotel.id,
+        destination: hotel.id,
+        currency: 'GBP',
+        nationality: 'GB',
+        checkIn: '2028-06-01',
+        checkOut: '2028-06-02',
+        rooms: [{ adults: 2, childrenAges: [] }],
+      },
+    ]);
+    expect(html).toContain('Rates for United Kingdom guests · Change');
+    expect(html).toContain('name="nationality"');
+    expect(html).toContain('£110.00 total');
   });
 });

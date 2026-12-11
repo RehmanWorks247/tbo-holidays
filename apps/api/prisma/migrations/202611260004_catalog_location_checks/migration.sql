@@ -1,0 +1,2 @@
+ALTER TABLE "TboCatalogSyncTask"
+  ADD COLUMN "unresolvedCityIds" VARCHAR(16)[] NOT NULL DEFAULT ARRAY[]::VARCHAR(16)[];

@@ -35,9 +35,11 @@ const languages = siteLocales;
 
 function RegionalSelectorControls({
   activeCurrency,
+  hotelRateCurrency,
   onCurrencyChange,
 }: {
   activeCurrency?: Currency;
+  hotelRateCurrency?: Currency;
   onCurrencyChange?: (currency: Currency) => void;
 }) {
   const { currency, setCurrency, setLocale, storageError } = useSitePreferences();
@@ -128,7 +130,13 @@ function RegionalSelectorControls({
             <DialogTitle className={styles.title}>{copy.chooseCurrency}</DialogTitle>
           </div>
           <DialogDescription className={styles.description}>
-            {copy.currencyDescription}
+            {hotelRateCurrency ? (
+              <span lang="en">
+                Hotel room searches request prices in {hotelRateCurrency}.
+              </span>
+            ) : (
+              copy.currencyDescription
+            )}
           </DialogDescription>
           <section className={styles.section} aria-labelledby="suggested-currencies">
             <h3 id="suggested-currencies">{copy.suggested}</h3>
@@ -195,19 +203,22 @@ function RouteRegionalSelectors() {
   const pathname = usePathname();
   const params = useSearchParams();
   const router = useRouter();
-  const { currency } = useSitePreferences();
+  const { currency, hotelRateCurrency: accountCurrency } = useSitePreferences();
   const destinations = useHotelDestinations();
   const isHotelSearch = pathname === '/hotels' || pathname.startsWith('/hotels/');
   const activeSearch = isHotelSearch
     ? parseHotelSearch(params, destinations.data?.source ?? 'live', currency)
     : null;
   const activeCurrency = activeSearch?.currency ?? currency;
+  const hotelRateCurrency =
+    isHotelSearch && destinations.data?.source === 'live' ? accountCurrency : undefined;
 
   return (
     <RegionalSelectorControls
-      activeCurrency={activeCurrency}
+      activeCurrency={hotelRateCurrency ? currency : activeCurrency}
+      hotelRateCurrency={hotelRateCurrency}
       onCurrencyChange={(nextCurrency) => {
-        if (activeSearch && nextCurrency !== activeCurrency) {
+        if (!hotelRateCurrency && activeSearch && nextCurrency !== activeCurrency) {
           router.replace(
             replaceCurrencyInUrl(
               `${pathname}?${params.toString()}${window.location.hash}`,

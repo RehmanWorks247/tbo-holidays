@@ -4,8 +4,10 @@ import {
   type HotelSuggestionsQuery,
 } from '@hotel/contracts';
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 import { DomainError } from '../../common/errors/domain-error';
+import type { Environment } from '../../config/environment';
 import { TboCatalogService } from '../tbo/tbo-catalog.service';
 import { HOTEL_SUPPLIER, type HotelSupplier } from './hotel-supplier';
 import { MockHotelSupplier } from './mock-hotel.supplier';
@@ -15,38 +17,22 @@ export class HotelsService {
   constructor(
     @Inject(HOTEL_SUPPLIER) private readonly supplier: HotelSupplier,
     @Optional() private readonly catalog?: TboCatalogService,
+    @Optional() private readonly config?: ConfigService<Environment, true>,
   ) {}
 
-  getDestinations() {
-    return this.supplier instanceof MockHotelSupplier
-      ? this.supplier.getDestinations()
-      : this.requireCatalog().getDestinations();
+  async getDestinations() {
+    if (this.supplier instanceof MockHotelSupplier) return this.supplier.getDestinations();
+    const result = await this.requireCatalog().getDestinations();
+    return {
+      ...result,
+      googlePlacesEnabled: Boolean(this.config?.get('GOOGLE_PLACES_API_KEY', { infer: true })),
+    };
   }
 
-  async getSuggestions(query: HotelSuggestionsQuery): Promise<HotelSearchSuggestionsResponse> {
-    if (!(this.supplier instanceof MockHotelSupplier))
-      return this.requireCatalog().getSuggestions(query);
-    const result = await this.supplier.getDestinations();
-    const search = query.query.trim().toLocaleLowerCase();
-    return {
-      source: 'mock',
-      suggestions:
-        search.length < 2
-          ? []
-          : result.destinations
-              .filter((destination) =>
-                `${destination.name} ${destination.countryCode}`
-                  .toLocaleLowerCase()
-                  .includes(search),
-              )
-              .slice(0, query.limit)
-              .map((destination) => ({
-                ...destination,
-                type: 'destination',
-                destinationId: destination.id,
-                destinationName: destination.name,
-              })),
-    };
+  getSuggestions(query: HotelSuggestionsQuery): Promise<HotelSearchSuggestionsResponse> {
+    return this.supplier instanceof MockHotelSupplier
+      ? this.supplier.getSuggestions(query)
+      : this.requireCatalog().getSuggestions(query);
   }
 
   private requireCatalog(): TboCatalogService {

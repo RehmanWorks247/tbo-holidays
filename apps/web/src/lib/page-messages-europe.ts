@@ -416,7 +416,7 @@ export const europePageMessages = {
       'Objevte vzdálené oblíbence',
     ],
     homeBenefits: [
-      'Proč Best Holiday Packages',
+      'Proč Best Holidays',
       'Ještě více důvodů k radosti',
       'Najděte svůj typ dovolené',
       'Od plážových dnů po pobyty ve městě',
@@ -670,8 +670,8 @@ export const europePageMessages = {
     ],
     app: [
       'Přejít k obsahu',
-      'Best Holiday Packages · Najděte další pobyt',
-      'Objevte další destinaci a najděte hotel pro svou cestu s Best Holiday Packages.',
+      'Best Holidays · Najděte další pobyt',
+      'Objevte další destinaci a najděte hotel pro svou cestu s Best Holidays.',
       'Vyberte jazyk webu včetně vyhledávání a rezervačních stránek.',
       'Můj účet',
       'Mějte kontaktní údaje připravené na další pobyt.',
@@ -761,7 +761,7 @@ export const europePageMessages = {
       'Fedezze fel a távoli kedvenceket',
     ],
     homeBenefits: [
-      'Miért a Best Holiday Packages?',
+      'Miért a Best Holidays?',
       'Még több szerethető élmény',
       'Találja meg az Önnek való pihenést',
       'Tengerparti napoktól városi szállásokig',
@@ -1015,8 +1015,8 @@ export const europePageMessages = {
     ],
     app: [
       'Ugrás a tartalomra',
-      'Best Holiday Packages · Találja meg következő szállását',
-      'Fedezze fel következő úti célját, és keressen szállodát a Best Holiday Packages oldalán.',
+      'Best Holidays · Találja meg következő szállását',
+      'Fedezze fel következő úti célját, és keressen szállodát a Best Holidays oldalán.',
       'Válasszon nyelvet a weboldalhoz, a kereséshez és a foglalási oldalakhoz.',
       'Fiókom',
       'Készítse elő elérhetőségeit a következő utazásra.',
@@ -1106,7 +1106,7 @@ export const europePageMessages = {
       'Descoperiți destinații îndepărtate',
     ],
     homeBenefits: [
-      'De ce Best Holiday Packages',
+      'De ce Best Holidays',
       'Încă puțin de îndrăgit',
       'Găsiți escapada potrivită',
       'De la zile la plajă la sejururi urbane',
@@ -1360,8 +1360,8 @@ export const europePageMessages = {
     ],
     app: [
       'Salt la conținut',
-      'Best Holiday Packages · Găsiți următorul sejur',
-      'Descoperiți următoarea destinație și hotelul potrivit cu Best Holiday Packages.',
+      'Best Holidays · Găsiți următorul sejur',
+      'Descoperiți următoarea destinație și hotelul potrivit cu Best Holidays.',
       'Alegeți limba site-ului, inclusiv pentru căutare și rezervare.',
       'Contul meu',
       'Păstrați datele de contact pregătite pentru următorul sejur.',
@@ -1451,7 +1451,7 @@ export const europePageMessages = {
       'Odkryj dalekie ulubione miejsca',
     ],
     homeBenefits: [
-      'Dlaczego Best Holiday Packages',
+      'Dlaczego Best Holidays',
       'Jeszcze więcej do pokochania',
       'Znajdź wypoczynek dla siebie',
       'Od dni na plaży po pobyty w mieście',
@@ -1705,8 +1705,8 @@ export const europePageMessages = {
     ],
     app: [
       'Przejdź do treści',
-      'Best Holiday Packages · Znajdź następny pobyt',
-      'Odkryj kolejny kierunek i znajdź hotel z Best Holiday Packages.',
+      'Best Holidays · Znajdź następny pobyt',
+      'Odkryj kolejny kierunek i znajdź hotel z Best Holidays.',
       'Wybierz język witryny, w tym wyszukiwania i rezerwacji.',
       'Moje konto',
       'Przygotuj dane kontaktowe na kolejny pobyt.',
@@ -1796,7 +1796,7 @@ export const europePageMessages = {
       'Ανακαλύψτε μακρινούς προορισμούς',
     ],
     homeBenefits: [
-      'Γιατί Best Holiday Packages',
+      'Γιατί Best Holidays',
       'Περισσότερα για να αγαπήσετε',
       'Βρείτε την απόδραση που σας ταιριάζει',
       'Από παραλίες μέχρι διαμονές στην πόλη',
@@ -2050,8 +2050,8 @@ export const europePageMessages = {
     ],
     app: [
       'Μετάβαση στο περιεχόμενο',
-      'Best Holiday Packages · Βρείτε την επόμενη διαμονή',
-      'Ανακαλύψτε προορισμούς και ξενοδοχεία με το Best Holiday Packages.',
+      'Best Holidays · Βρείτε την επόμενη διαμονή',
+      'Ανακαλύψτε προορισμούς και ξενοδοχεία με το Best Holidays.',
       'Επιλέξτε γλώσσα για τον ιστότοπο, την αναζήτηση και τις κρατήσεις.',
       'Ο λογαριασμός μου',
       'Κρατήστε έτοιμα τα στοιχεία επικοινωνίας για την επόμενη διαμονή.',
@@ -2141,7 +2141,7 @@ export const europePageMessages = {
       'Откройте далёкие любимые места',
     ],
     homeBenefits: [
-      'Почему Best Holiday Packages',
+      'Почему Best Holidays',
       'Ещё больше поводов для радости',
       'Найдите отдых по душе',
       'От пляжных дней до городских поездок',
@@ -2395,8 +2395,8 @@ export const europePageMessages = {
     ],
     app: [
       'Перейти к содержимому',
-      'Best Holiday Packages · Найдите следующую поездку',
-      'Откройте новое направление и найдите отель с Best Holiday Packages.',
+      'Best Holidays · Найдите следующую поездку',
+      'Откройте новое направление и найдите отель с Best Holidays.',
       'Выберите язык сайта, включая поиск и страницы бронирования.',
       'Мой аккаунт',
       'Подготовьте контактные данные для следующей поездки.',
@@ -2486,7 +2486,7 @@ export const europePageMessages = {
       'Uzaklardaki favorileri keşfedin',
     ],
     homeBenefits: [
-      'Neden Best Holiday Packages?',
+      'Neden Best Holidays?',
       'Sevecek biraz daha fazlası',
       'Size uygun tatili bulun',
       'Plaj günlerinden şehir konaklamalarına',
@@ -2740,8 +2740,8 @@ export const europePageMessages = {
     ],
     app: [
       'İçeriğe geç',
-      'Best Holiday Packages · Sonraki konaklamanızı bulun',
-      'Best Holiday Packages ile sonraki destinasyonunuzu ve otelinizi keşfedin.',
+      'Best Holidays · Sonraki konaklamanızı bulun',
+      'Best Holidays ile sonraki destinasyonunuzu ve otelinizi keşfedin.',
       'Arama ve rezervasyon sayfaları dâhil web sitesi dilini seçin.',
       'Hesabım',
       'Sonraki konaklama için iletişim bilgilerinizi hazır tutun.',
@@ -2831,7 +2831,7 @@ export const europePageMessages = {
       'Открийте далечни любими места',
     ],
     homeBenefits: [
-      'Защо Best Holiday Packages',
+      'Защо Best Holidays',
       'Още причини за радост',
       'Намерете почивка по ваш вкус',
       'От плажни дни до градски престои',
@@ -3085,8 +3085,8 @@ export const europePageMessages = {
     ],
     app: [
       'Към съдържанието',
-      'Best Holiday Packages · Намерете следващия престой',
-      'Открийте следващата дестинация и хотел с Best Holiday Packages.',
+      'Best Holidays · Намерете следващия престой',
+      'Открийте следващата дестинация и хотел с Best Holidays.',
       'Изберете език за сайта, търсенето и резервациите.',
       'Моят профил',
       'Подгответе данните за контакт за следващия престой.',
@@ -3176,7 +3176,7 @@ export const europePageMessages = {
       'Відкрийте далекі улюблені місця',
     ],
     homeBenefits: [
-      'Чому Best Holiday Packages',
+      'Чому Best Holidays',
       'Ще більше приводів для радості',
       'Знайдіть відпочинок до душі',
       'Від пляжних днів до міських подорожей',
@@ -3430,8 +3430,8 @@ export const europePageMessages = {
     ],
     app: [
       'До вмісту',
-      'Best Holiday Packages · Знайдіть наступну подорож',
-      'Відкрийте новий напрямок і знайдіть готель із Best Holiday Packages.',
+      'Best Holidays · Знайдіть наступну подорож',
+      'Відкрийте новий напрямок і знайдіть готель із Best Holidays.',
       'Виберіть мову сайту, пошуку та сторінок бронювання.',
       'Мій обліковий запис',
       'Підготуйте контактні дані до наступної подорожі.',
@@ -3521,7 +3521,7 @@ export const europePageMessages = {
       'Otkrijte daleka omiljena mjesta',
     ],
     homeBenefits: [
-      'Zašto Best Holiday Packages',
+      'Zašto Best Holidays',
       'Još razloga za ljubav',
       'Pronađite odmor po svojoj mjeri',
       'Od dana na plaži do gradskih boravaka',
@@ -3775,8 +3775,8 @@ export const europePageMessages = {
     ],
     app: [
       'Preskoči na sadržaj',
-      'Best Holiday Packages · Pronađite sljedeći boravak',
-      'Otkrijte sljedeće odredište i hotel uz Best Holiday Packages.',
+      'Best Holidays · Pronađite sljedeći boravak',
+      'Otkrijte sljedeće odredište i hotel uz Best Holidays.',
       'Odaberite jezik stranice, pretraživanja i rezervacija.',
       'Moj račun',
       'Pripremite kontaktne podatke za sljedeći boravak.',
@@ -3866,7 +3866,7 @@ export const europePageMessages = {
       'Objavte vzdialené obľúbené miesta',
     ],
     homeBenefits: [
-      'Prečo Best Holiday Packages',
+      'Prečo Best Holidays',
       'Ešte viac dôvodov na radosť',
       'Nájdite svoj druh dovolenky',
       'Od plážových dní po pobyty v meste',
@@ -4120,8 +4120,8 @@ export const europePageMessages = {
     ],
     app: [
       'Prejsť na obsah',
-      'Best Holiday Packages · Nájdite ďalší pobyt',
-      'Objavte ďalšiu destináciu a nájdite hotel s Best Holiday Packages.',
+      'Best Holidays · Nájdite ďalší pobyt',
+      'Objavte ďalšiu destináciu a nájdite hotel s Best Holidays.',
       'Vyberte jazyk webu vrátane vyhľadávania a rezervácií.',
       'Môj účet',
       'Pripravte kontaktné údaje na ďalší pobyt.',
@@ -4211,7 +4211,7 @@ export const europePageMessages = {
       'Otkrijte daleka omiljena mesta',
     ],
     homeBenefits: [
-      'Zašto Best Holiday Packages',
+      'Zašto Best Holidays',
       'Još razloga za uživanje',
       'Pronađite odmor po svojoj meri',
       'Od dana na plaži do gradskih boravaka',
@@ -4465,8 +4465,8 @@ export const europePageMessages = {
     ],
     app: [
       'Pređi na sadržaj',
-      'Best Holiday Packages · Pronađite sledeći boravak',
-      'Otkrijte sledeću destinaciju i hotel uz Best Holiday Packages.',
+      'Best Holidays · Pronađite sledeći boravak',
+      'Otkrijte sledeću destinaciju i hotel uz Best Holidays.',
       'Izaberite jezik sajta, pretrage i rezervacija.',
       'Moj nalog',
       'Pripremite kontaktne podatke za sledeći boravak.',

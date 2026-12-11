@@ -26,6 +26,23 @@ describe('active hotel filter chips', () => {
     ).toEqual(['From $12.34', 'Up to $45.67']);
   });
 
+  it('labels per-traveller bounds and preserves the chosen basis when clearing one', () => {
+    const filters: HotelResultsFilters = {
+      priceBasis: 'per-traveller',
+      minPrice: 5000,
+      maxPrice: 12000,
+    };
+    const chips = activeFilterChips(filters, 'GBP', 'en-GB');
+    expect(chips.map((chip) => chip.label)).toEqual([
+      'From £50 average per traveller',
+      'Up to £120 average per traveller',
+    ]);
+    expect(removeFilterChip(filters, chips[1]!)).toEqual({
+      priceBasis: 'per-traveller',
+      minPrice: 5000,
+    });
+  });
+
   it('represents zero thresholds and explicit non-refundable filters as removable selections', () => {
     const filters: HotelResultsFilters = {
       minPrice: 0,

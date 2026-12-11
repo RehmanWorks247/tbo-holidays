@@ -6,11 +6,11 @@ export function SiteLogo({ preload = false }: { preload?: boolean }) {
   return (
     <Image
       src="/images/best-holiday-packages-logo.png"
-      alt="Best Holiday Packages"
+      alt="Best Holidays"
       width={1044}
       height={653}
-      sizes="(max-width: 640px) 128px, 180px"
-      className={styles.brandImage}
+      sizes="(max-width: 1120px) 130px, 140px"
+      className={styles.logo}
       preload={preload}
     />
   );

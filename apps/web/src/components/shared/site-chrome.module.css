@@ -1,534 +1,377 @@
 .header {
   position: relative;
   z-index: 30;
+  background: var(--card);
   color: var(--foreground);
+  border-bottom: 1px solid var(--border);
 }
-
-.topbar {
+.header[data-holiday-deal] {
+  background: #086ec2;
+  color: white;
+  border-bottom: 0;
+}
+.header[data-holiday-deal] .topbarInner {
+  width: min(1280px, calc(100% - clamp(32px, 6vw, 84px)));
+}
+.header[data-holiday-deal] .brand img {
+  filter: brightness(0) invert(1);
+}
+.header[data-holiday-deal] .utility {
+  border-color: rgb(255 255 255 / 48%);
+}
+.header[data-holiday-deal]:not([data-hotel-tab]) .accountActions > :is(button, a):not(.utility),
+.header[data-holiday-deal] .desktopPreferences button:hover,
+.header[data-holiday-deal] .navigationOpen {
   color: var(--foreground);
   background: var(--card);
-  border-bottom: 2px solid var(--accent-brand);
 }
-
+@media (min-width: 961px) {
+  .header[data-holiday-deal] .navLink,
+  .header[data-holiday-deal] .utility:hover {
+    color: white;
+  }
+  .header[data-holiday-deal] .navLink:hover {
+    text-decoration: underline;
+  }
+}
 .topbarInner,
-.navigationInner,
 .footerInner,
 .footerBottom {
-  width: min(100% - 48px, 1200px);
+  width: min(calc(100% - 3rem), var(--content-width));
   margin-inline: auto;
 }
-
-.topbarInner {
+.topbarInner,
+.accountActions,
+.navLinks {
   display: flex;
-  min-height: 120px;
-  padding-block: 12px;
   align-items: center;
-  justify-content: space-between;
-  gap: 24px;
 }
-
+.topbarInner {
+  min-height: 4.85rem;
+  gap: clamp(1rem, 3vw, 2.75rem);
+}
 .brand {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  width: 180px;
-  line-height: 1;
-}
-
-.brandImage {
   display: block;
+  width: 8.75rem;
+  flex-shrink: 0;
+}
+.topbarInner .brand {
+  width: 6.5rem;
+}
+.logo {
   width: 100%;
   height: auto;
-  object-fit: contain;
+  display: block;
 }
-
-.benefits {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.benefits > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-.benefits svg {
-  flex-shrink: 0;
-  color: var(--text-link);
-}
-
 .accountActions {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 14px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.regionalActions {
-  flex-shrink: 0;
+  gap: 0.55rem;
   margin-inline-start: auto;
 }
-
-.savedLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 30px;
-  min-height: 38px;
-}
-
-.manageLink {
-  white-space: nowrap;
-}
-
-.topbar a:focus-visible,
-.topbar button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 4px;
-}
-
+.utility,
+.navLink,
 .mobileToggle {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border: 1px solid var(--input);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--foreground);
-}
-
-.navigation {
-  border-bottom: 1px solid var(--border);
-  background: var(--card);
-}
-
-.navigationInner,
-.primaryLinks,
-.secondaryLinks {
-  display: flex;
-  align-items: center;
-}
-
-.navigationInner {
-  min-height: 44px;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 24px;
-}
-
-.primaryLinks {
-  flex-wrap: wrap;
-  gap: 32px;
-}
-
-.navTrigger,
-.navLink {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--foreground);
-  font-size: 12px;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  font-size: 0.9rem;
   font-weight: 600;
+}
+.utility {
+  width: 2.6rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+.navLinks {
+  gap: clamp(0.8rem, 2.2vw, 1.75rem);
+}
+.navLink {
+  padding: 0.4rem 0;
+  color: var(--text-secondary);
   white-space: nowrap;
-}
-
-.navTrigger:hover,
-.navLink:hover,
-.dropdownPanel > a:hover {
-  color: var(--text-link);
-}
-
-.navTrigger > svg {
-  transition: transform 160ms ease;
-}
-
-.navTrigger[aria-expanded='true'] > svg {
-  transform: rotate(180deg);
-}
-
-.navTrigger:focus-visible {
-  border-radius: 3px;
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
-}
-
-.dropdown {
   position: relative;
 }
-
-.dropdownPanel {
-  z-index: 60;
-  width: min(280px, calc(100vw - 32px));
-  padding: 16px 10px 10px;
-  border: 1px solid var(--border);
-  border-radius: 0 0 10px 10px;
-  background: var(--card);
-  color: var(--foreground);
-  box-shadow: var(--shadow-card);
-}
-
-.dropdownEyebrow {
-  display: block;
-  margin: 0 10px 9px;
-  color: var(--text-subtle);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.dropdownPanel > a {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 42px;
-  padding: 10px;
-  border-radius: 5px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.dropdownPanel > a:hover,
-.dropdownPanel > a[data-highlighted] {
-  background: var(--surface-accent);
-  color: var(--text-link);
-}
-
-.mobileManageLink {
+.navLink svg {
   display: none;
 }
-
+.utility:hover,
+.navLink:hover,
+.utility[aria-current],
+.navLink[aria-current] {
+  color: var(--text-link);
+}
+.navLink[aria-current]::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent-brand);
+}
+.desktopPreferences {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 0.4rem;
+}
+.mobileToggle,
+.mobileLink,
+.mobilePreferences {
+  display: none;
+}
+.mobileToggle {
+  width: 2.75rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
 .footer {
-  margin-top: 64px;
-  border-top: 2px solid var(--accent-brand);
-  background: var(--surface-accent);
+  margin-top: 3.5rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
   color: var(--foreground);
 }
-
 .footerInner {
   display: grid;
-  grid-template-columns: 1.8fr 1fr 1fr;
-  gap: 64px;
-  padding-block: 46px 40px;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 3rem;
+  padding-block: 3rem;
 }
-
 .footerBrandColumn p {
-  max-width: 300px;
-  margin-top: 18px;
+  max-width: 23rem;
+  margin-top: 1.25rem;
   color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.8;
+  font-size: 0.95rem;
+  line-height: 1.65;
 }
-
 .footerLinkColumn {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 13px;
+  gap: 0.75rem;
 }
-
 .footerLinkColumn h2 {
-  margin: 4px 0 7px;
-  font-size: 14px;
-  font-weight: 700;
+  margin-bottom: 0.4rem;
+  font-size: 1.1rem;
+  font-weight: 650;
 }
-
 .footerLinkColumn a {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 0.9rem;
 }
-
 .footerLinkColumn a:hover {
   color: var(--text-link);
   text-decoration: underline;
 }
-
 .footerBottom {
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  padding-block: 21px;
+  padding-block: 1.25rem;
   border-top: 1px solid var(--border);
   color: var(--text-subtle);
-  font-size: 11px;
+  font-size: 0.82rem;
 }
-
-@media (max-width: 1250px) {
-  .benefits {
-    gap: 12px;
-  }
-  .benefits > span:last-child {
-    display: none;
-  }
-}
-
-@media (max-width: 1100px) {
-  .benefits {
-    display: none;
-  }
-  .footerInner {
-    gap: 32px;
-  }
-}
-
-@media (max-width: 760px) {
-  .topbarInner,
-  .navigationInner,
-  .footerInner,
-  .footerBottom {
-    width: calc(100% - 32px);
-  }
+@media (max-width: 1120px) {
   .topbarInner {
-    min-height: 92px;
-    gap: 8px 12px;
-    flex-wrap: wrap;
+    gap: 0.8rem;
   }
   .brand {
-    width: 128px;
+    width: 7.5rem;
+  }
+  .navLinks {
+    gap: 0.8rem;
+  }
+  .navLink {
+    font-size: 0.86rem;
   }
   .accountActions {
-    gap: 8px;
-    margin-inline-start: auto;
+    gap: 0.35rem;
   }
-  .regionalActions {
-    display: flex;
-    order: 3;
-    width: 100%;
-    justify-content: flex-end;
-    border-top: 1px solid var(--border);
+  .utility {
+    width: 2.3rem;
   }
-  .manageLink {
-    display: none;
+}
+@media (max-width: 960px) {
+  .topbarInner,
+  .footerInner,
+  .footerBottom {
+    width: calc(100% - 2rem);
   }
-  .savedLink {
-    display: none;
+  .topbarInner {
+    min-height: 4.2rem;
   }
-  .mobileToggle {
+  .topbarInner .brand {
+    width: 5.5rem;
+  }
+  .mobileToggle,
+  .mobileLink {
     display: inline-flex;
   }
-  .navigation {
+  .utility,
+  .navigation,
+  .desktopPreferences {
     display: none;
   }
   .navigationOpen {
     display: block;
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    padding: 1rem;
+    max-height: calc(100dvh - 4.2rem);
+    overflow: auto;
+    background: var(--card);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-card);
   }
-  .navigationInner,
-  .primaryLinks,
-  .secondaryLinks {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
+  .navLinks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem 1rem;
   }
-  .navigationInner {
-    padding-block: 10px 16px;
+  .navLink {
+    justify-content: flex-start;
+    white-space: normal;
+    font-size: 1rem;
   }
-  .navTrigger,
-  .navLink,
-  .mobileManageLink {
+  .navLink svg {
+    display: block;
+    flex-shrink: 0;
+  }
+  .mobilePreferences {
     display: flex;
-    min-height: 46px;
-    font-size: 14px;
-  }
-  .navTrigger {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .dropdownPanel {
-    border-radius: 8px;
-  }
-  .secondaryLinks {
     border-top: 1px solid var(--border);
-  }
-  .mobileManageLink {
-    align-items: center;
-    font-weight: 600;
-  }
-  .footer {
-    margin-top: 40px;
+    margin-top: 0.6rem;
+    padding-top: 0.5rem;
   }
   .footerInner {
-    grid-template-columns: 1fr 1fr;
-    gap: 32px 22px;
-    padding-block: 32px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.8rem;
+    padding-block: 2rem;
   }
   .footerBrandColumn {
-    grid-column: 1 / -1;
-  }
-  .footerBrandColumn p {
-    max-width: 340px;
-    margin-top: 12px;
-  }
-  .footerBottom {
-    flex-wrap: wrap;
-    gap: 8px;
+    grid-column: 1/-1;
   }
 }
 
-@media (max-width: 380px) {
-  .accountActions {
-    gap: 6px;
-  }
-  .topbarInner {
-    gap: 8px;
-  }
+.header[data-hotel-tab] {
+  background: #0673cd;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .navTrigger > svg {
-    transition: none;
-  }
+.header[data-hotel-tab] .topbarInner {
+  min-height: 4rem;
 }
-
-/* Results keep the company identity in the reference's compact blue masthead. */
-.hotelHeader .topbar {
-  background: #0876ce;
-  color: white;
-  border: 0;
+.header[data-hotel-tab] .brand img {
+  max-height: 3.8rem;
+  width: auto;
 }
-.hotelHeader .topbarInner {
-  width: min(100% - 64px, 1280px);
-  min-height: 76px;
-  padding-block: 6px;
-  gap: 24px;
+.header[data-hotel-tab] .accountActions {
+  margin-inline-start: 0;
+  gap: 0.45rem;
 }
-.hotelHeader .brand {
-  width: 100px;
-  padding: 3px 7px;
-  background: white;
-  border-radius: 7px;
-}
-.hotelHeader .benefits {
-  justify-content: flex-end;
-  margin-inline-end: 16px;
-  font-size: 12px;
-  gap: 25px;
-}
-.hotelHeader .benefits svg {
-  color: #ffdc52;
-  width: 23px;
-  height: 23px;
-}
-.hotelHeader .regionalActions {
-  --foreground: #fff;
-  --text-secondary: #fff;
-  --text-subtle: #e5f2fc;
-}
-.hotelHeader .accountActions {
-  --foreground: #fff;
-  --input: #8bc1ec;
-  gap: 16px;
-}
-.hotelHeader .accountActions > a {
-  color: white;
-}
-.hotelHeader .manageLink {
-  display: none;
-}
-.hotelHeader .mobileToggle {
+.header[data-hotel-tab] .utility,
+.header[data-hotel-tab] .accountActions > .hotelAccount,
+.header[data-hotel-tab] .accountActions > .mobileToggle {
   display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: 2.45rem;
+  min-height: 2.75rem;
   border: 0;
+  background: transparent;
+  color: white;
 }
-.hotelHeader .navigation {
-  border: 0;
-}
-.hotelHeader .navigationInner {
-  width: min(100% - 64px, 1280px);
-  min-height: 38px;
-  justify-content: flex-end;
-  gap: 12px;
-}
-.hotelHeader .primaryLinks {
+.header[data-hotel-tab] .accountActions > a[href='/bookings'],
+.header[data-hotel-tab] .desktopPreferences,
+.header[data-hotel-tab] .navigation {
   display: none;
 }
-.hotelHeader .secondaryLinks {
-  gap: 14px;
+.header[data-hotel-tab] .accountActions > :is(button, a) svg {
+  height: 1.7rem;
+  width: 1.7rem;
+  stroke-width: 1.65;
 }
-.hotelHeader .navLink,
-.hotelHeader .mobileManageLink {
-  min-height: 38px;
-  color: #096dbb;
-  font-size: 12px;
-  font-weight: 400;
+.hotelTools {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 3rem);
+  margin-inline-start: auto;
 }
-.hotelHeader .mobileManageLink {
+.hotelTools a {
   display: inline-flex;
   align-items: center;
+  gap: 0.6rem;
+  color: white;
+  font-weight: 550;
 }
-:global(.dark) .hotelHeader .navLink,
-:global(.dark) .hotelHeader .mobileManageLink {
-  color: #75c4ff;
+.hotelTools svg {
+  width: 1.85rem;
+  height: 1.85rem;
+  stroke-width: 1.6;
 }
-.hotelHeader .navigationOpen .primaryLinks {
+.hotelTools a:hover {
+  text-decoration: underline;
+}
+.header[data-hotel-tab] .navigationOpen {
+  display: block;
+  position: absolute;
+  inset-inline-end: max(1rem, calc((100% - 1280px) / 2));
+  inset-inline-start: auto;
+  top: 100%;
+  min-width: min(24rem, 95vw);
+  max-width: calc(100% - 2rem);
+  max-height: calc(100dvh - 4rem);
+  overflow: auto;
+  padding: 1.15rem;
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+.header[data-hotel-tab] .navigationOpen .navLinks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 1rem;
+}
+.header[data-hotel-tab] .navigationOpen .navLink {
+  display: inline-flex;
+  justify-content: start;
+  color: var(--foreground);
+}
+.header[data-hotel-tab] .mobilePreferences {
   display: flex;
-  margin-inline-end: auto;
-}
-@media (max-width: 1100px) {
-  .hotelHeader .benefits {
-    display: none;
-  }
+  align-items: center;
+  gap: 0.65rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.6rem;
 }
 @media (max-width: 760px) {
-  .hotelHeader .topbarInner {
-    width: calc(100% - 32px);
-    min-height: 65px;
-    flex-wrap: nowrap;
-    gap: 10px;
-  }
-  .hotelHeader .brand {
-    width: 77px;
-    padding: 2px 5px;
-  }
-  .hotelHeader .regionalActions {
-    width: auto;
-    order: initial;
-    border: 0;
-    margin-inline-start: auto;
-  }
-  .hotelHeader .accountActions {
-    gap: 4px;
-    margin-inline-start: 0;
-  }
-  .hotelHeader .accountActions > a:not(.savedLink) {
+  .hotelTools {
     display: none;
   }
-  .hotelHeader .navigationInner {
-    width: calc(100% - 32px);
-    align-items: stretch;
-  }
-  .hotelHeader .navigationOpen .primaryLinks {
-    margin-inline-end: 0;
-  }
-  .hotelHeader .secondaryLinks {
-    gap: 0;
+  .header[data-hotel-tab] .accountActions {
+    margin-inline-start: auto;
   }
 }
-@media (max-width: 380px) {
-  .hotelHeader .topbarInner {
-    gap: 5px;
-  }
-  .hotelHeader .brand {
-    width: 66px;
-  }
-  .hotelHeader .accountActions {
-    gap: 0;
+
+.hotelFooter {
+  color: var(--text-secondary);
+  background: var(--card);
+  padding-block: clamp(2rem, 5vw, 5rem);
+}
+.hotelFooterLinks {
+  width: min(1220px, calc(100% - clamp(32px, 8vw, 120px)));
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.75rem;
+}
+.hotelFooterLinks nav {
+  display: grid;
+  align-content: start;
+  gap: 0.9rem;
+}
+.hotelFooterLinks a:hover {
+  color: var(--text-link);
+  text-decoration: underline;
+}
+@media (max-width: 640px) {
+  .hotelFooterLinks {
+    grid-template-columns: 1fr 1fr;
   }
 }

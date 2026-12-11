@@ -1,0 +1,3 @@
+# Synthetic UUID idempotency fixture, not an authentication secret. Only this
+# historical finding is excluded; other files/values remain fully scanned.
+d7b84c67c1b197cd7d5c22a101410bad4a97fd35:apps/api/test/api-boundary.test.ts:generic-api-key:30

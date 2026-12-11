@@ -45,7 +45,7 @@ export const swedishPage: PageMessages = {
       farawayAction: 'Upptäck avlägsna favoriter',
     },
     benefits: {
-      label: 'Varför Best Holiday Packages',
+      label: 'Varför Best Holidays',
       title: 'Lite mer att älska',
       getawayTitle: 'Hitta resan som passar dig',
       getawayDescription: 'Från stranddagar till stadsresor',
@@ -318,8 +318,8 @@ export const swedishPage: PageMessages = {
   },
   app: {
     skipContent: 'Hoppa till innehåll',
-    pageTitle: 'Best Holiday Packages · Hitta din nästa vistelse',
-    pageDescription: 'Upptäck ditt nästa resmål och hitta ett hotell med Best Holiday Packages.',
+    pageTitle: 'Best Holidays · Hitta din nästa vistelse',
+    pageDescription: 'Upptäck ditt nästa resmål och hitta ett hotell med Best Holidays.',
     languageDescription: 'Välj språk för webbplatsen, inklusive sök- och bokningssidor.',
     accountTitle: 'Mitt konto',
     accountDescription: 'Ha kontaktuppgifterna redo för nästa vistelse.',

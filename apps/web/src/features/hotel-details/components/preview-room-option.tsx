@@ -11,7 +11,9 @@ import {
 import Image from 'next/image';
 import Link from 'next/link';
 
+import { previewStayPrice } from '@/features/hotel-search/data/preview-flights';
 import {
+  type PreviewHotel,
   previewHref,
   previewMoney,
   type PreviewRoom,
@@ -22,12 +24,14 @@ import styles from './preview-room-option.module.css';
 
 type PreviewRoomOptionProps = {
   room: PreviewRoom;
-  hotelId: string;
+  hotel: PreviewHotel;
   stay: PreviewStay;
+  context: Record<string, string>;
 };
 
 /** A presentational offer; the preview never reserves inventory or creates a quote. */
-export function PreviewRoomOption({ room, hotelId, stay }: PreviewRoomOptionProps) {
+export function PreviewRoomOption({ room, hotel, stay, context }: PreviewRoomOptionProps) {
+  const price = previewStayPrice(hotel, room, stay);
   return (
     <article className={styles.card} aria-label={room.name} lang="en">
       <div className={styles.room}>
@@ -71,7 +75,7 @@ export function PreviewRoomOption({ room, hotelId, stay }: PreviewRoomOptionProp
         <details className={styles.policy}>
           <summary>
             <ShieldCheck size={17} aria-hidden="true" />
-            <span>{room.refundable ? 'Flexible hotel changes' : 'Non-refundable'}</span>
+            <span>{room.refundable ? 'Refundable room' : 'Non-refundable'}</span>
             <CircleHelp size={14} aria-hidden="true" />
           </summary>
           <p>
@@ -89,26 +93,33 @@ export function PreviewRoomOption({ room, hotelId, stay }: PreviewRoomOptionProp
           <span>
             {room.refundable
               ? 'A little more flexibility for your plans'
-              : 'Pay the full amount today to get our cheapest price'}
+              : 'Sample non-refundable hotel rate'}
           </span>
         </p>
       </div>
 
       <div className={styles.selection}>
         <p className={styles.price}>
-          From <strong>{previewMoney(room.nightlyMinor)}</strong> per night
+          <strong>{previewMoney(price.total)}</strong> total
           <span>
-            / <strong>{previewMoney(room.totalMinor)}</strong> total
+            {stay.product === 'hotel-flights' ? 'Hotel and return flights' : 'Hotel stay'}
           </span>
         </p>
         <Link
           className={styles.continue}
-          href={previewHref('/preview/checkout', stay, { hotel: hotelId, room: room.id })}
+          href={previewHref('/preview/checkout', stay, {
+            ...context,
+            hotel: hotel.id,
+            room: room.id,
+          })}
           aria-label={`Continue with ${room.name}, ${room.board}, ${room.refundable ? 'flexible' : 'non-refundable'}`}
         >
           Continue
         </Link>
-        <span className={styles.priceNote}>7-night sample price · no payment required</span>
+        <span className={styles.priceNote}>
+          {stay.nights} {stay.nights === 1 ? 'night' : 'nights'} · {stay.rooms.length}{' '}
+          {stay.rooms.length === 1 ? 'room' : 'rooms'} · sample price
+        </span>
       </div>
     </article>
   );

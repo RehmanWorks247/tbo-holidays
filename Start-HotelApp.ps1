@@ -240,7 +240,7 @@ try {
     try {
       $apiResponse = Invoke-WebRequest -Uri ($apiUrl + '/health/ready') -UseBasicParsing -TimeoutSec 5
       $webResponse = Invoke-WebRequest -Uri ($webUrl + '/') -UseBasicParsing -TimeoutSec 10
-      if ($apiResponse.StatusCode -eq 200 -and $webResponse.StatusCode -eq 200 -and $webResponse.Content -match 'name="application-name"\s+content="Best Holiday Packages"') { $ready = $true; break }
+      if ($apiResponse.StatusCode -eq 200 -and $webResponse.StatusCode -eq 200 -and $webResponse.Content -match 'name="application-name"\s+content="Best Holidays"') { $ready = $true; break }
     } catch {
       $apiProcess.Refresh()
       if ($apiProcess.HasExited) { throw ('API exited. Inspect logs in ' + $script:runDirectory) }

@@ -1,0 +1,43 @@
+$kind: http-request
+name: Check holiday return flights
+order: 1000
+method: POST
+url: '{{baseUrl}}/flights/search'
+body:
+  type: json
+  content: |
+    {"origin":"{{origin}}","destination":"{{destination}}","departureDate":"{{departureDate}}","returnDate":"{{returnDate}}","adults":2,"children":0,"infants":0,"cabinClass":"economy","currency":"{{currency}}"}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      const response = pm.response.json();
+      const expected = pm.variables.get('expectedResult');
+      pm.test('Returns a request reference', () => pm.expect(response.requestId).to.match(/^[0-9a-f-]{36}$/i));
+      if (expected === 'authentication-failed') {
+        pm.test('An unsuccessful TBO Air login is reported before fare search', () => {
+          pm.response.to.have.status(503);
+          pm.expect(response.code).to.equal('FLIGHT_AUTHENTICATION_FAILED');
+          pm.expect(response).not.to.have.property('data');
+        });
+      } else {
+        pm.test('The supplier completed the flight search', () => {
+          pm.expect(expected).to.equal('inventory');
+          pm.response.to.have.status(200);
+          pm.expect(response.data.offers).to.be.an('array');
+          pm.expect(response.data.environment).to.be.oneOf(['staging', 'production']);
+        });
+        pm.test('Available fares cover both directions of the requested trip', () => {
+          const { origin, destination, departureDate, returnDate, currency } = pm.variables.toObject();
+          response.data.offers.forEach(({ segments, price }) => {
+            pm.expect(segments).to.have.lengthOf(2);
+            for (const [leg, start, end, day] of [[segments[0], origin, destination, departureDate], [segments[1], destination, origin, returnDate]]) {
+              pm.expect(leg[0].origin).to.equal(start);
+              pm.expect(leg[leg.length - 1].destination).to.equal(end);
+              pm.expect(leg[0].departure.slice(0, 10)).to.equal(day);
+            }
+            pm.expect(price.currency).to.equal(currency);
+            pm.expect(Number.isSafeInteger(price.totalAmount)).to.be.true;
+          });
+        });
+      }

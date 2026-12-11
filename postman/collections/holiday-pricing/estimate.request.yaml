@@ -1,0 +1,23 @@
+$kind: http-request
+name: Estimate the selected holiday
+order: 1000
+method: POST
+url: '{{baseUrl}}/holidays/estimate'
+body:
+  type: json
+  content: |
+    {"rateId":"{{rateId}}","offerId":"{{offerId}}"}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Current matching selections have a display estimate", () => {
+        pm.response.to.have.status(200);
+        const price = pm.response.json().data;
+        pm.expect(Object.keys(price).sort()).to.deep.equal(["averagePerTraveller", "currency", "expiresAt", "totalAmount"]);
+        pm.expect(Number.isSafeInteger(price.totalAmount)).to.be.true;
+        pm.expect(Number.isSafeInteger(price.averagePerTraveller)).to.be.true;
+        pm.expect(price.averagePerTraveller).to.be.within(0, price.totalAmount);
+        pm.expect(price.currency).to.match(/^(GBP|USD|EUR|AED|PKR|INR)$/);
+        pm.expect(Date.parse(price.expiresAt)).to.be.above(Date.now());
+      });

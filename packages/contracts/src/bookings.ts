@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
 import { priceBreakdownSchema } from './common';
-import { dateOnlySchema, hotelSchema } from './hotels';
+import {
+  cancellationPolicySchema,
+  dateOnlySchema,
+  hotelRateTermsSchema,
+  hotelSchema,
+} from './hotels';
 
 export const bookingStatusSchema = z.enum([
   'BOOKING_PENDING',
@@ -63,7 +68,11 @@ export const bookingRoomResponseSchema = z.object({
   childrenAges: z.array(z.number().int()),
 });
 export type BookingRoomResponse = z.infer<typeof bookingRoomResponseSchema>;
+export const hotelSupplierEnvironmentSchema = z.enum(['staging', 'production']);
+
 export const bookingResponseSchema = z.object({
+  supplierEnvironment: hotelSupplierEnvironmentSchema.optional(),
+  supplierSettlementReview: z.literal(true).optional(),
   id: z.uuid(),
   hotel: hotelSchema,
   checkIn: dateOnlySchema,
@@ -75,6 +84,50 @@ export const bookingResponseSchema = z.object({
   paymentStatus: paymentStatusSchema,
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
+  confirmationReference: z.string().optional(),
+  hotelConfirmationNumber: z.string().optional(),
+  contactEmail: z.email().optional(),
+  contactPhone: z.string().optional(),
+  quoteExpiresAt: z.iso.datetime().optional(),
+  refundable: z.boolean().optional(),
+  mealType: z.string().optional(),
+  cancellationPolicies: z.array(cancellationPolicySchema).optional(),
+  terms: hotelRateTermsSchema.optional(),
+  timeline: z.array(z.object({ event: z.string(), at: z.iso.datetime() })).optional(),
+  payments: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        provider: z.string(),
+        status: paymentStatusSchema,
+        amount: z.number().int().nonnegative(),
+        currency: z.string(),
+        createdAt: z.iso.datetime(),
+      }),
+    )
+    .optional(),
+  cancellation: z
+    .object({
+      status: z.enum(['requested', 'processing', 'cancelled', 'review']),
+      requestedAt: z.iso.datetime(),
+      penaltyExpiresAt: z.iso.datetime().optional(),
+      penaltyAmount: z.number().int().nonnegative().optional(),
+      refundAmount: z.number().int().nonnegative().optional(),
+    })
+    .optional(),
+  refunds: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        amount: z.number().int().nonnegative(),
+        currency: z.string(),
+        status: z.enum(['PENDING', 'PROCESSING', 'SUCCEEDED', 'FAILED']),
+        createdAt: z.iso.datetime(),
+      }),
+    )
+    .optional(),
+  refundedAmount: z.number().int().nonnegative().optional(),
+  voucherAvailable: z.boolean().optional(),
 });
 export type BookingResponse = z.infer<typeof bookingResponseSchema>;
 export const checkoutRequestSchema = z
@@ -87,3 +140,23 @@ export const checkoutResponseSchema = z.object({
   redirectUrl: z.url().optional(),
 });
 export type CheckoutResponse = z.infer<typeof checkoutResponseSchema>;
+
+export const bookingListQuerySchema = z
+  .object({
+    view: z.enum(['all', 'upcoming', 'current', 'past', 'cancelled']).default('all'),
+    page: z.coerce.number().int().min(1).max(100000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(12),
+  })
+  .strict();
+export type BookingListQuery = z.infer<typeof bookingListQuerySchema>;
+export const bookingListResponseSchema = z.object({
+  items: z.array(bookingResponseSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
+});
+export type BookingListResponse = z.infer<typeof bookingListResponseSchema>;
+export const cancellationRequestSchema = z
+  .object({ acceptedPenaltyAmount: z.number().int().nonnegative().optional() })
+  .strict();
+export type CancellationRequest = z.infer<typeof cancellationRequestSchema>;

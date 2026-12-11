@@ -1,21 +1,35 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 
 import { DomainError } from '../../common/errors/domain-error';
+import type { Environment } from '../../config/environment';
 import { DatabaseService } from '../../database/database.service';
 import type { HotelSupplier, SupplierBookingResult, SupplierRate } from '../hotels/hotel-supplier';
 import { HOTEL_SUPPLIER, supplierPolicySnapshot } from '../hotels/hotel-supplier';
 import { assertMinorAmount } from '../pricing/currency.service';
-import { customerSnapshotSchema, occupancySnapshotSchema } from './booking-snapshots';
+import {
+  acceptedRoomSnapshotSchema,
+  assertBookingSupplierEnvironment,
+  customerSnapshotSchema,
+  occupancySnapshotSchema,
+} from './booking-snapshots';
 import { canFulfillBooking } from './booking-state';
+
+// A cancelled supplier reservation can still incur a penalty. Only the
+// cancellation workflow with a verified penalty may decide the refund.
+const outsideCancellationReview: Prisma.BookingWhereInput = {
+  OR: [{ failureCode: null }, { failureCode: { not: 'SUPPLIER_CANCELLATION_REVIEW' } }],
+};
 
 @Injectable()
 export class BookingFulfillmentService {
   constructor(
     private readonly database: DatabaseService,
     @Inject(HOTEL_SUPPLIER) private readonly supplier: HotelSupplier,
+    private readonly config?: ConfigService<Environment, true>,
   ) {}
 
   async fulfill(bookingId: string): Promise<void> {
@@ -26,6 +40,10 @@ export class BookingFulfillmentService {
     if (!canFulfillBooking(booking.bookingStatus, booking.paymentStatus)) return;
     if (booking.supplier !== this.supplier.name)
       throw new DomainError('SUPPLIER_MISMATCH', 'The booking supplier is not configured.', 503);
+    assertBookingSupplierEnvironment(
+      booking,
+      this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+    );
     const occupancy = occupancySnapshotSchema.parse(booking.occupancySnapshot);
     const contact = customerSnapshotSchema.parse(booking.customerSnapshot);
 
@@ -52,7 +70,11 @@ export class BookingFulfillmentService {
     });
     if (!claimed) return;
 
-    if (booking.quote.expiresAt <= new Date()) {
+    if (
+      booking.createdAt.getTime() +
+        (this.config?.get('MAX_PAYMENT_FULFILLMENT_SECONDS', { infer: true }) ?? 3600) * 1000 <=
+      Date.now()
+    ) {
       await this.failAndRequestRefund(bookingId, 'QUOTE_EXPIRED_BEFORE_FULFILLMENT');
       return;
     }
@@ -81,7 +103,11 @@ export class BookingFulfillmentService {
       await this.failAndRequestRefund(bookingId, 'SUPPLIER_RECHECK_UNAVAILABLE');
       return;
     }
-    if (booking.quote.expiresAt <= new Date()) {
+    if (
+      booking.createdAt.getTime() +
+        (this.config?.get('MAX_PAYMENT_FULFILLMENT_SECONDS', { infer: true }) ?? 3600) * 1000 <=
+      Date.now()
+    ) {
       await this.failAndRequestRefund(bookingId, 'QUOTE_EXPIRED_BEFORE_FULFILLMENT');
       return;
     }
@@ -95,9 +121,19 @@ export class BookingFulfillmentService {
           bookingStatus: 'BOOKING_PROCESSING',
           paymentStatus: 'PAYMENT_SUCCEEDED',
           supplierAttemptedAt: null,
-          quote: { expiresAt: { gt: new Date() } },
+          createdAt: {
+            gt: new Date(
+              Date.now() -
+                (this.config?.get('MAX_PAYMENT_FULFILLMENT_SECONDS', { infer: true }) ?? 3600) *
+                  1000,
+            ),
+          },
         },
-        data: { supplierAttemptedAt: new Date(), version: { increment: 1 } },
+        data: {
+          supplierAttemptedAt: new Date(),
+          supplierReferenceId: booking.supplierReferenceId ?? booking.id,
+          version: { increment: 1 },
+        },
       });
       if (stamped.count !== 1) return false;
       await tx.outboxEvent.update({
@@ -107,11 +143,13 @@ export class BookingFulfillmentService {
       return true;
     });
     if (!dispatchAllowed) return;
+    let result: SupplierBookingResult;
     try {
       // This is the only mutation attempt. A crash, timeout, or pending outcome
       // is resolved through getBooking(clientReference), never another create.
-      const result = await this.supplier.createBooking({
+      result = await this.supplier.createBooking({
         clientReference: booking.id,
+        bookingReference: booking.supplierReferenceId ?? booking.id,
         supplierRateId: rechecked.supplierRateId,
         hotelId: booking.hotelCode,
         checkIn: booking.checkIn.toISOString().slice(0, 10),
@@ -120,6 +158,7 @@ export class BookingFulfillmentService {
         rooms: occupancy.rooms,
         contact,
         guests: booking.guests.map((guest) => ({
+          title: guest.title,
           firstName: guest.firstName,
           lastName: guest.lastName,
           type: guest.type,
@@ -133,28 +172,51 @@ export class BookingFulfillmentService {
           feeAmount: booking.feeAmount,
         },
       });
-      await this.applySupplierResult(bookingId, result);
     } catch (error) {
       if (error instanceof DomainError && error.code === 'SUPPLIER_INTEGRATION_REQUIRED') {
         await this.failAndRequestRefund(bookingId, error.code);
         return;
       }
       await this.database.booking.updateMany({
-        where: { id: bookingId, bookingStatus: 'BOOKING_PROCESSING' },
+        where: { id: bookingId, bookingStatus: 'BOOKING_PROCESSING', confirmedAt: null },
         data: {
           bookingStatus: 'RECONCILIATION_REQUIRED',
           failureCode: 'SUPPLIER_OUTCOME_UNKNOWN',
           version: { increment: 1 },
         },
       });
+      return;
     }
+    if (result.requiresVerification) {
+      // A receipt from Book identifies the reservation. Persist it before the
+      // independent detail read so a failed verification can only trigger lookup.
+      await this.applySupplierResult(bookingId, {
+        status: 'pending',
+        supplierBookingId: result.supplierBookingId,
+      });
+      if (result.supplierBookingId) await this.reconcile(bookingId);
+      return;
+    }
+    await this.applySupplierResult(bookingId, result);
   }
 
   async reconcile(bookingId: string): Promise<void> {
-    const booking = await this.database.booking.findUniqueOrThrow({ where: { id: bookingId } });
+    const booking = await this.database.booking.findUniqueOrThrow({
+      where: { id: bookingId },
+      include: {
+        quote: { select: { supplierMetadata: true } },
+        rooms: { orderBy: { roomIndex: 'asc' }, select: { roomName: true } },
+      },
+    });
     if (!['BOOKING_PROCESSING', 'RECONCILIATION_REQUIRED'].includes(booking.bookingStatus)) return;
+    if (booking.confirmedAt && booking.failureCode === 'SUPPLIER_SETTLEMENT_REVIEW') return;
+    if (booking.failureCode === 'SUPPLIER_CANCELLATION_REVIEW') return;
     if (booking.supplier !== this.supplier.name)
       throw new DomainError('SUPPLIER_MISMATCH', 'The booking supplier is not configured.', 503);
+    assertBookingSupplierEnvironment(
+      booking,
+      this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+    );
     if (!booking.supplierAttemptedAt) {
       if (booking.updatedAt.getTime() + 15 * 60_000 > Date.now()) {
         throw new DomainError(
@@ -166,16 +228,40 @@ export class BookingFulfillmentService {
       await this.failAndRequestRefund(bookingId, 'SUPPLIER_DISPATCH_NOT_STARTED', true);
       return;
     }
-    if (booking.supplierAttemptedAt.getTime() + 5 * 60_000 > Date.now()) {
+    if (
+      !booking.supplierBookingId &&
+      booking.supplierAttemptedAt.getTime() + 5 * 60_000 > Date.now()
+    ) {
       throw new DomainError(
         'SUPPLIER_BOOKING_PENDING',
         'Supplier booking is still in progress.',
         503,
       );
     }
+    const netAmount = booking.baseAmount + booking.taxAmount + booking.feeAmount;
+    assertMinorAmount(netAmount);
+    const roomNames =
+      acceptedRoomSnapshotSchema.parse(booking.policySnapshot).terms?.roomNames ??
+      booking.rooms.map((room) => room.roomName);
+    if (roomNames.length !== booking.rooms.length)
+      throw new DomainError(
+        'INVALID_ROOM_SNAPSHOT',
+        'The accepted room selection requires review.',
+        409,
+      );
     const result = await this.supplier.getBooking({
       clientReference: booking.id,
+      bookingReference: booking.supplierReferenceId ?? booking.id,
       ...(booking.supplierBookingId ? { supplierBookingId: booking.supplierBookingId } : {}),
+      verification: {
+        bookedOn: booking.supplierAttemptedAt.toISOString().slice(0, 10),
+        hotelId: booking.hotelCode,
+        checkIn: booking.checkIn.toISOString().slice(0, 10),
+        checkOut: booking.checkOut.toISOString().slice(0, 10),
+        roomNames,
+        currency: booking.currency,
+        netAmount,
+      },
     });
     await this.applySupplierResult(bookingId, result);
     if (result.status === 'pending')
@@ -190,6 +276,30 @@ export class BookingFulfillmentService {
     bookingId: string,
     result: SupplierBookingResult,
   ): Promise<void> {
+    if (result.status === 'cancelled') {
+      await this.database.$transaction(async (tx) => {
+        const held = await tx.booking.updateMany({
+          where: {
+            id: bookingId,
+            bookingStatus: { in: ['BOOKING_PROCESSING', 'RECONCILIATION_REQUIRED'] },
+            paymentStatus: 'PAYMENT_SUCCEEDED',
+            confirmedAt: null,
+            ...outsideCancellationReview,
+          },
+          data: {
+            bookingStatus: 'RECONCILIATION_REQUIRED',
+            failureCode: 'SUPPLIER_CANCELLATION_REVIEW',
+            ...(result.supplierBookingId ? { supplierBookingId: result.supplierBookingId } : {}),
+            version: { increment: 1 },
+          },
+        });
+        if (held.count)
+          await tx.auditLog.create({
+            data: { bookingId, action: 'booking.supplier.cancellation_review' },
+          });
+      });
+      return;
+    }
     if (result.status === 'failed') {
       await this.failAndRequestRefund(bookingId, 'SUPPLIER_BOOKING_REJECTED');
       return;
@@ -199,6 +309,8 @@ export class BookingFulfillmentService {
         where: {
           id: bookingId,
           bookingStatus: { in: ['BOOKING_PROCESSING', 'RECONCILIATION_REQUIRED'] },
+          confirmedAt: null,
+          ...outsideCancellationReview,
         },
         data: {
           bookingStatus: 'RECONCILIATION_REQUIRED',
@@ -214,23 +326,38 @@ export class BookingFulfillmentService {
         );
       return;
     }
+    const review = result.settlementReview;
+    if (review) assertMinorAmount(review.amount);
     await this.database.$transaction(async (tx) => {
       const applied = await tx.booking.updateMany({
         where: {
           id: bookingId,
           bookingStatus: { in: ['BOOKING_PROCESSING', 'RECONCILIATION_REQUIRED'] },
           paymentStatus: 'PAYMENT_SUCCEEDED',
+          confirmedAt: null,
+          ...outsideCancellationReview,
         },
         data: {
-          bookingStatus: 'BOOKING_CONFIRMED',
+          bookingStatus: review ? 'RECONCILIATION_REQUIRED' : 'BOOKING_CONFIRMED',
           supplierBookingId: result.supplierBookingId,
           confirmationNumber: result.confirmationNumber ?? null,
+          hotelConfirmationNumber: result.hotelConfirmationNumber ?? null,
           confirmedAt: new Date(),
-          failureCode: null,
+          failureCode: review ? 'SUPPLIER_SETTLEMENT_REVIEW' : null,
           version: { increment: 1 },
         },
       });
       if (applied.count === 0) return;
+      if (review) {
+        await tx.auditLog.create({
+          data: {
+            bookingId,
+            action: 'booking.supplier.settlement_review',
+            metadata: { reportedCurrency: review.currency, reportedAmount: review.amount },
+          },
+        });
+        return;
+      }
       await tx.outboxEvent.create({
         data: {
           kind: 'BOOKING_CONFIRMATION_EMAIL',
@@ -253,6 +380,8 @@ export class BookingFulfillmentService {
           id: bookingId,
           bookingStatus: { in: ['BOOKING_PROCESSING', 'RECONCILIATION_REQUIRED'] },
           paymentStatus: 'PAYMENT_SUCCEEDED',
+          confirmedAt: null,
+          ...outsideCancellationReview,
           ...(onlyIfUndispatched ? { supplierAttemptedAt: null } : {}),
         },
         data: {

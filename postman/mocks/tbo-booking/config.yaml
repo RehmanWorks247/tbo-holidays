@@ -1,0 +1,10 @@
+version: 1
+name: TBO booking contract
+slug: tbo-booking
+protocol: http
+port: 4502
+interceptRequests: true
+scenarios:
+  - name: default
+    path: ./default.js
+    default: true

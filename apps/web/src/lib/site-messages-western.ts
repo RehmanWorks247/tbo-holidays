@@ -2,8 +2,8 @@ import type { SiteMessages } from './site-messages';
 
 const german: SiteMessages = {
   header: {
-    home: 'Best Holiday Packages Startseite',
-    benefitsLabel: 'Warum Best Holiday Packages',
+    home: 'Best Holidays Startseite',
+    benefitsLabel: 'Warum Best Holidays',
     benefitStay: 'Die passende Unterkunft für jede Reise',
     benefitPricing: 'Klare Preise',
     benefitTrip: 'Ihre Reise, alles an einem Ort',
@@ -118,10 +118,10 @@ const german: SiteMessages = {
   footer: {
     introduction:
       'Ein wenig Inspiration. Ein Ort, den Sie lieben werden. Ihr nächster Aufenthalt beginnt hier.',
-    exploreLabel: 'Best Holiday Packages entdecken',
+    exploreLabel: 'Best Holidays entdecken',
     escape: 'Finden Sie Ihre nächste Auszeit',
     searchHotels: 'Hotels suchen',
-    tripLabel: 'Ihre Reise mit Best Holiday Packages',
+    tripLabel: 'Ihre Reise mit Best Holidays',
     trip: 'Ihre Reise',
     manageBooking: 'Ihre Buchung verwalten',
     account: 'Ihr Konto',
@@ -138,8 +138,8 @@ const german: SiteMessages = {
 
 const dutch: SiteMessages = {
   header: {
-    home: 'Best Holiday Packages startpagina',
-    benefitsLabel: 'Waarom Best Holiday Packages',
+    home: 'Best Holidays startpagina',
+    benefitsLabel: 'Waarom Best Holidays',
     benefitStay: 'Een verblijf voor elke reis',
     benefitPricing: 'Duidelijke prijzen',
     benefitTrip: 'Je reis, alles op één plek',
@@ -254,10 +254,10 @@ const dutch: SiteMessages = {
   footer: {
     introduction:
       'Een beetje inspiratie. Een plek waar je van houdt. Je volgende verblijf begint hier.',
-    exploreLabel: 'Ontdek Best Holiday Packages',
+    exploreLabel: 'Ontdek Best Holidays',
     escape: 'Vind je volgende uitje',
     searchHotels: 'Hotels zoeken',
-    tripLabel: 'Je reis met Best Holiday Packages',
+    tripLabel: 'Je reis met Best Holidays',
     trip: 'Je reis',
     manageBooking: 'Je boeking beheren',
     account: 'Je account',
@@ -274,8 +274,8 @@ const dutch: SiteMessages = {
 
 const french: SiteMessages = {
   header: {
-    home: 'Accueil Best Holiday Packages',
-    benefitsLabel: 'Pourquoi Best Holiday Packages',
+    home: 'Accueil Best Holidays',
+    benefitsLabel: 'Pourquoi Best Holidays',
     benefitStay: 'Un séjour pour chaque escapade',
     benefitPricing: 'Des prix clairs',
     benefitTrip: 'Votre voyage, au même endroit',
@@ -390,10 +390,10 @@ const french: SiteMessages = {
   footer: {
     introduction:
       'Un peu d’inspiration. Un lieu que vous aimerez. Votre prochain séjour commence ici.',
-    exploreLabel: 'Explorer Best Holiday Packages',
+    exploreLabel: 'Explorer Best Holidays',
     escape: 'Trouvez votre prochaine escapade',
     searchHotels: 'Rechercher des hôtels',
-    tripLabel: 'Votre voyage avec Best Holiday Packages',
+    tripLabel: 'Votre voyage avec Best Holidays',
     trip: 'Votre voyage',
     manageBooking: 'Gérer votre réservation',
     account: 'Votre compte',
@@ -410,8 +410,8 @@ const french: SiteMessages = {
 
 const spanish: SiteMessages = {
   header: {
-    home: 'Inicio de Best Holiday Packages',
-    benefitsLabel: 'Por qué elegir Best Holiday Packages',
+    home: 'Inicio de Best Holidays',
+    benefitsLabel: 'Por qué elegir Best Holidays',
     benefitStay: 'Un alojamiento para cada escapada',
     benefitPricing: 'Precios claros',
     benefitTrip: 'Tu viaje, todo en un solo lugar',
@@ -527,10 +527,10 @@ const spanish: SiteMessages = {
   footer: {
     introduction:
       'Un poco de inspiración. Un lugar que te encantará. Tu próxima estancia empieza aquí.',
-    exploreLabel: 'Explorar Best Holiday Packages',
+    exploreLabel: 'Explorar Best Holidays',
     escape: 'Encuentra tu próxima escapada',
     searchHotels: 'Buscar hoteles',
-    tripLabel: 'Tu viaje con Best Holiday Packages',
+    tripLabel: 'Tu viaje con Best Holidays',
     trip: 'Tu viaje',
     manageBooking: 'Gestionar tu reserva',
     account: 'Tu cuenta',
@@ -614,8 +614,8 @@ const spanishMexico: SiteMessages = {
 
 const catalan: SiteMessages = {
   header: {
-    home: 'Inici de Best Holiday Packages',
-    benefitsLabel: 'Per què Best Holiday Packages',
+    home: 'Inici de Best Holidays',
+    benefitsLabel: 'Per què Best Holidays',
     benefitStay: 'Un allotjament per a cada escapada',
     benefitPricing: 'Preus clars',
     benefitTrip: 'El teu viatge, tot en un sol lloc',
@@ -730,10 +730,10 @@ const catalan: SiteMessages = {
   footer: {
     introduction:
       'Una mica d’inspiració. Un lloc que t’encantarà. La teva propera estada comença aquí.',
-    exploreLabel: 'Explora Best Holiday Packages',
+    exploreLabel: 'Explora Best Holidays',
     escape: 'Troba la teva propera escapada',
     searchHotels: 'Cerca hotels',
-    tripLabel: 'El teu viatge amb Best Holiday Packages',
+    tripLabel: 'El teu viatge amb Best Holidays',
     trip: 'El teu viatge',
     manageBooking: 'Gestiona la teva reserva',
     account: 'El teu compte',
@@ -750,8 +750,8 @@ const catalan: SiteMessages = {
 
 const italian: SiteMessages = {
   header: {
-    home: 'Pagina iniziale di Best Holiday Packages',
-    benefitsLabel: 'Perché Best Holiday Packages',
+    home: 'Pagina iniziale di Best Holidays',
+    benefitsLabel: 'Perché Best Holidays',
     benefitStay: 'Un soggiorno per ogni viaggio',
     benefitPricing: 'Prezzi chiari',
     benefitTrip: 'Il tuo viaggio, tutto in un unico posto',
@@ -866,10 +866,10 @@ const italian: SiteMessages = {
   footer: {
     introduction:
       'Un po’ di ispirazione. Un luogo che amerai. Il tuo prossimo soggiorno inizia qui.',
-    exploreLabel: 'Esplora Best Holiday Packages',
+    exploreLabel: 'Esplora Best Holidays',
     escape: 'Trova la tua prossima vacanza',
     searchHotels: 'Cerca hotel',
-    tripLabel: 'Il tuo viaggio con Best Holiday Packages',
+    tripLabel: 'Il tuo viaggio con Best Holidays',
     trip: 'Il tuo viaggio',
     manageBooking: 'Gestisci la tua prenotazione',
     account: 'Il tuo account',
@@ -886,8 +886,8 @@ const italian: SiteMessages = {
 
 const portuguese: SiteMessages = {
   header: {
-    home: 'Página inicial de Best Holiday Packages',
-    benefitsLabel: 'Porquê Best Holiday Packages',
+    home: 'Página inicial de Best Holidays',
+    benefitsLabel: 'Porquê Best Holidays',
     benefitStay: 'Uma estadia para cada escapadinha',
     benefitPricing: 'Preços claros',
     benefitTrip: 'A sua viagem, tudo num só lugar',
@@ -1001,10 +1001,10 @@ const portuguese: SiteMessages = {
   footer: {
     introduction:
       'Um pouco de inspiração. Um lugar de que vai gostar. A sua próxima estadia começa aqui.',
-    exploreLabel: 'Explorar Best Holiday Packages',
+    exploreLabel: 'Explorar Best Holidays',
     escape: 'Encontre a sua próxima escapadinha',
     searchHotels: 'Pesquisar hotéis',
-    tripLabel: 'A sua viagem com Best Holiday Packages',
+    tripLabel: 'A sua viagem com Best Holidays',
     trip: 'A sua viagem',
     manageBooking: 'Gerir a sua reserva',
     account: 'A sua conta',
@@ -1023,7 +1023,7 @@ const portugueseBrazil: SiteMessages = {
   ...portuguese,
   header: {
     ...portuguese.header,
-    benefitsLabel: 'Por que escolher Best Holiday Packages',
+    benefitsLabel: 'Por que escolher Best Holidays',
     benefitStay: 'Uma hospedagem para cada viagem',
     benefitTrip: 'Sua viagem, tudo em um só lugar',
     savedInspiration: 'Ideias salvas',
@@ -1080,7 +1080,7 @@ const portugueseBrazil: SiteMessages = {
       'Um pouco de inspiração. Um lugar que você vai amar. Sua próxima hospedagem começa aqui.',
     escape: 'Encontre sua próxima viagem',
     searchHotels: 'Buscar hotéis',
-    tripLabel: 'Sua viagem com Best Holiday Packages',
+    tripLabel: 'Sua viagem com Best Holidays',
     trip: 'Sua viagem',
     manageBooking: 'Gerenciar sua reserva',
     account: 'Sua conta',
@@ -1090,8 +1090,8 @@ const portugueseBrazil: SiteMessages = {
 
 const norwegian: SiteMessages = {
   header: {
-    home: 'Best Holiday Packages startside',
-    benefitsLabel: 'Hvorfor Best Holiday Packages',
+    home: 'Best Holidays startside',
+    benefitsLabel: 'Hvorfor Best Holidays',
     benefitStay: 'Et opphold for hver reise',
     benefitPricing: 'Tydelige priser',
     benefitTrip: 'Reisen din, alt på ett sted',
@@ -1204,10 +1204,10 @@ const norwegian: SiteMessages = {
   },
   footer: {
     introduction: 'Litt inspirasjon. Et sted du vil elske. Ditt neste opphold begynner her.',
-    exploreLabel: 'Utforsk Best Holiday Packages',
+    exploreLabel: 'Utforsk Best Holidays',
     escape: 'Finn din neste reise',
     searchHotels: 'Søk etter hoteller',
-    tripLabel: 'Din reise med Best Holiday Packages',
+    tripLabel: 'Din reise med Best Holidays',
     trip: 'Din reise',
     manageBooking: 'Administrer bestillingen din',
     account: 'Din konto',
@@ -1224,8 +1224,8 @@ const norwegian: SiteMessages = {
 
 const finnish: SiteMessages = {
   header: {
-    home: 'Best Holiday Packages -etusivu',
-    benefitsLabel: 'Miksi Best Holiday Packages',
+    home: 'Best Holidays -etusivu',
+    benefitsLabel: 'Miksi Best Holidays',
     benefitStay: 'Majoitus jokaiselle matkalle',
     benefitPricing: 'Selkeät hinnat',
     benefitTrip: 'Matkasi, kaikki yhdessä paikassa',
@@ -1339,10 +1339,10 @@ const finnish: SiteMessages = {
   },
   footer: {
     introduction: 'Hieman inspiraatiota. Paikka, josta pidät. Seuraava majoituksesi alkaa tästä.',
-    exploreLabel: 'Tutustu Best Holiday Packages -palveluun',
+    exploreLabel: 'Tutustu Best Holidays -palveluun',
     escape: 'Löydä seuraava lomasi',
     searchHotels: 'Etsi hotelleja',
-    tripLabel: 'Matkasi Best Holiday Packages -palvelussa',
+    tripLabel: 'Matkasi Best Holidays -palvelussa',
     trip: 'Matkasi',
     manageBooking: 'Hallinnoi varaustasi',
     account: 'Tilisi',
@@ -1359,8 +1359,8 @@ const finnish: SiteMessages = {
 
 const swedish: SiteMessages = {
   header: {
-    home: 'Best Holiday Packages startsida',
-    benefitsLabel: 'Varför Best Holiday Packages',
+    home: 'Best Holidays startsida',
+    benefitsLabel: 'Varför Best Holidays',
     benefitStay: 'Ett boende för varje resa',
     benefitPricing: 'Tydliga priser',
     benefitTrip: 'Din resa, allt på ett ställe',
@@ -1473,10 +1473,10 @@ const swedish: SiteMessages = {
   },
   footer: {
     introduction: 'Lite inspiration. En plats du kommer att älska. Din nästa vistelse börjar här.',
-    exploreLabel: 'Utforska Best Holiday Packages',
+    exploreLabel: 'Utforska Best Holidays',
     escape: 'Hitta din nästa resa',
     searchHotels: 'Sök hotell',
-    tripLabel: 'Din resa med Best Holiday Packages',
+    tripLabel: 'Din resa med Best Holidays',
     trip: 'Din resa',
     manageBooking: 'Hantera din bokning',
     account: 'Ditt konto',
@@ -1493,8 +1493,8 @@ const swedish: SiteMessages = {
 
 const danish: SiteMessages = {
   header: {
-    home: 'Best Holiday Packages startside',
-    benefitsLabel: 'Hvorfor Best Holiday Packages',
+    home: 'Best Holidays startside',
+    benefitsLabel: 'Hvorfor Best Holidays',
     benefitStay: 'Et ophold til hver rejse',
     benefitPricing: 'Klare priser',
     benefitTrip: 'Din rejse, alt på ét sted',
@@ -1607,10 +1607,10 @@ const danish: SiteMessages = {
   },
   footer: {
     introduction: 'Lidt inspiration. Et sted, du vil elske. Dit næste ophold begynder her.',
-    exploreLabel: 'Udforsk Best Holiday Packages',
+    exploreLabel: 'Udforsk Best Holidays',
     escape: 'Find din næste rejse',
     searchHotels: 'Søg hoteller',
-    tripLabel: 'Din rejse med Best Holiday Packages',
+    tripLabel: 'Din rejse med Best Holidays',
     trip: 'Din rejse',
     manageBooking: 'Administrer din booking',
     account: 'Din konto',
@@ -1627,8 +1627,8 @@ const danish: SiteMessages = {
 
 const icelandic: SiteMessages = {
   header: {
-    home: 'Heimasíða Best Holiday Packages',
-    benefitsLabel: 'Af hverju Best Holiday Packages',
+    home: 'Heimasíða Best Holidays',
+    benefitsLabel: 'Af hverju Best Holidays',
     benefitStay: 'Gisting fyrir hverja ferð',
     benefitPricing: 'Skýr verð',
     benefitTrip: 'Ferðin þín, allt á einum stað',
@@ -1737,10 +1737,10 @@ const icelandic: SiteMessages = {
   },
   footer: {
     introduction: 'Smá innblástur. Staður sem þú munt elska. Næsta dvöl þín hefst hér.',
-    exploreLabel: 'Skoða Best Holiday Packages',
+    exploreLabel: 'Skoða Best Holidays',
     escape: 'Finndu næstu ferð',
     searchHotels: 'Leita að hótelum',
-    tripLabel: 'Ferðin þín með Best Holiday Packages',
+    tripLabel: 'Ferðin þín með Best Holidays',
     trip: 'Ferðin þín',
     manageBooking: 'Umsjón með bókuninni þinni',
     account: 'Aðgangurinn þinn',

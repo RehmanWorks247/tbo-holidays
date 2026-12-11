@@ -40,10 +40,16 @@ const originalHotel = {
   CityId: '12345',
   CountryCode: 'ES',
   HotelRating: 'FourStar',
+  Map: '36.7213|-4.4214',
   Images: ['https://example.test/hotel.jpg'],
   HotelFacilities: ['Pool'],
 };
 let hotelPayload = [originalHotel];
+const cities = [
+  { Code: '12345', Name: 'Málaga' },
+  { Code: '12346', Name: 'Madrid' },
+];
+let cityPayload = cities;
 
 describe('PostgreSQL real supplier catalogue', () => {
   beforeAll(async () => {
@@ -55,10 +61,7 @@ describe('PostgreSQL real supplier catalogue', () => {
         case 'CityList':
           return {
             Status: { Code: 200 },
-            CityList: [
-              { Code: '12345', Name: 'Málaga' },
-              { Code: '12346', Name: 'Madrid' },
-            ],
+            CityList: cityPayload,
           };
         case 'TBOHotelCodeList':
           return { Status: { Code: 200 }, Hotels: hotelPayload };
@@ -106,6 +109,20 @@ describe('PostgreSQL real supplier catalogue', () => {
     expect(read).toHaveBeenCalledTimes(calls);
   });
 
+  it('combines the destination, hotel name and stored numeric star rating before pagination', async () => {
+    const calls = read.mock.calls.length;
+    const query = { query: 'Spain', name: 'malaga', page: 1, pageSize: 1 };
+    const matches = await catalog.browseHotels({ ...query, stars: '3,4' });
+    expect(matches).toMatchObject({
+      total: 1,
+      totalPages: 1,
+      hotels: [{ id: originalHotel.HotelCode, latitude: 36.7213, longitude: -4.4214 }],
+    });
+    expect((await catalog.browseHotels({ ...query, stars: '5' })).total).toBe(0);
+    expect((await catalog.browseHotels({ ...query, name: 'another' })).total).toBe(0);
+    expect(read).toHaveBeenCalledTimes(calls);
+  });
+
   it('isolates data for a different supplier account using the same database', async () => {
     const other = new TboCatalogService(
       database,
@@ -122,45 +139,85 @@ describe('PostgreSQL real supplier catalogue', () => {
     expect((await other.getSuggestions({ query: 'malaga', limit: 10 })).suggestions).toEqual([]);
   });
 
-  it('rolls back a conflicting hotel identity without partially hiding existing catalogue rows', async () => {
-    const otherCity = await database.tboDestination.findUniqueOrThrow({
-      where: { scope_id: { scope: catalog.scope, id: '12346' } },
+  it('retains published cities and hotels omitted by individual supplier refreshes', async () => {
+    try {
+      cityPayload = cities.filter((city) => city.Code === '12346');
+      hotelPayload = [];
+      await catalog.syncDestinations(['ES'], true);
+      await catalog.syncCity('12345', true);
+
+      expect((await catalog.getDestinations()).destinations.map((city) => city.id)).toContain(
+        '12345',
+      );
+      const result = await catalog.browseHotels({ query: 'Málaga', page: 1, pageSize: 10 });
+      expect(result.hotels.map((hotel) => hotel.id)).toContain(originalHotel.HotelCode);
+      hotelPayload = [{ ...originalHotel, Images: [], HotelFacilities: [] }];
+      await catalog.syncCity('12345', true);
+      expect((await catalog.getCityHotels('12345', originalHotel.HotelCode))[0]).toMatchObject({
+        images: originalHotel.Images,
+        facilities: originalHotel.HotelFacilities,
+      });
+    } finally {
+      cityPayload = cities;
+      hotelPayload = [originalHotel];
+    }
+  });
+
+  it('shares one property across two supplier city listings and preserves its canonical content', async () => {
+    const shared = { ...originalHotel, CityId: '12346', HotelName: 'Alternative listing name' };
+    try {
+      hotelPayload = [shared];
+      await catalog.syncCity('12346', true);
+      const scoped = { scope: catalog.scope, id: originalHotel.HotelCode };
+      expect(await database.tboHotel.count({ where: scoped })).toBe(1);
+      expect(await database.tboHotel.findFirst({ where: scoped })).toMatchObject({
+        destinationId: '12345',
+        name: originalHotel.HotelName,
+      });
+      for (const query of ['12345', '12346', 'Madrid', 'Spain']) {
+        const result = await catalog.browseHotels({ query, page: 1, pageSize: 20 });
+        expect(result.hotels.filter((h) => h.id === originalHotel.HotelCode)).toHaveLength(1);
+      }
+      const dated = await catalog.getSearchHotels('country:ES', originalHotel.HotelCode);
+      expect(dated.map((h) => h.id)).toEqual([originalHotel.HotelCode]);
+      expect((await catalog.getCityHotels('12346', originalHotel.HotelCode))[0]?.city).toBe(
+        'Málaga',
+      );
+    } finally {
+      hotelPayload = [originalHotel];
+    }
+  });
+
+  it('rejects another country claiming an existing property without publishing the membership', async () => {
+    await database.tboCountry.create({
+      data: { scope: catalog.scope, code: 'PT', name: 'Portugal' },
     });
-    await database.tboHotel.create({
+    await database.tboDestination.create({
       data: {
         scope: catalog.scope,
-        id: '67891',
-        destinationId: otherCity.id,
-        name: 'Existing Madrid hotel',
-        searchText: 'existing madrid hotel',
-        content: {
-          id: '67891',
-          name: 'Existing Madrid hotel',
-          images: [],
-          facilities: [],
-          source: 'live',
-        },
-        refreshedAt: new Date(),
+        id: '777',
+        name: 'Porto',
+        searchText: 'porto',
+        countryCode: 'PT',
       },
     });
-    hotelPayload = [{ ...originalHotel, HotelCode: '67891', HotelName: 'Conflicting hotel' }];
-    await expect(catalog.syncCity('12345', true)).rejects.toMatchObject({
-      code: 'INVALID_SUPPLIER_RESPONSE',
-    });
-    expect(
-      (
-        await database.tboHotel.findUniqueOrThrow({
-          where: { scope_id: { scope: catalog.scope, id: '67890' } },
-        })
-      ).active,
-    ).toBe(true);
-    expect(
-      (
-        await database.tboHotel.findUniqueOrThrow({
-          where: { scope_id: { scope: catalog.scope, id: '67891' } },
-        })
-      ).destinationId,
-    ).toBe('12346');
-    hotelPayload = [originalHotel];
+    try {
+      hotelPayload = [{ ...originalHotel, CityId: '777', CountryCode: 'PT' }];
+      await expect(catalog.syncCity('777', true)).rejects.toMatchObject({
+        code: 'INVALID_SUPPLIER_RESPONSE',
+      });
+      expect(
+        await database.tboHotelDestination.count({
+          where: { scope: catalog.scope, destinationId: '777' },
+        }),
+      ).toBe(0);
+      expect(
+        await database.tboHotel.count({
+          where: { scope: catalog.scope, id: originalHotel.HotelCode, active: true },
+        }),
+      ).toBe(1);
+    } finally {
+      hotelPayload = [originalHotel];
+    }
   });
 });

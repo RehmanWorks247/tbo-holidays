@@ -14,11 +14,16 @@ export type RoomOccupancy = z.infer<typeof roomOccupancySchema>;
 export const hotelResultsFiltersSchema = z
   .object({
     name: z.string().max(100).optional(),
+    /** Budget comparison only. Totals and final checkout prices always cover the entire stay. */
+    priceBasis: z.enum(['stay', 'per-traveller']).optional(),
     minPrice: amountSchema.optional(),
     maxPrice: amountSchema.optional(),
     starRatings: z.array(z.number().int().min(1).max(5)).max(5).optional(),
     minReviewScore: z.number().min(0).max(10).optional(),
     facilities: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
+    roomAmenities: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
+    transfersIncluded: z.literal(true).optional(),
+    specialOffers: z.literal(true).optional(),
     mealTypes: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
     refundable: z.boolean().optional(),
     propertyTypes: z.array(z.string().trim().min(1).max(80)).max(10).optional(),
@@ -43,6 +48,8 @@ export const hotelSortSchema = z.enum([
   'price-desc',
   'rating',
   'stars',
+  'name',
+  'beach-distance',
 ]);
 export type HotelSort = z.infer<typeof hotelSortSchema>;
 export const hotelSearchRequestSchema = z
@@ -74,6 +81,10 @@ export type HotelSearchRequest = z.infer<typeof hotelSearchRequestSchema>;
 export const mockHotelSearchRequestSchema = z
   .object({
     ...hotelSearchRequestSchema.shape,
+    hotelId: z
+      .string()
+      .regex(/^(?:\d{1,16}|mock-[a-z]+-\d{2})$/)
+      .optional(),
     destination: z
       .string()
       .trim()
@@ -145,7 +156,17 @@ export function validateStay(
   return undefined;
 }
 
-export const hotelSchema = z.object({
+const roomTypeKeySchema = z.string().regex(/^[a-f0-9]{32}$/);
+export const hotelRoomTypeSchema = z.object({
+  key: roomTypeKeySchema,
+  name: z.string().min(1),
+  images: z.array(z.url({ protocol: /^https$/ })),
+  description: z.string().optional(),
+  size: z.string().optional(),
+});
+export type HotelRoomType = z.infer<typeof hotelRoomTypeSchema>;
+
+export const hotelSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string().optional(),
@@ -166,6 +187,9 @@ export const hotelSchema = z.object({
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
   badges: z.array(z.string()).optional(),
+});
+export const hotelSchema = hotelSummarySchema.extend({
+  roomTypes: z.array(hotelRoomTypeSchema).optional(),
 });
 export type Hotel = z.infer<typeof hotelSchema>;
 
@@ -216,17 +240,20 @@ export type HotelRateTerms = z.infer<typeof hotelRateTermsSchema>;
 
 export const hotelRateSchema = z.object({
   rateId: z.string(),
+  roomTypeKeys: z.array(roomTypeKeySchema).min(1).max(4).optional(),
   roomName: z.string(),
   mealType: z.string().optional(),
   refundable: z.boolean(),
   price: priceBreakdownSchema,
+  /** Whole-stay selling total divided across all adults and children, rounded to a minor unit. */
+  averagePerTraveller: amountSchema.optional(),
   expiresAt: z.iso.datetime(),
   cancellationPolicies: z.array(cancellationPolicySchema).optional(),
   terms: hotelRateTermsSchema.optional(),
 });
 export type HotelRate = z.infer<typeof hotelRateSchema>;
 export const hotelSearchResultSchema = z.object({
-  hotel: hotelSchema,
+  hotel: hotelSummarySchema,
   rates: z.array(hotelRateSchema),
 });
 export type HotelSearchResult = z.infer<typeof hotelSearchResultSchema>;
@@ -243,9 +270,15 @@ export const hotelSearchMetadataSchema = z.object({
   facets: z.object({
     minPrice: amountSchema,
     maxPrice: amountSchema,
+    minAveragePerTraveller: amountSchema.optional(),
+    maxAveragePerTraveller: amountSchema.optional(),
     starRatings: z.array(numericFacetSchema),
     reviewScores: z.array(numericFacetSchema),
     facilities: z.array(textFacetSchema),
+    roomAmenities: z.array(textFacetSchema).optional(),
+    transfersCount: z.number().int().nonnegative().optional(),
+    specialOfferCount: z.number().int().nonnegative().optional(),
+    beachDistances: z.array(numericFacetSchema).optional(),
     mealTypes: z.array(textFacetSchema),
     propertyTypes: z.array(textFacetSchema),
     neighbourhoods: z.array(textFacetSchema),
@@ -259,6 +292,7 @@ export const hotelSearchResponseSchema = z.object({
 });
 export type HotelSearchResponse = z.infer<typeof hotelSearchResponseSchema>;
 export const hotelDestinationsResponseSchema = z.object({
+  googlePlacesEnabled: z.boolean().optional(),
   source: z.enum(['mock', 'live']),
   destinations: z.array(
     z.object({ id: z.string(), name: z.string(), countryCode: z.string().regex(/^[A-Z]{2}$/) }),
@@ -268,11 +302,22 @@ export type HotelDestinationsResponse = z.infer<typeof hotelDestinationsResponse
 export const hotelSuggestionsQuerySchema = z
   .object({
     query: z.string().trim().max(80).default(''),
+    featured: z.literal('hotels').optional(),
     limit: z.coerce.number().int().min(1).max(12).default(10),
   })
   .strict();
 export type HotelSuggestionsQuery = z.infer<typeof hotelSuggestionsQuerySchema>;
+export const hotelSuggestionImageSchema = z.union([
+  z.url({ protocol: /^https$/ }).pipe(
+    z.string().refine((value) => {
+      const { username, password } = new URL(value);
+      return !username && !password;
+    }),
+  ),
+  z.string().regex(/^\/images\/hotels\/[a-z0-9-]+\.(?:jpg|webp)$/),
+]);
 export const hotelSearchSuggestionSchema = z.object({
+  image: hotelSuggestionImageSchema.optional(),
   id: z.string(),
   type: z.enum(['country', 'destination', 'hotel']),
   name: z.string(),
@@ -291,6 +336,11 @@ export type HotelSearchSuggestionsResponse = z.infer<typeof hotelSearchSuggestio
 export const hotelCatalogQuerySchema = z
   .object({
     query: z.string().trim().max(100).default(''),
+    name: z.string().trim().min(1).max(100).optional(),
+    stars: z
+      .string()
+      .regex(/^[1-5](?:,[1-5]){0,4}$/)
+      .optional(),
     page: z.coerce.number().int().min(1).max(1_000_000).default(1),
     pageSize: z.coerce.number().int().min(1).max(50).default(20),
   })
@@ -298,7 +348,7 @@ export const hotelCatalogQuerySchema = z
 export type HotelCatalogQuery = z.infer<typeof hotelCatalogQuerySchema>;
 export const hotelCatalogResponseSchema = z.object({
   source: z.literal('live'),
-  hotels: z.array(hotelSchema),
+  hotels: z.array(hotelSummarySchema),
   total: z.number().int().nonnegative(),
   page: z.number().int().positive(),
   pageSize: z.number().int().positive(),
@@ -310,7 +360,8 @@ export const recheckRequestSchema = z.object({ rateId: z.string().min(1).max(500
 export type RecheckRequest = z.infer<typeof recheckRequestSchema>;
 export const quoteResponseSchema = z.object({
   id: z.uuid(),
-  hotel: hotelSchema,
+  hotel: hotelSummarySchema,
+  roomName: z.string().optional(),
   checkIn: dateOnlySchema,
   checkOut: dateOnlySchema,
   rooms: z.array(roomOccupancySchema),

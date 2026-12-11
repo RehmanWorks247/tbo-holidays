@@ -1,11 +1,11 @@
 import { LocalizedPageHeading as PageHeading } from '@/components/shared/page-heading';
-import { AdminPlaceholder } from '@/features/account/components/admin-placeholder';
+import { AdminOperations } from '@/features/account/components/admin-operations';
 
 export default function AdminPage() {
   return (
     <>
       <PageHeading title="adminTitle" />
-      <AdminPlaceholder />
+      <AdminOperations />
     </>
   );
 }

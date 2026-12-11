@@ -1,9 +1,8 @@
 'use client';
 
-import { addDays, format, isValid, parseISO } from 'date-fns';
+import { addDays, endOfMonth, format, isValid, max, parseISO } from 'date-fns';
 import { arSA, enGB, enUS } from 'date-fns/locale';
 import { CalendarDays, ChevronDown, X } from 'lucide-react';
-import { useState } from 'react';
 import { type DateRange, DayPicker } from 'react-day-picker';
 
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -12,22 +11,31 @@ import styles from '@/features/hotel-search/components/hotel-search-form.module.
 import { useSiteMessages } from '@/providers/use-site-messages';
 
 export function DateRangePicker({
+  open,
+  onOpenChange,
+  preferredMonth,
   checkIn,
   checkOut,
   onChange,
   invalid = false,
   errorId,
   compact = false,
+  nights = 7,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  preferredMonth?: string;
   checkIn: string;
   checkOut: string;
   onChange: (checkIn: string, checkOut: string) => void;
   invalid?: boolean;
   errorId?: string;
   compact?: boolean;
+  nights?: number;
 }) {
   const { locale, dir, messages } = useSiteMessages();
-  const [open, setOpen] = useState(false);
+  const compactEnglish = compact && locale.startsWith('en');
+  const monthStart = preferredMonth ? parseISO(preferredMonth + '-01') : undefined;
   const today = parseISO(new Date().toISOString().slice(0, 10));
   const from = checkIn && isValid(parseISO(checkIn)) ? parseISO(checkIn) : undefined;
   const to = checkOut && isValid(parseISO(checkOut)) ? parseISO(checkOut) : undefined;
@@ -52,7 +60,7 @@ export function DateRangePicker({
 
   return (
     <div className={styles.dateField} lang={locale} dir={dir}>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -63,10 +71,20 @@ export function DateRangePicker({
             <CalendarDays size={22} strokeWidth={1.8} aria-hidden="true" />
             <span className={styles.fieldText}>
               <span className={styles.fieldLabel}>
-                {compact ? messages.dates.checkIn : messages.dates.when}
+                {compactEnglish
+                  ? 'Check-in date'
+                  : compact
+                    ? messages.dates.checkIn
+                    : messages.dates.when}
               </span>
               <span className={styles.fieldValue}>
-                {from ? shortDate.format(from) : messages.dates.checkIn}
+                {from
+                  ? shortDate.format(from)
+                  : monthStart
+                    ? month.format(monthStart)
+                    : compactEnglish
+                      ? 'Any date'
+                      : messages.dates.checkIn}
                 {!compact ? (
                   <>
                     <span className={styles.dateSeparator}> – </span>
@@ -135,15 +153,11 @@ export function DateRangePicker({
                   selected: from,
                   onSelect: (date: Date | undefined) => {
                     if (!date) return;
-                    const nights =
-                      from && to
-                        ? Math.max(1, Math.round((to.getTime() - from.getTime()) / 86_400_000))
-                        : 7;
                     onChange(
                       format(date, 'yyyy-MM-dd'),
                       format(addDays(date, nights), 'yyyy-MM-dd'),
                     );
-                    setOpen(false);
+                    onOpenChange(false);
                   },
                 }
               : {
@@ -156,16 +170,34 @@ export function DateRangePicker({
                       range?.from ? format(range.from, 'yyyy-MM-dd') : '',
                       range?.to ? format(range.to, 'yyyy-MM-dd') : '',
                     );
-                    if (range?.from && range.to) setOpen(false);
+                    if (range?.from && range.to) onOpenChange(false);
                   },
                 })}
-            defaultMonth={from ?? today}
+            defaultMonth={from ?? monthStart ?? today}
             disabled={{ before: today }}
             startMonth={today}
-            endMonth={addDays(today, 730)}
+            endMonth={max([addDays(today, 730), endOfMonth(from ?? monthStart ?? today)])}
             numberOfMonths={1}
             showOutsideDays
           />
+          {monthStart && (
+            <p className={styles.calendarHint} lang="en">
+              Choose a check-in day to see hotel rates for {month.format(monthStart)}.
+            </p>
+          )}
+          {(from || monthStart) && (
+            <button
+              type="button"
+              className="px-2 py-2 text-sm underline"
+              lang="en"
+              onClick={() => {
+                onChange('', '');
+                onOpenChange(false);
+              }}
+            >
+              {monthStart ? 'Any date' : 'Clear dates'}
+            </button>
+          )}
           {!compact ? (
             <p className={styles.calendarHint}>
               {messages.dates.hint(publicEnvironment.maxStayNights)}

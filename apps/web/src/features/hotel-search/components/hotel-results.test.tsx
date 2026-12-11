@@ -7,6 +7,7 @@ import type {
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { publicEnvironment } from '@/config/env';
 import {
   parseHotelSearch,
   serializeHotelSearch,
@@ -137,6 +138,48 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('offers a retry in the actual supplier currency for the active stay', ({ onTestFinished }) => {
+  const previous = publicEnvironment.hotelRateCurrency;
+  publicEnvironment.hotelRateCurrency = 'USD';
+  onTestFinished(() => {
+    publicEnvironment.hotelRateCurrency = previous;
+  });
+  state.source = 'live';
+  state.search.data = undefined;
+  state.search.error = new ApiError(
+    'SUPPLIER_CURRENCY_MISMATCH',
+    'Currency mismatch.',
+    422,
+    'current-request-id',
+    'GBP',
+  );
+  const markup = render();
+  expect(markup).toContain('Show room rates in GBP');
+  expect(markup).not.toContain('Try again');
+  state.search.error = new ApiError(
+    'SUPPLIER_CURRENCY_MISMATCH',
+    'Currency mismatch.',
+    422,
+    'request-2',
+  );
+  expect(render()).toContain('Room rates for this stay are unavailable in USD');
+  expect(render()).not.toContain('Show room rates in');
+});
+
+it('identifies supplier staging on both catalogues and dated stays', ({ onTestFinished }) => {
+  const previous = publicEnvironment.hotelSupplierEnvironment;
+  publicEnvironment.hotelSupplierEnvironment = 'staging';
+  onTestFinished(() => {
+    publicEnvironment.hotelSupplierEnvironment = previous;
+  });
+  state.source = 'live';
+  expect(render()).toContain('TBO staging supplies test rates and availability');
+  state.params = new URLSearchParams('currency=USD');
+  expect(render()).toContain('TBO staging supplies test rates and availability');
+  state.source = 'mock';
+  expect(render()).not.toContain('TBO staging');
+});
+
 describe('hotel result filter actions keep the shareable search state', () => {
   function historyHarness(initial: MockHotelSearchRequest) {
     state.params = new URLSearchParams(serializeHotelSearch(initial));
@@ -234,7 +277,7 @@ describe('hotel result filter actions keep the shareable search state', () => {
 describe('empty mock hotel browsing', () => {
   it('renders all 45 hotels using backend sample stay context and leaves the form and URL empty', () => {
     state.params = new URLSearchParams();
-    state.debounced = { request: { currency: 'USD' }, settling: false };
+    state.debounced = { request: { currency: 'GBP' }, settling: false };
     state.search.data = {
       hotels: Array.from({ length: 45 }, (_, index) => ({
         ...response.hotels[0]!,
@@ -255,7 +298,7 @@ describe('empty mock hotel browsing', () => {
           checkIn: '2030-06-10',
           checkOut: '2030-06-17',
           nationality: 'GB',
-          currency: 'USD',
+          currency: 'GBP',
           rooms: [{ adults: 2, childrenAges: [] }],
         },
         facets: {
@@ -277,7 +320,7 @@ describe('empty mock hotel browsing', () => {
     expect(markup).toContain('Explore sample hotels across all destinations');
     expect(markup).toContain('Sample stay');
     expect(markup).not.toContain('Hotel results pages');
-    expect(state.initialSearch).toEqual({ currency: 'USD' });
+    expect(state.initialSearch).toEqual({ currency: 'GBP' });
     expect(state.params.toString()).toBe('');
   });
 
@@ -288,8 +331,8 @@ describe('empty mock hotel browsing', () => {
       state.params = new URLSearchParams();
       const markup = render();
       expect(markup).not.toContain('Previous search hotel');
-      expect(state.initialSearch).toEqual({ currency: 'USD' });
-      expect(state.catalogSearch).toEqual({ currency: 'USD' });
+      expect(state.initialSearch).toEqual({ currency: 'GBP' });
+      expect(state.catalogSearch).toEqual({ currency: 'GBP' });
       expect(markup).toContain('Hotel catalogue');
     },
   );
@@ -298,7 +341,7 @@ describe('empty mock hotel browsing', () => {
     state.source = 'live';
     state.params = new URLSearchParams('destination=tUrKeY');
     const markup = render();
-    expect(state.catalogSearch).toEqual({ destination: 'tUrKeY', currency: 'USD' });
+    expect(state.catalogSearch).toEqual({ destination: 'tUrKeY', currency: 'GBP' });
     expect(state.initialSearch).toEqual(state.catalogSearch);
     expect(markup).not.toContain('Previous search hotel');
     expect(markup).not.toContain('incomplete or invalid');
@@ -307,12 +350,12 @@ describe('empty mock hotel browsing', () => {
   it('routes currency and default guests without a location or stay to unrestricted live browsing', () => {
     state.source = 'live';
     state.params = new URLSearchParams({
-      currency: 'USD',
+      currency: 'GBP',
       rooms: JSON.stringify([{ adults: 2, childrenAges: [] }]),
     });
     const markup = render();
     expect(state.catalogSearch).toEqual({
-      currency: 'USD',
+      currency: 'GBP',
       rooms: [{ adults: 2, childrenAges: [] }],
     });
     expect(state.initialSearch).toEqual(state.catalogSearch);
@@ -400,5 +443,20 @@ describe('hotel results retain only safe content during query transitions', () =
     const markup = render();
     expect(markup).not.toContain('Previous search hotel');
     expect(markup).toContain('incomplete or invalid');
+  });
+
+  it('retains dated itinerary details until the traveller supplies a nationality for live availability', () => {
+    state.source = 'live';
+    state.params.delete('nationality');
+    const markup = render();
+    expect(state.initialSearch).toMatchObject({
+      destination: request.destination,
+      checkIn: request.checkIn,
+      checkOut: request.checkOut,
+      rooms: request.rooms,
+    });
+    expect(markup).toContain('Add your nationality');
+    expect(markup).not.toContain('Previous search hotel');
+    expect(state.catalogSearch).toBeNull();
   });
 });

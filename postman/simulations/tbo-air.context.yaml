@@ -1,0 +1,11 @@
+source: https://dealint.tboair.com/APIDocument/Default.aspx
+verified: false
+coverage:
+  - ValidateAgency, Search, FareRule, FareQuote and SSR over loopback HTTP.
+  - One regular non-LCC fare, a signed test payment, a single hold and a single ticket resolved by GetBookingDetails.
+  - Per-passenger meal acceptance, protected ticket document, supplier-credit quote and refund submission, independent settlement and a partial gateway refund.
+  - On 2026-12-08 pnpm test:providers verified a rechecked return itinerary into Dubai with matching hotel dates, a GBP 250 total across both suppliers, and rejection when the return leg differed from checkout. See apps/api/test/supplier-checkout.integration.test.ts.
+  - On 2026-12-08 pnpm test:clerk-checkout exercised matching return flights and a hotel rate in a signed-in browser, retained both flight directions in the private shortlist and customer enquiry, and checked quote expiry and incompatible dates.
+limits:
+  - Synthetic fares, PNRs and ticket numbers. Supplier certification requires separate staging evidence.
+  - No external connections, real passenger data or provider credentials.

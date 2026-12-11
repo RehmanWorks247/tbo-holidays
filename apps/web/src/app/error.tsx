@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { Button } from '@/components/ui/button';
 import { usePageMessages } from '@/providers/use-page-messages';
 
@@ -13,10 +15,19 @@ export default function ErrorPage({
     messages: { app },
   } = usePageMessages();
   return (
-    <div role="alert" className="space-y-4">
+    <main
+      id="main-content"
+      role="alert"
+      className="mx-auto my-16 max-w-xl space-y-4 rounded-2xl border bg-card p-8"
+    >
       <h1 className="text-2xl font-semibold">{app.errorTitle}</h1>
       <p>{app.errorDescription}</p>
-      <Button onClick={reset}>{app.tryAgain}</Button>
-    </div>
+      <div className="flex flex-wrap gap-3">
+        <Button onClick={reset}>{app.tryAgain}</Button>
+        <Button variant="outline" asChild>
+          <Link href="/">{app.returnHome}</Link>
+        </Button>
+      </div>
+    </main>
   );
 }

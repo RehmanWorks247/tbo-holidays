@@ -7,6 +7,7 @@ import {
   tboPreBookResponseSchema,
   tboRoomSchema,
   tboSearchResponseSchema,
+  tboUnnamedDetailsResponseSchema,
 } from './tbo.schemas';
 
 const room = {
@@ -159,6 +160,20 @@ describe('TBO wire validation', () => {
       { DayRates: [{ BasePrice: 10 }] },
     ])
       expect(tboRoomSchema.safeParse({ ...room, ...fields }).success).toBe(false);
+  });
+
+  it('treats the zero city sentinel as absent only on unnamed property details', () => {
+    const record = { HotelCode: '100', HotelName: '', CityId: '0', CountryCode: '' };
+    const payload = (row: typeof record) => ({ Status: { Code: 200 }, HotelDetails: [row] });
+    expect(
+      tboUnnamedDetailsResponseSchema.parse(payload(record)).HotelDetails[0].CityId,
+    ).toBeUndefined();
+    expect(
+      tboUnnamedDetailsResponseSchema.safeParse(payload({ ...record, HotelCode: '0' })).success,
+    ).toBe(false);
+    expect(
+      tboDetailsResponseSchema.safeParse(payload({ ...record, HotelName: 'Named hotel' })).success,
+    ).toBe(false);
   });
 
   it('accepts documented numeric/named ratings and content shapes', () => {

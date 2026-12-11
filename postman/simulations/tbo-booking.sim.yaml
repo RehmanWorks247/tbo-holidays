@@ -1,0 +1,6 @@
+simulation: TBO booking contract
+routing: path
+mocks:
+  - name: TBO booking contract
+    routeKey: tbo
+    path: ../mocks/tbo-booking/config.yaml

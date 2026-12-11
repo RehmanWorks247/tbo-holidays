@@ -75,6 +75,20 @@ function setup(cacheScope?: string) {
 
 describe('opaque hotel rates', () => {
   afterEach(() => vi.useRealTimers());
+  it('returns the available rate’s opaque static room references through the public inventory', async () => {
+    const { service, supplier } = setup();
+    const roomTypeKeys = ['6c223bc6c9556f27b8235cc14827305f'];
+    vi.mocked(supplier.searchHotels).mockResolvedValue([
+      {
+        hotel: { ...hotel, roomTypes: [{ key: roomTypeKeys[0]!, name: 'Double', images: [] }] },
+        rates: [{ ...rate, roomTypeKeys }],
+      },
+    ]);
+    const result = await service.searchHotels(criteria);
+    expect(result.hotels[0]?.rates[0]?.roomTypeKeys).toEqual(roomTypeKeys);
+    expect(result.hotels[0]?.hotel).not.toHaveProperty('roomTypes');
+  });
+
   it('shares inventory across capitalization, accents and whitespace without relabeling a country as its first city', async () => {
     const { service, get, saveInventory, supplier } = setup();
     const inventory = new Map<string, string>();
@@ -324,7 +338,10 @@ describe('opaque hotel rates', () => {
     expect(set.mock.calls[0]?.[1]).toContain('private-supplier-reference');
     expect(publicRate?.price.totalAmount).toBe(12000);
     expect(publicRate?.terms?.supplements).toEqual(rate.terms?.supplements);
-    expect(JSON.parse(String(set.mock.calls[0]?.[1]))).toMatchObject({ roomNames: ['Double'] });
+    expect(JSON.parse(String(set.mock.calls[0]?.[1]))).toMatchObject({
+      roomNames: ['Double'],
+      price: publicRate?.price,
+    });
   });
 
   it('binds refreshed quotes to the authenticated user using stored criteria', async () => {

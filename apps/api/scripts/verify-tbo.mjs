@@ -18,7 +18,7 @@ const {
   tboSearchResponseSchema,
 } = require('../dist/modules/tbo/dto/tbo.schemas.js');
 const {
-  mapCatalogHotel,
+  mapCityCatalog,
   mapHotelDetails,
   mapHotelRate,
 } = require('../dist/modules/tbo/mappers/tbo-hotel.mapper.js');
@@ -45,8 +45,8 @@ try {
 
   stage = 'countries';
   const countries = tboCountriesResponseSchema.parse(await client.read('CountryList', {}));
-  if (!countries.CountryList.some((country) => country.Code === countryCode))
-    throw new Error('Country unavailable.');
+  const country = countries.CountryList.find((country) => country.Code === countryCode);
+  if (!country) throw new Error('Country unavailable.');
   report({ count: countries.CountryList.length });
 
   stage = 'cities';
@@ -59,13 +59,23 @@ try {
 
   stage = 'catalog';
   const catalog = tboCatalogResponseSchema.parse(
-    await client.read('TBOHotelCodeList', { CityCode: city.Code, IsDetailedResponse: true }),
+    await client.read('TBOHotelCodeList', { CityCode: city.Code, IsDetailedResponse: 'true' }),
   );
-  const hotels = catalog.Hotels.map((item) => hotelSchema.parse(mapCatalogHotel(item)));
-  if (!hotels.length || new Set(hotels.map((hotel) => hotel.id)).size !== hotels.length)
-    throw new Error('Invalid catalog identities.');
+  const { hotels, unnamedHotelIds, disputedHotelIds } = mapCityCatalog(
+    catalog.Hotels,
+    {
+      id: city.Code,
+      name: city.Name,
+      countryCode,
+      country: { name: country.Name },
+    },
+    true,
+  );
+  if (!hotels.length) throw new Error('No named catalogue hotels.');
   report({
     count: hotels.length,
+    unnamedCount: unnamedHotelIds.length,
+    disputedLocationCount: disputedHotelIds.length,
     withFacilities: hotels.filter((hotel) => hotel.facilities.length).length,
     withImages: hotels.filter((hotel) => hotel.images.length).length,
   });

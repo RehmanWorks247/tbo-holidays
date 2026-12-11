@@ -1,21 +1,120 @@
 import type { BookingResponse } from '@hotel/contracts';
-import { currencySchema } from '@hotel/contracts';
+import { cancellationPolicySchema, currencySchema, hotelRateTermsSchema } from '@hotel/contracts';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
+
+import { hotelDocumentEnvironment } from '../booking-snapshots';
 
 export type BookingWithDetails = Prisma.BookingGetPayload<{
   include: { rooms: true; guests: true };
 }>;
 
-export function toBookingResponse(booking: BookingWithDetails): BookingResponse {
+type Extras = {
+  refunds?: {
+    id: string;
+    amount: number;
+    currency: string;
+    status: 'PENDING' | 'PROCESSING' | 'SUCCEEDED' | 'FAILED';
+    createdAt: Date;
+  }[];
+  quote?: { expiresAt: Date; supplierMetadata?: Prisma.JsonValue };
+  payments?: {
+    id: string;
+    provider: string;
+    status: BookingResponse['paymentStatus'];
+    amount: number;
+    currency: string;
+    createdAt: Date;
+  }[];
+  auditLogs?: { action: string; createdAt: Date }[];
+  cancellation?: {
+    status: string;
+    requestedAt: Date;
+    penaltyExpiresAt: Date | null;
+    penaltyAmount: number | null;
+    refundAmount: number | null;
+  } | null;
+};
+export function toBookingResponse(
+  booking: BookingWithDetails & Extras,
+  activeEnvironment?: BookingResponse['supplierEnvironment'],
+): BookingResponse {
+  const supplierEnvironment = hotelDocumentEnvironment(
+    booking.supplier,
+    booking.quote?.supplierMetadata,
+    activeEnvironment,
+  );
+  const supplierSettlementReview =
+    booking.supplier === 'TBO' &&
+    booking.bookingStatus === 'RECONCILIATION_REQUIRED' &&
+    booking.failureCode === 'SUPPLIER_SETTLEMENT_REVIEW' &&
+    !!booking.confirmedAt &&
+    !!booking.confirmationNumber?.trim();
+  const policy = z
+    .object({
+      refundable: z.boolean().optional(),
+      mealType: z.string().optional(),
+      cancellationPolicies: z.array(cancellationPolicySchema).optional(),
+      terms: hotelRateTermsSchema.optional(),
+    })
+    .parse(booking.policySnapshot);
+  const contact = z
+    .object({ email: z.email(), phone: z.string() })
+    .nullable()
+    .parse(booking.customerSnapshot);
   return {
+    ...policy,
+    ...(supplierSettlementReview ? { supplierSettlementReview: true } : {}),
+    ...(supplierEnvironment ? { supplierEnvironment } : {}),
+    ...(booking.confirmationNumber ? { confirmationReference: booking.confirmationNumber } : {}),
+    ...(booking.hotelConfirmationNumber
+      ? { hotelConfirmationNumber: booking.hotelConfirmationNumber }
+      : {}),
+    ...(contact ? { contactEmail: contact.email, contactPhone: contact.phone } : {}),
+    ...(booking.quote ? { quoteExpiresAt: booking.quote.expiresAt.toISOString() } : {}),
+    timeline:
+      booking.auditLogs?.map((item) => ({
+        event: item.action,
+        at: item.createdAt.toISOString(),
+      })) ?? [],
+    payments:
+      booking.payments?.map((item) => ({ ...item, createdAt: item.createdAt.toISOString() })) ?? [],
+    ...(booking.cancellation
+      ? {
+          cancellation: {
+            status: z
+              .enum(['requested', 'processing', 'cancelled', 'review'])
+              .parse(booking.cancellation.status),
+            requestedAt: booking.cancellation.requestedAt.toISOString(),
+            ...(booking.cancellation.penaltyExpiresAt
+              ? { penaltyExpiresAt: booking.cancellation.penaltyExpiresAt.toISOString() }
+              : {}),
+            ...(booking.cancellation.penaltyAmount !== null
+              ? { penaltyAmount: booking.cancellation.penaltyAmount }
+              : {}),
+            ...(booking.cancellation.refundAmount !== null
+              ? { refundAmount: booking.cancellation.refundAmount }
+              : {}),
+          },
+        }
+      : {}),
+    refunds:
+      booking.refunds?.map((refund) => ({
+        ...refund,
+        createdAt: refund.createdAt.toISOString(),
+      })) ?? [],
+    refundedAmount:
+      booking.refunds
+        ?.filter((r) => r.status === 'SUCCEEDED')
+        .reduce((total, r) => total + r.amount, 0) ?? 0,
+    voucherAvailable: booking.bookingStatus === 'BOOKING_CONFIRMED',
     id: booking.id,
     hotel: { id: booking.hotelCode, name: booking.hotelName, images: [], facilities: [] },
     checkIn: booking.checkIn.toISOString().slice(0, 10),
     checkOut: booking.checkOut.toISOString().slice(0, 10),
     rooms: booking.rooms.map((room) => ({
       roomIndex: room.roomIndex,
-      name: room.roomName,
+      name: policy.terms?.roomNames[room.roomIndex] ?? room.roomName,
       adults: room.adults,
       childrenAges: z.array(z.number()).parse(room.childrenAges),
     })),

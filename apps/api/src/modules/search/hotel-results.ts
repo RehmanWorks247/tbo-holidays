@@ -1,5 +1,14 @@
 import type { HotelSearchRequest, HotelSearchResponse, HotelSearchResult } from '@hotel/contracts';
 
+import { DomainError } from '../../common/errors/domain-error';
+import { assertMinorAmount } from '../pricing/currency.service';
+
+export function averagePerTraveller(total: number, travellers: number): number {
+  assertMinorAmount(total);
+  // Integer division, rounded half up to the nearest minor unit.
+  return Math.floor((total + Math.floor(travellers / 2)) / travellers);
+}
+
 function counts(values: string[][]): { value: string; count: number }[] {
   const totals = new Map<string, number>();
   for (const entries of values) {
@@ -13,13 +22,32 @@ function counts(values: string[][]): { value: string; count: number }[] {
 // Each result's eligible rates are sorted once before hotel sorting.
 const minimumPrice = (result: HotelSearchResult) => result.rates[0]?.price.totalAmount ?? Infinity;
 
-/** All budgets refer to the complete stay and room combination, in minor units. */
+/** Reuse the same dated inventory for both budget bases. Checkout always uses the full rate. */
 export function browseHotelResults(
   inventory: HotelSearchResult[],
-  input: Pick<HotelSearchRequest, 'filters' | 'sort' | 'page' | 'pageSize'>,
+  input: Pick<HotelSearchRequest, 'filters' | 'sort' | 'page' | 'pageSize'> &
+    Partial<Pick<HotelSearchRequest, 'rooms'>>,
   source: 'mock' | 'live',
   destination: string,
 ): HotelSearchResponse {
+  const filters = input.filters ?? {};
+  const travellers = input.rooms?.reduce(
+    (count, room) => count + room.adults + room.childrenAges.length,
+    0,
+  );
+  if (
+    (travellers !== undefined && (!Number.isSafeInteger(travellers) || travellers < 1)) ||
+    (filters.priceBasis === 'per-traveller' && travellers === undefined)
+  )
+    throw new DomainError(
+      'INVALID_SEARCH',
+      'Select guests before comparing a per-traveller budget.',
+      400,
+    );
+  const budgetAmount = (total: number) =>
+    filters.priceBasis === 'per-traveller' && travellers !== undefined
+      ? averagePerTraveller(total, travellers)
+      : total;
   const available = inventory.filter((result) => result.rates.length > 0);
   let minPrice = Infinity;
   let maxPrice = 0;
@@ -29,7 +57,6 @@ export function browseHotelResults(
       maxPrice = Math.max(maxPrice, price.totalAmount);
     }
   }
-  const filters = input.filters ?? {};
   const name = filters.name?.trim().toLocaleLowerCase('en');
   const hotels = available.flatMap((result) => {
     const { hotel } = result;
@@ -60,8 +87,13 @@ export function browseHotelResults(
         (rate) =>
           (filters.mealTypes?.length ? filters.mealTypes.includes(rate.mealType ?? '') : true) &&
           (filters.refundable === undefined || rate.refundable === filters.refundable) &&
-          (filters.minPrice === undefined || rate.price.totalAmount >= filters.minPrice) &&
-          (filters.maxPrice === undefined || rate.price.totalAmount <= filters.maxPrice),
+          (!filters.transfersIncluded || rate.terms?.withTransfers === true) &&
+          (!filters.specialOffers || Boolean(rate.terms?.promotions.length)) &&
+          !filters.roomAmenities?.some((amenity) => !rate.terms?.amenities.includes(amenity)) &&
+          (filters.minPrice === undefined ||
+            budgetAmount(rate.price.totalAmount) >= filters.minPrice) &&
+          (filters.maxPrice === undefined ||
+            budgetAmount(rate.price.totalAmount) <= filters.maxPrice),
       )
       .sort((a, b) => a.price.totalAmount - b.price.totalAmount);
     return rates.length ? [{ hotel, rates }] : [];
@@ -73,6 +105,11 @@ export function browseHotelResults(
     if (sort === 'price-desc') comparison = minimumPrice(b) - minimumPrice(a);
     if (sort === 'rating') comparison = (b.hotel.reviewScore ?? 0) - (a.hotel.reviewScore ?? 0);
     if (sort === 'stars') comparison = (b.hotel.starRating ?? 0) - (a.hotel.starRating ?? 0);
+    if (sort === 'name')
+      comparison = a.hotel.name.localeCompare(b.hotel.name, 'en', { sensitivity: 'base' });
+    if (sort === 'beach-distance')
+      comparison =
+        (a.hotel.beachDistanceMeters ?? Infinity) - (b.hotel.beachDistanceMeters ?? Infinity);
     // Recommended preserves provider ranking, including deterministic fixture curation.
     return comparison || (sort === 'recommended' ? 0 : a.hotel.id.localeCompare(b.hotel.id));
   });
@@ -80,7 +117,17 @@ export function browseHotelResults(
   const totalPages = Math.ceil(hotels.length / pageSize);
   const page = input.page ?? 1;
   return {
-    hotels: hotels.slice((page - 1) * pageSize, page * pageSize),
+    hotels: hotels.slice((page - 1) * pageSize, page * pageSize).map((result) =>
+      travellers === undefined
+        ? result
+        : {
+            ...result,
+            rates: result.rates.map((rate) => ({
+              ...rate,
+              averagePerTraveller: averagePerTraveller(rate.price.totalAmount, travellers),
+            })),
+          },
+    ),
     metadata: {
       source,
       total: hotels.length,
@@ -91,6 +138,15 @@ export function browseHotelResults(
       facets: {
         minPrice: Number.isFinite(minPrice) ? minPrice : 0,
         maxPrice,
+        ...(travellers === undefined
+          ? {}
+          : {
+              minAveragePerTraveller: averagePerTraveller(
+                Number.isFinite(minPrice) ? minPrice : 0,
+                travellers,
+              ),
+              maxAveragePerTraveller: averagePerTraveller(maxPrice, travellers),
+            }),
         starRatings: [5, 4, 3, 2, 1]
           .map((value) => ({
             value,
@@ -102,6 +158,26 @@ export function browseHotelResults(
           count: available.filter(({ hotel }) => (hotel.reviewScore ?? 0) >= value).length,
         })),
         facilities: counts(available.map(({ hotel }) => hotel.facilities)),
+        roomAmenities: counts(
+          available.map(({ rates }) =>
+            rates.flatMap(
+              (rate) => rate.terms?.amenities.filter((amenity) => amenity.length <= 80) ?? [],
+            ),
+          ),
+        ),
+        transfersCount: available.filter(({ rates }) =>
+          rates.some((rate) => rate.terms?.withTransfers === true),
+        ).length,
+        specialOfferCount: available.filter(({ rates }) =>
+          rates.some((rate) => rate.terms?.promotions.length),
+        ).length,
+        beachDistances: [100, 500, 1000, 5000].map((value) => ({
+          value,
+          count: available.filter(
+            ({ hotel }) =>
+              hotel.beachDistanceMeters !== undefined && hotel.beachDistanceMeters <= value,
+          ).length,
+        })),
         mealTypes: counts(
           available.map(({ rates }) =>
             rates.flatMap((rate) => (rate.mealType ? [rate.mealType] : [])),

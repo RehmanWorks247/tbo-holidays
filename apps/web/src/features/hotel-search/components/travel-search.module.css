@@ -1,0 +1,66 @@
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+}
+.tabs a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-bottom: 2px solid transparent;
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+.tabs a[aria-selected='true'] {
+  border-color: currentColor;
+}
+.tabs a:hover {
+  color: var(--text-link);
+}
+.tabs a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.mobileSummary {
+  display: none;
+}
+@media (max-width: 640px) {
+  .collapsed {
+    display: none;
+  }
+  .mobileSummary {
+    display: flex;
+    width: 100%;
+    min-height: 58px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-block: 0.45rem;
+    text-align: start;
+  }
+  .mobileSummary > span:first-child {
+    display: grid;
+    gap: 0.15rem;
+    min-width: 0;
+  }
+  .mobileSummary strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mobileSummary small {
+    color: var(--text-secondary);
+    line-height: 1.35;
+  }
+  .mobileSummary > span:last-child {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.3rem;
+    color: var(--text-link);
+    font-weight: 600;
+  }
+}

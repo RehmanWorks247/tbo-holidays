@@ -10,7 +10,7 @@ export function PreviewShell({ children }: { children: ReactNode }) {
       <div className={styles.top}>
         <nav className={styles.tabs} aria-label="Hotel preview navigation">
           <Link href="/preview/hotels">
-            <BedDouble size={19} aria-hidden="true" /> Hotels
+            <BedDouble size={19} aria-hidden="true" /> Demo hotels
           </Link>
           <Link href="/" className={styles.home}>
             <ArrowLeft size={15} aria-hidden="true" /> Back to home
@@ -19,24 +19,12 @@ export function PreviewShell({ children }: { children: ReactNode }) {
         <p className={styles.notice}>
           <FlaskConical size={15} aria-hidden="true" />
           <span>
-            <strong>UI preview</strong> · Sample GBP prices, reviews and photos. No bookings or
+            <strong>Booking demo</strong> · Sample GBP prices, reviews and photos. No bookings or
             payments.
           </span>
         </p>
       </div>
       {children}
     </div>
-  );
-}
-
-export function PreviewEntry() {
-  return (
-    <Link href="/preview/hotels" className={styles.entry} lang="en">
-      <FlaskConical size={17} aria-hidden="true" />
-      <span>
-        Explore the hotel booking demo <small>Search, choose your room and preview checkout</small>
-      </span>
-      <span aria-hidden="true">→</span>
-    </Link>
   );
 }

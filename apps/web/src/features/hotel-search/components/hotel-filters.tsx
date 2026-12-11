@@ -6,6 +6,7 @@ import type {
   HotelSearchRequest,
 } from '@hotel/contracts';
 import {
+  BedDouble,
   Building2,
   ChevronDown,
   CircleDollarSign,
@@ -27,7 +28,7 @@ import { usePageMessages } from '@/providers/use-page-messages';
 import styles from './hotel-filters.module.css';
 
 type Facets = HotelSearchMetadata['facets'];
-type ListFilter = 'facilities' | 'mealTypes' | 'propertyTypes' | 'neighbourhoods';
+type ListFilter = 'facilities' | 'roomAmenities' | 'mealTypes' | 'propertyTypes' | 'neighbourhoods';
 
 function Section({
   title,
@@ -143,9 +144,13 @@ export function HotelFilters({
   const hasReviews =
     value.minReviewScore !== undefined || facets?.reviewScores.some((option) => option.count > 0);
   const hasPopular = popularStars.length > 0 || popularMeal || popularFacility || popularReview;
-  const hasOptions = (key: ListFilter) => Boolean(facets?.[key].length || value[key]?.length);
+  const hasOptions = (key: ListFilter) => Boolean(facets?.[key]?.length || value[key]?.length);
+  const hasBeachDistances =
+    source === 'mock' || Boolean(facets?.beachDistances?.some((item) => item.count > 0));
+  const perTraveller = value.priceBasis === 'per-traveller';
+  const maximumFacet = perTraveller ? facets?.maxAveragePerTraveller : facets?.maxPrice;
   const maximumBudget = Math.max(
-    facets?.maxPrice ?? 500_000,
+    maximumFacet ?? 500_000,
     value.maxPrice ?? 0,
     value.minPrice ?? 0,
     100,
@@ -218,6 +223,24 @@ export function HotelFilters({
         </button>
       </div>
       <div lang="en">
+        {facets?.maxAveragePerTraveller !== undefined || perTraveller ? (
+          <div className={styles.budgetBasis} role="group" aria-label="Budget basis">
+            <button
+              type="button"
+              aria-pressed={!perTraveller}
+              onClick={() => onChange({ ...value, priceBasis: undefined })}
+            >
+              Whole stay
+            </button>
+            <button
+              type="button"
+              aria-pressed={perTraveller}
+              onClick={() => onChange({ ...value, priceBasis: 'per-traveller' })}
+            >
+              Per traveller
+            </button>
+          </div>
+        ) : null}
         {hasPopular ? (
           <Section title="Popular filters" icon={<Sparkles size={19} aria-hidden="true" />}>
             <div className={styles.popularFilters}>
@@ -268,7 +291,12 @@ export function HotelFilters({
         ) : null}
         <Section title="Your budget" icon={<CircleDollarSign size={19} aria-hidden="true" />}>
           <p className={styles.hint}>
-            {sampleStay ? 'Sample stay total' : 'Total price for your whole stay'} ({currency})
+            {perTraveller
+              ? 'Average stay price across all adults and children'
+              : sampleStay
+                ? 'Sample stay total'
+                : 'Total price for your whole stay'}{' '}
+            ({currency})
           </p>
           <div className={styles.budgetInputs}>
             <label htmlFor={`${idPrefix}-min-price`}>
@@ -281,7 +309,7 @@ export function HotelFilters({
                   inputMode="decimal"
                   min="0"
                   max="20000000"
-                  step="1"
+                  step="0.01"
                   value={value.minPrice === undefined ? '' : value.minPrice / 100}
                   placeholder="0"
                   onChange={(event) => changeBudget('minPrice', event.target.value)}
@@ -299,9 +327,9 @@ export function HotelFilters({
                   inputMode="decimal"
                   min="0"
                   max="20000000"
-                  step="1"
+                  step="0.01"
                   value={value.maxPrice === undefined ? '' : value.maxPrice / 100}
-                  placeholder={String(Math.ceil((facets?.maxPrice ?? 500_000) / 100))}
+                  placeholder={String(Math.ceil((maximumFacet ?? 500_000) / 100))}
                   onChange={(event) => changeBudget('maxPrice', event.target.value)}
                 />
               </div>
@@ -314,7 +342,7 @@ export function HotelFilters({
             max={sliderMaximum}
             step="100"
             value={value.maxPrice ?? sliderMaximum}
-            aria-label={`Maximum total stay price in ${currency}`}
+            aria-label={`Maximum ${perTraveller ? 'average price per traveller' : 'total stay price'} in ${currency}`}
             aria-valuetext={formatBudget(value.maxPrice ?? sliderMaximum)}
             onChange={(event) => changeBudget('maxPrice', String(Number(event.target.value) / 100))}
           />
@@ -367,6 +395,7 @@ export function HotelFilters({
               { score: 9, label: 'Exceptional' },
               { score: 8, label: 'Excellent' },
               { score: 7, label: 'Very good' },
+              { score: 6, label: 'Good' },
             ]
               .filter(
                 ({ score }) =>
@@ -394,6 +423,45 @@ export function HotelFilters({
         {hasOptions('facilities') ? (
           <Section title="Hotel facilities" icon={<Waves size={19} aria-hidden="true" />}>
             {listOptions('facilities')}
+          </Section>
+        ) : null}
+        {hasOptions('roomAmenities') ? (
+          <Section title="Room amenities" icon={<BedDouble size={19} aria-hidden="true" />}>
+            {listOptions('roomAmenities')}
+          </Section>
+        ) : null}
+        {facets?.transfersCount ||
+        facets?.specialOfferCount ||
+        value.transfersIncluded ||
+        value.specialOffers ? (
+          <Section title="Rate extras" icon={<Sparkles size={19} aria-hidden="true" />}>
+            {facets?.transfersCount || value.transfersIncluded ? (
+              <FilterOption
+                id={`${idPrefix}-transfers`}
+                checked={Boolean(value.transfersIncluded)}
+                onChange={() =>
+                  onChange({
+                    ...value,
+                    transfersIncluded: value.transfersIncluded ? undefined : true,
+                  })
+                }
+                count={facets?.transfersCount}
+              >
+                Transfers included
+              </FilterOption>
+            ) : null}
+            {facets?.specialOfferCount || value.specialOffers ? (
+              <FilterOption
+                id={`${idPrefix}-offers`}
+                checked={Boolean(value.specialOffers)}
+                onChange={() =>
+                  onChange({ ...value, specialOffers: value.specialOffers ? undefined : true })
+                }
+                count={facets?.specialOfferCount}
+              >
+                Special offers
+              </FilterOption>
+            ) : null}
           </Section>
         ) : null}
         {hasOptions('propertyTypes') ? (
@@ -441,7 +509,7 @@ export function HotelFilters({
             {listOptions('neighbourhoods')}
           </Section>
         ) : null}
-        {source === 'mock' || value.maxBeachDistance !== undefined ? (
+        {hasBeachDistances || value.maxBeachDistance !== undefined ? (
           <Section
             title="Distance to the beach"
             open={false}
@@ -456,7 +524,7 @@ export function HotelFilters({
             >
               Any distance
             </FilterOption>
-            {source === 'mock' ? (
+            {hasBeachDistances ? (
               [
                 { metres: 100, label: 'Within 100 m' },
                 { metres: 500, label: 'Within 500 m' },
@@ -470,6 +538,7 @@ export function HotelFilters({
                   name={`${idPrefix}-beach`}
                   checked={value.maxBeachDistance === metres}
                   onChange={() => onChange({ ...value, maxBeachDistance: metres })}
+                  count={facets?.beachDistances?.find((item) => item.value === metres)?.count}
                 >
                   {label}
                 </FilterOption>

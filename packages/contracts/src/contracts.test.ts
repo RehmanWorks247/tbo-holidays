@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createBookingRequestSchema } from './bookings';
+import { currencyMinorDigits, currencySchema, formatMinorAmount } from './common';
 import {
   cancellationPolicySchema,
   hotelCatalogQuerySchema,
@@ -12,6 +13,17 @@ import {
 } from './hotels';
 
 describe('public input contracts', () => {
+  it('formats supplier charges with the ISO minor unit and keeps checkout currencies separate', () => {
+    expect(formatMinorAmount(1400, 'CHF', 'en-GB', 'code')).toBe('CHF 14.00');
+    expect(formatMinorAmount(1500, 'ISK', 'en-GB', 'code')).toBe('ISK 1500');
+    expect(formatMinorAmount(1500, 'JOD', 'en-GB', 'code')).toBe('JOD 1.500');
+    expect(formatMinorAmount(1500, 'CLF', 'en-GB', 'code')).toBe('CLF 0.1500');
+    for (const invalid of ['ZZZ', 'XXX', 'XAU', 'XTS', 'chf', 'constructor']) {
+      expect(currencyMinorDigits(invalid)).toBeUndefined();
+    }
+    expect(currencySchema.options).toEqual(['USD', 'EUR', 'GBP', 'AED', 'PKR', 'INR']);
+  });
+
   it('allows a bounded real catalogue browse without claiming stay availability or accepting browser prices', () => {
     expect(hotelCatalogQuerySchema.parse({ query: '  tUrKeY ' })).toEqual({
       query: 'tUrKeY',

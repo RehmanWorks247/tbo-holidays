@@ -1,0 +1,148 @@
+.itinerary {
+  container-type: inline-size;
+  min-width: 0;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+.leg {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) minmax(0, 2.8fr);
+  gap: 0.9rem;
+}
+.leg + .leg {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.direction {
+  display: flex;
+  align-items: start;
+  gap: 0.45rem;
+}
+.direction svg {
+  flex: none;
+  margin-top: 0.1rem;
+}
+.direction span,
+.direction small,
+.carrier span {
+  display: block;
+  color: var(--text-secondary);
+}
+.direction strong,
+.carrier strong {
+  font-weight: 650;
+}
+.segment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(4rem, 0.46fr);
+  grid-template-areas: 'timeline carrier' 'terms terms';
+  gap: 0.3rem 0.8rem;
+}
+.segment + .segment {
+  padding-top: 0.8rem;
+  margin-top: 0.8rem;
+  border-top: 1px dashed var(--border);
+}
+.carrier {
+  grid-area: carrier;
+  text-align: end;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+.carrier strong {
+  color: var(--text-link);
+}
+.timeline {
+  grid-area: timeline;
+  position: relative;
+  display: grid;
+  gap: 0.35rem;
+  padding-inline-start: 1rem;
+}
+.timeline::before,
+.stop::before {
+  content: '';
+  position: absolute;
+}
+.timeline::before {
+  inset-inline-start: 0.125rem;
+  inset-block: 0.7rem;
+  width: 1px;
+  background: var(--border);
+}
+.stop {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.55rem;
+  color: var(--text-secondary);
+}
+.stop::before {
+  inset-inline-start: -1rem;
+  inset-block-start: 0.52rem;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--foreground);
+}
+.stop time {
+  color: var(--foreground);
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.stop sup {
+  margin-inline-start: 0.1em;
+  font-size: 0.7em;
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.badges span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border-radius: 0.3rem;
+  padding: 0.14rem 0.43rem;
+  background: var(--muted);
+  font-size: 0.8rem;
+}
+.itinerary .terms {
+  grid-area: terms;
+  padding: 0.25rem 0 0;
+  border: 0;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+.terms summary {
+  cursor: pointer;
+}
+.terms ul {
+  padding-top: 0.35rem;
+}
+.itinerary[data-compact] .leg {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+}
+@container (max-width: 27rem) {
+  .leg {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.55rem;
+  }
+}
+@container (max-width: 16rem) {
+  .segment {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'carrier' 'timeline' 'terms';
+  }
+  .carrier {
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    text-align: start;
+  }
+}

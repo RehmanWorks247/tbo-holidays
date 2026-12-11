@@ -1,0 +1,56 @@
+.navigation {
+  background: var(--card);
+  box-shadow: 0 0 0 100vmax var(--card);
+  clip-path: inset(0 -100vmax);
+  margin-bottom: clamp(1.25rem, 2.8vw, 2.5rem);
+}
+.links,
+.products,
+.links > div,
+.links a {
+  display: flex;
+  align-items: center;
+}
+.links {
+  min-height: 3.15rem;
+  gap: 0.75rem;
+  justify-content: space-between;
+  color: var(--text-link);
+}
+.links a {
+  gap: 0.25rem;
+}
+.links > div {
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0.45rem;
+}
+.links > div a + a {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 0.45rem;
+}
+.products {
+  gap: 1.85rem;
+  font-size: 1.1rem;
+}
+.products > * {
+  padding-block: 0.7rem;
+  border-block-end: 2px solid transparent;
+}
+.products [aria-current] {
+  border-color: currentColor;
+}
+.navigation a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 640px) {
+  .links {
+    font-size: 0.9rem;
+  }
+  .links > div a:first-child {
+    display: none;
+  }
+  .links > div a + a {
+    border: 0;
+  }
+}

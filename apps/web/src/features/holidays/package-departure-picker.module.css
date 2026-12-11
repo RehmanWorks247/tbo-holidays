@@ -1,0 +1,123 @@
+.panel {
+  width: 21.75rem;
+  max-height: min(85dvh, var(--radix-popover-content-available-height, 85dvh));
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  background: var(--card);
+  color: var(--foreground);
+}
+.modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border-radius: 0.5rem;
+  background: var(--muted);
+}
+.modes button {
+  min-height: 2.4rem;
+  padding: 0.3rem;
+  border-radius: 0.36rem;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.modes button[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--text-link);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 13%);
+}
+.yearControls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 0.5rem;
+}
+.yearControls button,
+.monthGrid button {
+  min-height: 2.5rem;
+  border-radius: 0.35rem;
+}
+.yearControls button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+}
+.monthGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+  font-size: 0.875rem;
+}
+.monthGrid button {
+  border: 1px solid var(--input);
+}
+.monthGrid button[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}
+.monthGrid button:disabled,
+.yearControls button:disabled {
+  opacity: 0.4;
+}
+.calendar {
+  --rdp-day-width: clamp(1.8rem, calc((100vw - 4.5rem) / 7), 2.6rem);
+  --rdp-day-height: 2.35rem;
+  --rdp-day_button-width: var(--rdp-day-width);
+  --rdp-day_button-height: var(--rdp-day-height);
+  --rdp-day_button-border-radius: 0.45rem;
+  --rdp-nav-height: 2.8rem;
+  width: fit-content;
+  margin: 0.45rem auto;
+}
+.calendar :global(.rdp-selected) button {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.field {
+  display: grid;
+  gap: 0.22rem;
+  margin-top: 0.5rem;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.field :is(input, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0.38rem 0.6rem;
+  border: 1px solid var(--input);
+  border-radius: 0.4rem;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-top: 0.65rem;
+}
+.actions button {
+  min-height: 2.6rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 0.4rem;
+  font-weight: 600;
+}
+.actions button:first-child {
+  color: var(--text-link);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+.actions button:last-child {
+  min-width: 5rem;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}

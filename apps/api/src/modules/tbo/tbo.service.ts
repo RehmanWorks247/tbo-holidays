@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 
-import { type Hotel, type HotelSearchRequest, hotelSearchRequestSchema } from '@hotel/contracts';
+import {
+  type Hotel,
+  type HotelSearchRequest,
+  hotelSearchRequestSchema,
+  supplierCurrencyMismatchDetailsSchema,
+} from '@hotel/contracts';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { z } from 'zod';
@@ -9,19 +14,24 @@ import { DomainError } from '../../common/errors/domain-error';
 import type { Environment } from '../../config/environment';
 import type {
   HotelSupplier,
+  SupplierBookingLookup,
   SupplierBookingRequest,
   SupplierBookingResult,
   SupplierRate,
   SupplierSearchResult,
 } from '../hotels/hotel-supplier';
 import { CurrencyService } from '../pricing/currency.service';
+import { assertMinorAmount } from '../pricing/currency.service';
 import {
   tboHotelCodeSchema,
   tboPreBookResponseSchema,
   tboSearchResponseSchema,
 } from './dto/tbo.schemas';
+import { tboBookResponseSchema, tboCancelResponseSchema } from './dto/tbo-booking.schemas';
 import { mapHotelRate } from './mappers/tbo-hotel.mapper';
 import { TboClient } from './tbo.client';
+import { bookingRequest, configuredBookingEndpoint } from './tbo-booking.transport';
+import { getTboBooking } from './tbo-booking-lookup';
 import { TboCatalogService } from './tbo-catalog.service';
 
 function parseResponse<T>(schema: z.ZodType<T>, response: unknown): T {
@@ -83,7 +93,9 @@ export class TboService implements HotelSupplier {
         batches.push(codes.slice(start, start + 100));
       }
       const responses = await Promise.all(
-        batches.map((batch) => this.searchCodes(batch, input, deadline)),
+        batches.map((batch) =>
+          this.searchCodes(batch, input, deadline, batch.length === codes.length),
+        ),
       );
       for (const response of responses) {
         for (const hotel of response.HotelResult) {
@@ -108,7 +120,7 @@ export class TboService implements HotelSupplier {
 
   async getHotelDetails(hotelId: string): Promise<Hotel> {
     const code = this.parseCode(hotelId, 'INVALID_HOTEL_ID');
-    return this.catalog.getHotelDetails(code);
+    return this.catalog.getHotelDetails(code, true);
   }
 
   async getAvailability(hotelId: string, input: HotelSearchRequest): Promise<SupplierRate[]> {
@@ -158,33 +170,101 @@ export class TboService implements HotelSupplier {
     );
   }
 
-  createBooking(_input: SupplierBookingRequest): Promise<SupplierBookingResult> {
-    return Promise.reject(this.uncertified());
+  async createBooking(input: SupplierBookingRequest): Promise<SupplierBookingResult> {
+    if (!this.config.get('TBO_BOOKINGS_ENABLED', { infer: true }))
+      throw new DomainError(
+        'SUPPLIER_INTEGRATION_REQUIRED',
+        'Supplier booking requires verified account configuration.',
+        503,
+      );
+    if (!input.bookingReference)
+      throw new DomainError(
+        'SUPPLIER_REFERENCE_REQUIRED',
+        'A durable lookup reference is required.',
+        500,
+      );
+    const total =
+      input.expectedPrice.baseAmount +
+      input.expectedPrice.taxAmount +
+      input.expectedPrice.feeAmount;
+    assertMinorAmount(total);
+    const result = parseResponse(
+      tboBookResponseSchema,
+      await bookingRequest(this.config, 'Book', {
+        BookingCode: input.supplierRateId,
+        ClientReferenceId: input.clientReference,
+        BookingReferenceId: input.bookingReference,
+        TotalFare: total / 10 ** this.money.digits(input.expectedPrice.currency),
+        EmailId: input.contact.email,
+        PhoneNumber: input.contact.phone,
+        BookingType: 'Voucher',
+        PaymentMode: 'Limit',
+        CustomerDetails: input.rooms.map((_room, index) => ({
+          CustomerNames: input.guests
+            .filter((guest) => guest.roomIndex === index)
+            .map((guest) => ({
+              Title:
+                guest.title === 'Mrs'
+                  ? 'Mrs'
+                  : guest.title === 'Ms' || guest.title === 'Miss'
+                    ? 'Ms'
+                    : 'Mr',
+              FirstName: guest.firstName,
+              LastName: guest.lastName,
+              Type: guest.type === 'ADULT' ? 'Adult' : 'Child',
+            })),
+        })),
+      }),
+    );
+    if (result.ClientReferenceId && result.ClientReferenceId !== input.clientReference)
+      throw this.invalidResponse();
+    if (
+      result.Status.Code === 200 &&
+      result.ClientReferenceId === input.clientReference &&
+      result.ConfirmationNumber
+    )
+      return {
+        status: 'confirmed',
+        supplierBookingId: result.ConfirmationNumber,
+        requiresVerification: true,
+        confirmationNumber: result.ConfirmationNumber,
+      };
+    // HTTP/body errors do not prove rejection under the supplied account contract.
+    return { status: 'pending' };
   }
 
-  getBooking(_reference: {
-    clientReference: string;
-    supplierBookingId?: string;
-  }): Promise<SupplierBookingResult> {
-    return Promise.reject(this.uncertified());
+  getBooking(reference: SupplierBookingLookup): Promise<SupplierBookingResult> {
+    return getTboBooking(this.config, this.money, reference);
   }
 
-  cancelBooking(_input: {
+  assertCancellationAvailable(): void {
+    configuredBookingEndpoint(this.config, 'Cancel');
+  }
+
+  async cancelBooking(input: {
     clientReference: string;
     supplierBookingId: string;
   }): Promise<{ status: 'cancelled' | 'pending' }> {
-    return Promise.reject(this.uncertified());
-  }
-
-  private uncertified(): DomainError {
-    return new DomainError(
-      'SUPPLIER_INTEGRATION_REQUIRED',
-      'Booking operations require a certified supplier integration.',
-      503,
+    const result = parseResponse(
+      tboCancelResponseSchema,
+      await bookingRequest(this.config, 'Cancel', { ConfirmationNumber: input.supplierBookingId }),
     );
+    if (result.ConfirmationNumber && result.ConfirmationNumber !== input.supplierBookingId)
+      throw this.invalidResponse();
+    return {
+      status:
+        result.Status.Code === 200 && result.ConfirmationNumber === input.supplierBookingId
+          ? 'cancelled'
+          : 'pending',
+    };
   }
 
-  private async searchCodes(codes: string[], input: HotelSearchRequest, deadline?: number) {
+  private async searchCodes(
+    codes: string[],
+    input: HotelSearchRequest,
+    deadline?: number,
+    entireSearch = true,
+  ) {
     const result = parseResponse(
       tboSearchResponseSchema,
       await this.client.read(
@@ -212,18 +292,26 @@ export class TboService implements HotelSupplier {
       if (!codes.includes(hotel.HotelCode) || seenHotels.has(hotel.HotelCode))
         throw this.invalidResponse();
       seenHotels.add(hotel.HotelCode);
-      if (hotel.Currency !== input.currency) {
-        throw new DomainError(
-          'SUPPLIER_CURRENCY_MISMATCH',
-          'The supplier account does not return the requested currency.',
-          422,
-        );
-      }
       for (const room of hotel.Rooms) {
         if (room.Name.length !== input.rooms.length || seenRates.has(room.BookingCode))
           throw this.invalidResponse();
         seenRates.add(room.BookingCode);
       }
+    }
+    const returnedCurrencies = new Set(
+      result.HotelResult.filter((hotel) => hotel.Rooms.length > 0).map((hotel) => hotel.Currency),
+    );
+    if ([...returnedCurrencies].some((currency) => currency !== input.currency)) {
+      const suggestion = supplierCurrencyMismatchDetailsSchema.safeParse({
+        availableCurrency:
+          entireSearch && returnedCurrencies.size === 1 ? [...returnedCurrencies][0] : undefined,
+      });
+      throw new DomainError(
+        'SUPPLIER_CURRENCY_MISMATCH',
+        'The supplier account does not return the requested currency.',
+        422,
+        suggestion.success ? suggestion.data : undefined,
+      );
     }
     return result;
   }

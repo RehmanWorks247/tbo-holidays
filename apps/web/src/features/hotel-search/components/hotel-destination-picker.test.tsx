@@ -4,6 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HotelDestinationPicker } from './hotel-destination-picker';
 
+vi.mock('@/features/hotel-search/queries/use-enquiry-places', () => ({
+  useEnquiryPlaces: () => ({ loading: false, error: null }),
+}));
+vi.mock('@/features/hotel-search/queries/use-hotel-destinations', () => ({
+  useHotelDestinations: () => ({ data: { source: 'live', destinations: [] }, isPending: false }),
+}));
+
 const state = vi.hoisted(() => ({ suggestions: [] as HotelSearchSuggestion[] }));
 vi.mock('@/features/hotel-search/queries/use-hotel-suggestions', () => ({
   useHotelSuggestions: () => ({
@@ -18,7 +25,10 @@ beforeEach(() => {
   state.suggestions = [];
 });
 
-function render(value: { destination: string; hotelId?: string }, initialLabel?: string) {
+function render(
+  value: { destination: string; hotelId?: string; hotelName?: string },
+  initialLabel?: string,
+) {
   return renderToStaticMarkup(
     <HotelDestinationPicker
       id="destination"
@@ -74,6 +84,22 @@ describe('hotel destination autocomplete', () => {
   it('keeps a typed country or city name visible without requiring a suggestion selection', () => {
     expect(render({ destination: 'tUrKeY' })).toContain('value="tUrKeY"');
     expect(render({ destination: 'istanbul' })).toContain('value="istanbul"');
+  });
+
+  it('preserves an on-request property name when the city lookup completes', () => {
+    state.suggestions = [
+      {
+        type: 'destination',
+        id: 'Dubai',
+        name: 'Dubai',
+        destinationId: 'Dubai',
+        destinationName: 'Dubai',
+        countryCode: 'AE',
+      },
+    ];
+    expect(render({ destination: 'Dubai', hotelName: 'Jumeirah Burj Al Arab' })).toContain(
+      'value="Jumeirah Burj Al Arab, Dubai"',
+    );
   });
 
   it('restores a selected country instead of presenting it as a city', () => {

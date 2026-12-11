@@ -1,7 +1,9 @@
 import 'reflect-metadata';
 
+import type { Type } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { Logger, PinoLogger } from 'nestjs-pino';
 
@@ -12,15 +14,16 @@ import type { Environment } from './config/environment';
 import { runtimeConfig } from './config/runtime-config';
 import { MockAppModule } from './mock-app.module';
 
-async function bootstrap(): Promise<void> {
+export async function bootstrap(rootModule?: Type<unknown>): Promise<void> {
   await runtimeConfig;
-  const app = await NestFactory.create(
-    process.env.HOTEL_DATA_MODE === 'mock' ? MockAppModule : AppModule,
+  const app = await NestFactory.create<NestExpressApplication>(
+    rootModule ?? (process.env.HOTEL_DATA_MODE === 'mock' ? MockAppModule : AppModule),
     { bufferLogs: true, rawBody: true },
   );
   const config = app.get(ConfigService<Environment, true>);
   app.useLogger(app.get(Logger));
   app.setGlobalPrefix('api/v1');
+  app.set('trust proxy',config.get('TRUSTED_PROXY_HOPS',{infer:true}));
   app.use(helmet());
   app.enableCors({
     origin: config.get('WEB_ORIGIN', { infer: true }),
@@ -34,7 +37,7 @@ async function bootstrap(): Promise<void> {
   await app.listen(config.get('PORT', { infer: true }), config.get('HOST', { infer: true }));
 }
 
-bootstrap().catch(() => {
+if (require.main === module) bootstrap().catch(() => {
   // Never print initialization errors that may include connection secrets.
   process.stderr.write(
     'API startup failed. Check environment validation and dependency readiness.\n',

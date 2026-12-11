@@ -10,10 +10,12 @@ import { runtimeConfig } from './config/runtime-config';
 import { DatabaseModule } from './database/database.module';
 import { HealthController } from './infrastructure/health.controller';
 import { RedisModule } from './infrastructure/redis/redis.module';
+import { RedisThrottlerStorage } from './infrastructure/redis/redis-throttler.storage';
 import { JobsModule } from './jobs/jobs.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { BookingsModule } from './modules/bookings/bookings.module';
+import { FlightsModule } from './modules/flights/flights.module';
 import { HotelsModule } from './modules/hotels/hotels.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { UsersModule } from './modules/users/users.module';
@@ -28,12 +30,13 @@ import { UsersModule } from './modules/users/users.module';
         forRoutes: [{ path: '{*path}', method: RequestMethod.ALL }],
       }),
     }),
-    ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
+    ThrottlerModule.forRootAsync({imports:[RedisModule],inject:[RedisThrottlerStorage],useFactory:(storage:RedisThrottlerStorage)=>({throttlers:[{ttl:60000,limit:120}],storage})}),
     DatabaseModule,
     RedisModule,
     AuthModule,
     UsersModule,
     HotelsModule,
+    FlightsModule,
     BookingsModule,
     PaymentsModule,
     AdminModule,

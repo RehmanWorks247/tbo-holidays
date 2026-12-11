@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getIdempotencyKey, validateCheckoutRedirect } from './idempotency-key';
+import {
+  existingIdempotencyKey,
+  getIdempotencyKey,
+  validateCheckoutRedirect,
+} from './idempotency-key';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -13,10 +17,13 @@ describe('checkout idempotency', () => {
         setItem: (key: string, value: string) => values.set(key, value),
       },
     });
+    expect(existingIdempotencyKey('checkout:user-1:booking-1')).toBeUndefined();
+    expect(values.size).toBe(0);
     const original = getIdempotencyKey('checkout:user-1:booking-1');
     vi.resetModules();
     const reloaded = await import('./idempotency-key');
     expect(reloaded.getIdempotencyKey('checkout:user-1:booking-1')).toBe(original);
+    expect(reloaded.existingIdempotencyKey('checkout:user-2:booking-1')).toBeUndefined();
     expect(reloaded.getIdempotencyKey('checkout:user-2:booking-1')).not.toBe(original);
   });
   it('keeps retries stable when browser storage is unavailable', () => {

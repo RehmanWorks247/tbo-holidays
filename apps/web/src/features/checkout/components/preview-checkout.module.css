@@ -1,10 +1,10 @@
 .page {
-  --checkout-ink: #102a38;
-  --checkout-secondary: #52616b;
-  --checkout-border: #d9dcde;
-  --checkout-card: #fff;
-  --checkout-subtle: #f7f8fa;
-  --checkout-link: #076cbd;
+  --checkout-ink: var(--foreground);
+  --checkout-secondary: var(--text-secondary);
+  --checkout-border: var(--border);
+  --checkout-card: var(--card);
+  --checkout-subtle: var(--surface-subtle);
+  --checkout-link: var(--text-link);
   width: 100%;
   padding: 28px 0 56px;
   color: var(--checkout-ink);
@@ -256,16 +256,17 @@
   align-items: center;
   gap: 11px;
   padding: 11px 24px;
-  border: 1px solid #f4c83c;
+  border: 1px solid var(--primary);
   border-radius: 5px;
-  background: #ffda50;
-  color: #142a35;
+  background: var(--primary);
+  color: var(--primary-foreground);
   font: inherit;
   font-weight: 700;
 }
 
 .continueButton:hover:not(:disabled) {
-  background: #ffcf29;
+  background: var(--primary);
+  filter: brightness(0.92);
 }
 
 .continueButton:disabled {
@@ -627,12 +628,12 @@
 }
 
 :global(.dark) .page {
-  --checkout-ink: #edf3f6;
-  --checkout-secondary: #b8c6ce;
-  --checkout-border: #42515a;
-  --checkout-card: #202c34;
-  --checkout-subtle: #18242c;
-  --checkout-link: #79c4fc;
+  --checkout-ink: var(--foreground);
+  --checkout-secondary: var(--text-secondary);
+  --checkout-border: var(--border);
+  --checkout-card: var(--card);
+  --checkout-subtle: var(--surface-subtle);
+  --checkout-link: var(--text-link);
 }
 
 @media (max-width: 1100px) {

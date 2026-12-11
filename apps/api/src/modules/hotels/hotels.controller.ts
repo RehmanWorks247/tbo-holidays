@@ -1,4 +1,6 @@
 import {
+  type EnquiryPlacesQuery,
+  enquiryPlacesQuerySchema,
   type HotelCatalogQuery,
   hotelCatalogQuerySchema,
   type HotelSuggestionsQuery,
@@ -15,6 +17,7 @@ import type { AuthenticatedRequest } from '../../common/types/authenticated-requ
 import { MockSearchService } from '../search/mock-search.service';
 import { hotelSearchQuerySchema, mockHotelSearchQuerySchema } from '../search/search.schemas';
 import { SearchService } from '../search/search.service';
+import { findEnquiryPlaces } from './enquiry-places.service';
 import { HotelsService } from './hotels.service';
 
 @Controller('hotels')
@@ -36,6 +39,12 @@ export class HotelsController {
     @Query(new ZodValidationPipe(hotelSuggestionsQuerySchema)) query: HotelSuggestionsQuery,
   ) {
     return this.hotels.getSuggestions(query);
+  }
+
+  @Public()
+  @Get('enquiry-places')
+  getEnquiryPlaces(@Query(new ZodValidationPipe(enquiryPlacesQuerySchema)) query: EnquiryPlacesQuery) {
+    return findEnquiryPlaces(query.query);
   }
 
   @Public()

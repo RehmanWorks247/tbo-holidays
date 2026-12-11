@@ -1,12 +1,26 @@
 import { createHash } from 'node:crypto';
 
-import type { CheckoutRequest, CheckoutResponse } from '@hotel/contracts';
+import type { CheckoutRequest, CheckoutResponse, PaymentMethodsResponse } from '@hotel/contracts';
 import { Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { type Payment, Prisma } from '@prisma/client';
 
 import { DomainError } from '../../common/errors/domain-error';
+import type { Environment } from '../../config/environment';
 import { DatabaseService } from '../../database/database.service';
-import type { PaymentProvider, VerifiedPaymentEvent } from './providers/payment-provider';
+import {
+  assertBookingSupplierEnvironment,
+  bookingMatchesSupplierEnvironment,
+} from '../bookings/booking-snapshots';
+import { flightQuoteMatchesCabin } from '../flights/flight-lookup';
+import { FLIGHT_SUPPLIER, type FlightSupplier } from '../flights/flight-supplier';
+import { PackagePaymentsService } from './package-payments.service';
+import type {
+  BookingProduct,
+  PaymentProvider,
+  RefundLookup,
+  VerifiedPaymentEvent,
+} from './providers/payment-provider';
 import { PAYMENT_PROVIDER } from './providers/payment-provider';
 
 @Injectable()
@@ -14,12 +28,109 @@ export class PaymentsService {
   constructor(
     private readonly database: DatabaseService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
+    private readonly config?: ConfigService<Environment, true>,
+    @Inject(FLIGHT_SUPPLIER) private readonly flightSupplier?: FlightSupplier,
+    private readonly packages?: PackagePaymentsService,
   ) {}
 
-  async checkout(userId: string, request: CheckoutRequest): Promise<CheckoutResponse> {
-    this.provider.assertConfigured();
+  async methods(userId: string, bookingId: string): Promise<PaymentMethodsResponse> {
+    const booking = await this.database.booking.findFirst({
+      where: { id: bookingId, userId },
+      include: { quote: true },
+    });
+    if (!booking) throw new DomainError('BOOKING_NOT_FOUND', 'Booking not found.', 404);
+    const response = this.provider.methods?.(booking.currency) ?? {
+      provider: 'disabled' as const,
+      checkoutAvailable: false,
+      methods: [],
+      eligibility: 'confirmed_at_checkout' as const,
+      reason: 'PAYMENT_NOT_CONFIGURED',
+    };
+    if (
+      !bookingMatchesSupplierEnvironment(
+        booking,
+        this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+      )
+    )
+      return {
+        ...response,
+        checkoutAvailable: false,
+        methods: [],
+        reason: 'SUPPLIER_ENVIRONMENT_MISMATCH',
+      };
+    if (
+      booking.bookingStatus !== 'BOOKING_PENDING' ||
+      booking.paymentStatus !== 'PAYMENT_PENDING' ||
+      booking.quote.expiresAt <= new Date()
+    )
+      return { ...response, checkoutAvailable: false, reason: 'BOOKING_NOT_PAYABLE' };
+    return response;
+  }
+
+  async flightMethods(userId: string, bookingId: string): Promise<PaymentMethodsResponse> {
+    const booking = await this.database.flightBooking.findFirst({
+      where: { id: bookingId, userId },
+      include: {
+        quote: {
+          select: {
+            bookingSupported: true,
+            supplierScope: true,
+            expiresAt: true,
+            criteria: true,
+            itinerary: true,
+          },
+        },
+      },
+    });
+    if (!booking) throw new DomainError('BOOKING_NOT_FOUND', 'Flight booking not found.', 404);
+    const response = this.provider.methods?.(booking.currency, 'flight') ?? {
+      provider: 'disabled' as const,
+      checkoutAvailable: false,
+      methods: [],
+      eligibility: 'confirmed_at_checkout' as const,
+      reason: 'PAYMENT_NOT_CONFIGURED',
+    };
+    if (!this.flightPayable(booking))
+      return { ...response, checkoutAvailable: false, methods: [], reason: 'BOOKING_NOT_PAYABLE' };
+    return response;
+  }
+
+  private flightPayable(booking: {
+    totalAmount: number;
+    status: string;
+    paymentStatus: string;
+    quote: {
+      bookingSupported: boolean;
+      supplierScope: string;
+      expiresAt: Date;
+      criteria: unknown;
+      itinerary: unknown;
+    };
+  }): boolean {
+    return (
+      this.config?.get('TBO_AIR_BOOKINGS_ENABLED', { infer: true }) === true &&
+      booking.totalAmount > 0 &&
+      flightQuoteMatchesCabin(booking.quote.itinerary, booking.quote.criteria) &&
+      booking.quote.bookingSupported &&
+      booking.quote.supplierScope === this.flightSupplier?.cacheScope &&
+      booking.status === 'AWAITING_PAYMENT' &&
+      booking.paymentStatus === 'PAYMENT_PENDING' &&
+      booking.quote.expiresAt > new Date()
+    );
+  }
+
+  async checkout(
+    userId: string,
+    request: CheckoutRequest,
+    product: BookingProduct = 'hotel',
+  ): Promise<CheckoutResponse> {
+    this.provider.assertConfigured(product);
+    const merchantAccountId =
+      product === 'package'
+        ? await this.packages!.checkoutScope(userId, request.bookingId)
+        : undefined;
     const requestHash = createHash('sha256').update(request.bookingId).digest('hex');
-    const previous = await this.findCheckout(userId, request, requestHash);
+    const previous = await this.findCheckout(userId, request, requestHash, product);
     if (previous) return previous;
 
     // Reserve once before the external side effect. A crash or unknown outcome
@@ -27,47 +138,27 @@ export class PaymentsService {
     let payment: Payment;
     try {
       payment = await this.database.$transaction(async (tx) => {
-        const booking = await tx.booking.findFirst({
-          where: { id: request.bookingId, userId },
-          include: { quote: true },
-        });
-        if (!booking) throw new DomainError('BOOKING_NOT_FOUND', 'Booking not found.', 404);
-        if (!booking.guestsCapturedAt)
+        const reservation =
+          product === 'package'
+            ? await this.packages!.reserve(tx, userId, request.bookingId, merchantAccountId!)
+            : product === 'flight'
+              ? await this.reserveFlight(tx, userId, request.bookingId)
+              : await this.reserveHotel(tx, userId, request.bookingId);
+        if (
+          this.provider.methods &&
+          !this.provider.methods(reservation.currency, product).checkoutAvailable
+        )
           throw new DomainError(
-            'GUEST_DETAILS_REQUIRED',
-            'Complete the guest details before checkout.',
-            409,
-          );
-        if (booking.quote.expiresAt <= new Date())
-          throw new DomainError(
-            'QUOTE_EXPIRED',
-            'The quote has expired. Recheck and create a new booking.',
-            409,
-          );
-        const reserved = await tx.booking.updateMany({
-          where: {
-            id: booking.id,
-            version: booking.version,
-            bookingStatus: 'BOOKING_PENDING',
-            paymentStatus: 'PAYMENT_PENDING',
-            payments: { none: {} },
-          },
-          data: { version: { increment: 1 } },
-        });
-        if (reserved.count !== 1)
-          throw new DomainError(
-            'CHECKOUT_CONFLICT',
-            'This booking has changed. Reload before checkout.',
+            'PAYMENT_METHOD_UNAVAILABLE',
+            'Checkout is unavailable for this currency.',
             409,
           );
         const created = await tx.payment.create({
           data: {
-            bookingId: booking.id,
+            ...reservation,
             provider: this.provider.name,
             idempotencyKey: request.idempotencyKey,
             requestHash,
-            amount: booking.totalAmount,
-            currency: booking.currency,
           },
         });
         await tx.outboxEvent.create({
@@ -75,9 +166,20 @@ export class PaymentsService {
             kind: 'PAYMENT_RECONCILIATION',
             aggregateId: created.id,
             dedupeKey: `payment-reconciliation:${created.id}`,
-            availableAt: new Date(Date.now() + 5 * 60_000),
+            availableAt: new Date(
+              Date.now() + (this.provider.captureApproved ? 15_000 : 5 * 60_000),
+            ),
           },
         });
+        if (product === 'flight' && created.checkoutExpiresAt)
+          await tx.outboxEvent.create({
+            data: {
+              kind: 'FLIGHT_CHECKOUT_EXPIRY',
+              aggregateId: created.id,
+              availableAt: created.checkoutExpiresAt,
+              dedupeKey: 'flight-expiry:' + created.id,
+            },
+          });
         return created;
       });
     } catch (error) {
@@ -85,7 +187,7 @@ export class PaymentsService {
         (error instanceof DomainError && error.code === 'CHECKOUT_CONFLICT') ||
         (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
       ) {
-        const replay = await this.findCheckout(userId, request, requestHash);
+        const replay = await this.findCheckout(userId, request, requestHash, product);
         if (replay) return replay;
       }
       throw error;
@@ -94,20 +196,33 @@ export class PaymentsService {
     try {
       const checkout = await this.provider.createPayment({
         paymentId: payment.id,
-        bookingId: payment.bookingId,
+        ...(merchantAccountId ? { merchantAccountId } : {}),
+        bookingId: request.bookingId,
+        product,
         idempotencyKey: payment.id,
         amount: payment.amount,
         currency: payment.currency,
       });
-      await this.database.payment.update({
-        where: { id: payment.id },
+      const expiresAt = new Date(
+        Math.min(checkout.expiresAt.getTime(), payment.checkoutExpiresAt?.getTime() ?? Infinity),
+      );
+      const saved = await this.database.payment.updateMany({
+        where: {
+          id: payment.id,
+          OR: [{ providerPaymentId: null }, { providerPaymentId: checkout.providerPaymentId }],
+        },
         data: {
           providerPaymentId: checkout.providerPaymentId,
           checkoutUrl: checkout.redirectUrl,
-          checkoutExpiresAt: checkout.expiresAt,
+          checkoutExpiresAt: expiresAt,
         },
       });
-      return { paymentId: payment.id, status: payment.status, redirectUrl: checkout.redirectUrl };
+      if (!saved.count) throw new Error('Checkout identity conflict');
+      return {
+        paymentId: payment.id,
+        status: payment.status,
+        ...(expiresAt > new Date() ? { redirectUrl: checkout.redirectUrl } : {}),
+      };
     } catch {
       await this.database.payment.update({
         where: { id: payment.id },
@@ -121,15 +236,150 @@ export class PaymentsService {
     }
   }
 
+  private async reserveHotel(tx: Prisma.TransactionClient, userId: string, bookingId: string) {
+    const booking = await tx.booking.findFirst({
+      where: { id: bookingId, userId },
+      include: { quote: true },
+    });
+    if (!booking) throw new DomainError('BOOKING_NOT_FOUND', 'Booking not found.', 404);
+    assertBookingSupplierEnvironment(
+      booking,
+      this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+    );
+    if (!booking.guestsCapturedAt)
+      throw new DomainError(
+        'GUEST_DETAILS_REQUIRED',
+        'Complete the guest details before checkout.',
+        409,
+      );
+    if (booking.quote.expiresAt <= new Date())
+      throw new DomainError(
+        'QUOTE_EXPIRED',
+        'The quote has expired. Recheck and create a new booking.',
+        409,
+      );
+    const reserved = await tx.booking.updateMany({
+      where: {
+        id: booking.id,
+        version: booking.version,
+        bookingStatus: 'BOOKING_PENDING',
+        paymentStatus: 'PAYMENT_PENDING',
+        payments: { none: {} },
+      },
+      data: { version: { increment: 1 } },
+    });
+    if (reserved.count !== 1)
+      throw new DomainError(
+        'CHECKOUT_CONFLICT',
+        'This booking has changed. Reload before checkout.',
+        409,
+      );
+    return {
+      bookingId: booking.id,
+      amount: booking.totalAmount,
+      currency: booking.currency,
+      ...(this.provider.captureApproved ? { checkoutExpiresAt: booking.quote.expiresAt } : {}),
+    };
+  }
+
+  private async reserveFlight(tx: Prisma.TransactionClient, userId: string, bookingId: string) {
+    const booking = await tx.flightBooking.findFirst({
+      where: { id: bookingId, userId },
+      include: {
+        quote: {
+          select: {
+            bookingSupported: true,
+            supplierScope: true,
+            expiresAt: true,
+            criteria: true,
+            itinerary: true,
+          },
+        },
+      },
+    });
+    if (!booking) throw new DomainError('BOOKING_NOT_FOUND', 'Flight booking not found.', 404);
+    if (!this.flightPayable(booking))
+      throw new DomainError('BOOKING_NOT_PAYABLE', 'Recheck this fare before checkout.', 409);
+    const reserved = await tx.flightBooking.updateMany({
+      where: {
+        id: booking.id,
+        version: booking.version,
+        status: 'AWAITING_PAYMENT',
+        paymentStatus: 'PAYMENT_PENDING',
+        payments: { none: {} },
+      },
+      data: { version: { increment: 1 } },
+    });
+    if (reserved.count !== 1)
+      throw new DomainError(
+        'CHECKOUT_CONFLICT',
+        'This flight booking already has a checkout.',
+        409,
+      );
+    return {
+      flightBookingId: booking.id,
+      amount: booking.totalAmount,
+      currency: booking.currency,
+      checkoutExpiresAt: booking.quote.expiresAt,
+    };
+  }
+
   private async findCheckout(
     userId: string,
     request: CheckoutRequest,
     requestHash: string,
+    product: BookingProduct,
   ): Promise<CheckoutResponse | null> {
     const previous = await this.database.payment.findFirst({
-      where: { bookingId: request.bookingId, booking: { userId } },
+      where:
+        product === 'package'
+          ? { packageOfferId: request.bookingId, packageOffer: { enquiry: { userId } } }
+          : product === 'flight'
+            ? { flightBookingId: request.bookingId, flightBooking: { userId } }
+            : { bookingId: request.bookingId, booking: { userId } },
+      include: {
+        flightBooking: {
+          select: {
+            quote: {
+              select: {
+                supplierScope: true,
+                bookingSupported: true,
+                expiresAt: true,
+                criteria: true,
+                itinerary: true,
+              },
+            },
+          },
+        },
+        booking: { select: { supplier: true, quote: { select: { supplierMetadata: true } } } },
+      },
     });
     if (!previous) return null;
+    if (previous.provider !== this.provider.name)
+      throw new DomainError(
+        'PAYMENT_PROVIDER_MISMATCH',
+        'The original checkout provider is unavailable.',
+        409,
+      );
+    if (
+      previous.flightBooking &&
+      (!previous.flightBooking.quote.bookingSupported ||
+        !flightQuoteMatchesCabin(
+          previous.flightBooking.quote.itinerary,
+          previous.flightBooking.quote.criteria,
+        ) ||
+        previous.flightBooking.quote.supplierScope !== this.flightSupplier?.cacheScope)
+    )
+      throw new DomainError(
+        'SUPPLIER_ENVIRONMENT_MISMATCH',
+        'The original flight supplier is unavailable.',
+        409,
+      );
+    if (previous.booking)
+      assertBookingSupplierEnvironment(
+        previous.booking,
+        this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+      );
     if (
       previous.idempotencyKey !== request.idempotencyKey ||
       previous.requestHash !== requestHash
@@ -140,11 +390,13 @@ export class PaymentsService {
         409,
       );
     }
+    const now = new Date();
     const usableCheckout =
       previous.status === 'PAYMENT_PENDING' &&
       !previous.requiresReconciliation &&
       previous.checkoutExpiresAt &&
-      previous.checkoutExpiresAt > new Date() &&
+      previous.checkoutExpiresAt > now &&
+      (!previous.flightBooking || previous.flightBooking.quote.expiresAt > now) &&
       previous.checkoutUrl;
     return {
       paymentId: previous.id,
@@ -165,20 +417,469 @@ export class PaymentsService {
     // The provider has sole ownership of signature validation. Never parse JSON
     // or trust provider fields in the controller before this completes.
     const event = await this.provider.verifyWebhook(rawBody, headers);
+    if (!event) return { received: true, duplicate: false };
+    if (event.type === 'payment.refresh') {
+      const payment = await this.database.payment.findUnique({
+        where: {
+          provider_providerPaymentId: {
+            provider: providerName,
+            providerPaymentId: event.providerPaymentId,
+          },
+        },
+        select: { id: true },
+      });
+      if (!payment) return { received: true, duplicate: false };
+      return this.database.$transaction(async (tx) => {
+        const stored = await tx.paymentEvent.createMany({
+          data: {
+            paymentId: payment.id,
+            provider: providerName,
+            providerEventId: event.id,
+            type: event.type,
+            payloadHash: createHash('sha256').update(rawBody).digest('hex'),
+          },
+          skipDuplicates: true,
+        });
+        if (stored.count)
+          await tx.outboxEvent.create({
+            data: {
+              kind: 'PAYMENT_RECONCILIATION',
+              aggregateId: payment.id,
+              dedupeKey: 'payment-notification:' + providerName + ':' + event.id,
+            },
+          });
+        return { received: true, duplicate: stored.count === 0 };
+      });
+    }
+    if (event.merchantAccountId) {
+      const payment = await this.database.payment.findUnique({
+        where: { id: event.paymentId },
+        include: { packageOffer: { select: { supplierEnvironment: true } } },
+      });
+      if (
+        !payment?.packageOffer ||
+        payment.packageOfferId !== event.bookingId ||
+        payment.merchantAccountId !== event.merchantAccountId
+      )
+        throw new DomainError(
+          'PAYMENT_EVENT_MISMATCH',
+          'The package payment account could not be verified.',
+          409,
+        );
+      await this.packages!.verifyMerchant(
+        payment.merchantAccountId,
+        payment.packageOffer.supplierEnvironment,
+      );
+      const verified = await this.provider.verifyPayment(event.providerPaymentId);
+      if (
+        verified.providerPaymentId !== event.providerPaymentId ||
+        verified.paymentId !== payment.id ||
+        verified.merchantAccountId !== payment.merchantAccountId ||
+        verified.bookingId !== payment.packageOfferId ||
+        verified.amount !== event.amount ||
+        verified.currency !== event.currency ||
+        (event.type === 'payment.succeeded'
+          ? verified.status !== 'succeeded'
+          : verified.status === 'succeeded')
+      )
+        throw new DomainError(
+          'PAYMENT_EVENT_MISMATCH',
+          'The original package session does not match the event.',
+          409,
+        );
+    }
     return this.applyVerifiedEvent(event, createHash('sha256').update(rawBody).digest('hex'));
   }
 
-  private async applyVerifiedEvent(event: VerifiedPaymentEvent, payloadHash: string) {
+  async expireFlightCheckout(paymentId: string): Promise<void> {
+    const payment = await this.database.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+      include: { flightBooking: { select: { quote: { select: { expiresAt: true } } } } },
+    });
+    if (!payment.flightBooking || !payment.flightBookingId || payment.status !== 'PAYMENT_PENDING')
+      return;
+    if (payment.flightBooking.quote.expiresAt > new Date())
+      throw new DomainError('QUOTE_STILL_VALID', 'This flight quote is still valid.', 409);
+    if (payment.provider === this.provider.name && this.provider.captureApproved) {
+      // PayPal approval alone cannot move money. The database deadline fences capture.
+      return this.reconcile(paymentId);
+    }
+    if (payment.provider !== this.provider.name || !this.provider.expireCheckout)
+      throw new DomainError(
+        'PAYMENT_PROVIDER_MISMATCH',
+        'The original checkout provider is unavailable.',
+        503,
+      );
+    const sessionId =
+      payment.providerPaymentId ??
+      (await this.provider.findPayment?.({ paymentId, createdAt: payment.createdAt }))
+        ?.providerPaymentId;
+    if (!sessionId)
+      throw new DomainError(
+        'PAYMENT_OUTCOME_UNKNOWN',
+        'The original checkout is being located.',
+        503,
+      );
+    await this.provider.expireCheckout({
+      providerPaymentId: sessionId,
+      paymentId,
+      bookingId: payment.flightBookingId,
+      amount: payment.amount,
+      currency: payment.currency,
+    });
+    // A completed session may have settled just before expiration. Apply the independently verified gateway outcome.
+    await this.reconcile(paymentId);
+  }
+
+  async reconcile(paymentId: string, notification = false): Promise<void> {
+    const payment = await this.database.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+      include: { packageOffer: { select: { supplierEnvironment: true } } },
+    });
+    if (
+      payment.status !== 'PAYMENT_PENDING' &&
+      !payment.requiresReconciliation &&
+      !(notification && payment.status === 'PAYMENT_FAILED')
+    )
+      return;
+    if (payment.provider !== this.provider.name)
+      throw new DomainError(
+        'PAYMENT_PROVIDER_MISMATCH',
+        'The original payment provider is unavailable.',
+        503,
+      );
+    if (payment.packageOffer)
+      await this.packages!.verifyMerchant(
+        payment.merchantAccountId,
+        payment.packageOffer.supplierEnvironment,
+      );
+    const outcome = payment.providerPaymentId
+      ? await this.provider.verifyPayment(payment.providerPaymentId)
+      : await this.provider.findPayment?.({ paymentId: payment.id, createdAt: payment.createdAt });
+    if (!outcome)
+      throw new DomainError(
+        'PAYMENT_OUTCOME_UNKNOWN',
+        'The original payment requires reconciliation.',
+        503,
+      );
+    if (
+      (payment.packageOfferId &&
+        (outcome.bookingId !== payment.packageOfferId ||
+          outcome.merchantAccountId !== payment.merchantAccountId)) ||
+      (this.provider.captureApproved &&
+        outcome.bookingId !== (payment.bookingId ?? payment.flightBookingId)) ||
+      outcome.paymentId !== payment.id ||
+      outcome.amount !== payment.amount ||
+      outcome.currency !== payment.currency ||
+      (payment.providerPaymentId && payment.providerPaymentId !== outcome.providerPaymentId)
+    )
+      throw new DomainError(
+        'PAYMENT_EVENT_MISMATCH',
+        'Payment lookup does not match the reservation.',
+        409,
+      );
+    if (outcome.status === 'pending' && this.provider.captureApproved && outcome.uncaptured) {
+      if (
+        payment.checkoutExpiresAt &&
+        payment.checkoutExpiresAt <= new Date() &&
+        !payment.captureDispatchedAt
+      ) {
+        await this.applyVerifiedEvent(
+          {
+            id: 'expired:' + payment.id,
+            paymentId,
+            providerPaymentId: outcome.providerPaymentId,
+            amount: payment.amount,
+            currency: payment.currency,
+            type: 'payment.failed',
+          },
+          createHash('sha256')
+            .update('expired:' + payment.id)
+            .digest('hex'),
+          true,
+        );
+        return;
+      }
+      if (
+        outcome.approvedForCapture &&
+        !payment.captureDispatchedAt &&
+        payment.status === 'PAYMENT_PENDING'
+      ) {
+        this.provider.assertConfigured(payment.flightBookingId ? 'flight' : 'hotel');
+        if (payment.bookingId) {
+          const booking = await this.database.booking.findUniqueOrThrow({
+            where: { id: payment.bookingId },
+            include: { quote: true },
+          });
+          assertBookingSupplierEnvironment(
+            booking,
+            this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+          );
+        } else if (payment.flightBookingId) {
+          const flight = await this.database.flightBooking.findUniqueOrThrow({
+            where: { id: payment.flightBookingId },
+            include: { quote: true },
+          });
+          if (!this.flightPayable(flight))
+            throw new DomainError(
+              'BOOKING_NOT_PAYABLE',
+              'The original flight quote is unavailable.',
+              409,
+            );
+        }
+        const now = new Date();
+        const claimed = await this.database.payment.updateMany({
+          where: {
+            id: payment.id,
+            status: 'PAYMENT_PENDING',
+            provider: this.provider.name,
+            providerPaymentId: outcome.providerPaymentId,
+            checkoutExpiresAt: { gt: now },
+            captureDispatchedAt: null,
+          },
+          data: { captureDispatchedAt: now },
+        });
+        if (claimed.count) {
+          try {
+            await this.provider.captureApproved(outcome.providerPaymentId, payment.id);
+          } catch (error) {
+            if (!(error instanceof DomainError) || error.code !== 'PAYMENT_CAPTURE_DECLINED')
+              throw error;
+            const event: VerifiedPaymentEvent = {
+              id: 'declined:' + payment.id,
+              paymentId,
+              providerPaymentId: outcome.providerPaymentId,
+              type: 'payment.failed',
+              amount: payment.amount,
+              currency: payment.currency,
+            };
+            await this.applyVerifiedEvent(
+              event,
+              createHash('sha256').update(JSON.stringify(event)).digest('hex'),
+            );
+            return;
+          }
+          // Read authoritative order and capture details through the same identity and amount checks.
+          return this.reconcile(payment.id, notification);
+        }
+      }
+    }
+    if (outcome.status === 'pending') {
+      await this.database.payment.updateMany({
+        where: {
+          id: payment.id,
+          status: 'PAYMENT_PENDING',
+          OR: [{ providerPaymentId: null }, { providerPaymentId: outcome.providerPaymentId }],
+        },
+        data: {
+          providerPaymentId: outcome.providerPaymentId,
+          ...(payment.packageOfferId && outcome.openCheckout
+            ? {
+                checkoutUrl: outcome.openCheckout.redirectUrl,
+                checkoutExpiresAt: outcome.openCheckout.expiresAt,
+                requiresReconciliation: false,
+              }
+            : {}),
+        },
+      });
+      if (notification) return;
+      throw new DomainError('PAYMENT_PENDING', 'Payment is still pending.', 503);
+    }
+    if (payment.status === 'PAYMENT_SUCCEEDED' && outcome.status === 'succeeded') {
+      await this.database.payment.update({
+        where: { id: payment.id },
+        data: { requiresReconciliation: false },
+      });
+      return;
+    }
+    const event: VerifiedPaymentEvent = {
+      ...(outcome.merchantAccountId
+        ? { merchantAccountId: outcome.merchantAccountId, bookingId: outcome.bookingId }
+        : {}),
+      id: `reconcile:${payment.id}:${outcome.status}`,
+      paymentId: payment.id,
+      providerPaymentId: outcome.providerPaymentId,
+      amount: outcome.amount,
+      currency: outcome.currency,
+      type: outcome.status === 'succeeded' ? 'payment.succeeded' : 'payment.failed',
+    };
+    await this.applyVerifiedEvent(
+      event,
+      createHash('sha256').update(JSON.stringify(event)).digest('hex'),
+    );
+  }
+
+  async processRefund(refundId: string): Promise<void> {
+    const refund = await this.database.refund.findUniqueOrThrow({
+      where: { id: refundId },
+      include: { payment: true, packageOffer: { select: { supplierEnvironment: true } } },
+    });
+    if (refund.status === 'SUCCEEDED') return;
+    if (refund.status === 'FAILED')
+      throw new DomainError('REFUND_FAILED', 'The refund requires operator review.', 503);
+    if (refund.payment.provider !== this.provider.name || !refund.payment.providerPaymentId)
+      throw new DomainError(
+        'REFUND_PAYMENT_UNAVAILABLE',
+        'The original payment must be reconciled first.',
+        503,
+      );
+    if (refund.packageOffer)
+      await this.packages!.verifyMerchant(
+        refund.payment.merchantAccountId,
+        refund.packageOffer.supplierEnvironment,
+      );
+    const input = {
+      providerPaymentId: refund.payment.providerPaymentId,
+      ...(refund.packageOfferId && refund.payment.merchantAccountId
+        ? {
+            originalPackage: {
+              paymentId: refund.payment.id,
+              offerId: refund.packageOfferId,
+              merchantAccountId: refund.payment.merchantAccountId,
+              grossAmount: refund.payment.amount,
+            },
+          }
+        : {}),
+      amount: refund.amount,
+      currency: refund.currency,
+      idempotencyKey: refund.idempotencyKey,
+    };
+    let outcome: RefundLookup | null | undefined;
+    if (refund.attemptedAt || refund.providerRefundId || refund.status === 'PROCESSING') {
+      // A crash before the HTTP call and a lost HTTP response are deliberately
+      // indistinguishable. Lookup only: absence never authorizes another refund.
+      outcome = await this.provider.findRefund?.({
+        ...input,
+        ...(refund.providerRefundId ? { providerRefundId: refund.providerRefundId } : {}),
+      });
+    } else {
+      const claimed = await this.database.refund.updateMany({
+        where: { id: refund.id, status: 'PENDING', attemptedAt: null },
+        data: { status: 'PROCESSING', attemptedAt: new Date() },
+      });
+      if (claimed.count !== 1)
+        throw new DomainError('REFUND_PENDING', 'Refund processing is already in progress.', 503);
+      try {
+        outcome = await this.provider.refundPayment(input);
+      } catch (error) {
+        await this.database.refund.update({
+          where: { id: refund.id },
+          data: { lastError: error instanceof DomainError ? error.code : 'REFUND_OUTCOME_UNKNOWN' },
+        });
+        throw new DomainError(
+          'REFUND_OUTCOME_UNKNOWN',
+          'The refund outcome is being checked.',
+          503,
+        );
+      }
+    }
+    if (!outcome)
+      throw new DomainError(
+        'REFUND_OUTCOME_UNKNOWN',
+        'The original refund requires operator review.',
+        503,
+      );
+    if (outcome.status !== 'succeeded') {
+      await this.database.refund.updateMany({
+        where: { id: refund.id, status: { in: ['PENDING', 'PROCESSING'] } },
+        data: {
+          providerRefundId: outcome.providerRefundId,
+          status: outcome.status === 'failed' ? 'FAILED' : 'PROCESSING',
+          lastError: outcome.status === 'failed' ? 'REFUND_FAILED' : null,
+        },
+      });
+      throw new DomainError(
+        outcome.status === 'failed' ? 'REFUND_FAILED' : 'REFUND_PENDING',
+        'The refund has not completed.',
+        503,
+      );
+    }
+    await this.database.$transaction(async (tx) => {
+      const applied = await tx.refund.updateMany({
+        where: { id: refund.id, status: { in: ['PENDING', 'PROCESSING'] } },
+        data: { providerRefundId: outcome.providerRefundId, status: 'SUCCEEDED', lastError: null },
+      });
+      if (!applied.count) return;
+      // Serialize refund finalization per payment before reading aggregate state.
+      await tx.payment.update({ where: { id: refund.paymentId }, data: { updatedAt: new Date() } });
+      const completed = await tx.refund.aggregate({
+        where: { paymentId: refund.paymentId, status: 'SUCCEEDED' },
+        _sum: { amount: true },
+      });
+      const unfinished = await tx.refund.count({
+        where: { paymentId: refund.paymentId, status: { not: 'SUCCEEDED' } },
+      });
+      if ((completed._sum.amount ?? 0) > 0 && unfinished === 0) {
+        await tx.payment.update({
+          where: { id: refund.paymentId },
+          data: { status: 'REFUNDED', requiresReconciliation: false },
+        });
+        if (refund.flightBookingId)
+          await tx.flightBooking.update({
+            where: { id: refund.flightBookingId },
+            data: { paymentStatus: 'REFUNDED', version: { increment: 1 } },
+          });
+        else if (refund.bookingId)
+          await tx.booking.update({
+            where: { id: refund.bookingId },
+            data: { paymentStatus: 'REFUNDED', version: { increment: 1 } },
+          });
+      }
+      if (refund.flightBookingId)
+        await tx.outboxEvent.create({
+          data: {
+            kind: 'FLIGHT_REFUND_EMAIL',
+            aggregateId: refund.flightBookingId,
+            dedupeKey: `flight-refund-email:${refund.id}`,
+          },
+        });
+      if (refund.packageOfferId)
+        await tx.outboxEvent.create({
+          data: {
+            kind: 'PACKAGE_REFUND_EMAIL',
+            aggregateId: refund.packageOfferId,
+            dedupeKey: 'package-refund-email:' + refund.id,
+          },
+        });
+      if (refund.bookingId)
+        await tx.outboxEvent.create({
+          data: {
+            kind: 'REFUND_STATUS_EMAIL',
+            aggregateId: refund.bookingId,
+            dedupeKey: `refund-status:${refund.id}`,
+          },
+        });
+      await tx.auditLog.create({
+        data: {
+          bookingId: refund.bookingId,
+          action: 'refund.succeeded',
+          metadata: {
+            refundId: refund.id,
+            ...(refund.packageOfferId ? { packageOfferId: refund.packageOfferId } : {}),
+            ...(refund.flightBookingId ? { flightBookingId: refund.flightBookingId } : {}),
+          },
+        },
+      });
+    });
+  }
+
+  private async applyVerifiedEvent(
+    event: VerifiedPaymentEvent,
+    payloadHash: string,
+    expiredUncaptured = false,
+  ) {
     try {
       await this.database.$transaction(async (tx) => {
         const payment = await tx.payment.findUnique({
           where: { id: event.paymentId },
-          include: { booking: true },
         });
         if (!payment || payment.provider !== this.provider.name) {
           throw new DomainError('PAYMENT_NOT_FOUND', 'Payment not found.', 404);
         }
         if (
+          (payment.packageOfferId &&
+            (event.merchantAccountId !== payment.merchantAccountId ||
+              event.bookingId !== payment.packageOfferId)) ||
           payment.amount !== event.amount ||
           payment.currency !== event.currency ||
           (payment.providerPaymentId !== null &&
@@ -208,7 +909,38 @@ export class PaymentsService {
               requiresReconciliation: false,
             },
           });
-          if (applied.count === 1) {
+          if (applied.count === 1 && payment.flightBookingId) {
+            await tx.flightBooking.update({
+              where: { id: payment.flightBookingId },
+              data: {
+                paymentStatus: 'PAYMENT_SUCCEEDED',
+                status: 'AWAITING_FULFILLMENT',
+                version: { increment: 1 },
+              },
+            });
+            await tx.outboxEvent.create({
+              data: {
+                kind: 'FLIGHT_FULFILLMENT',
+                aggregateId: payment.flightBookingId,
+                dedupeKey: `flight-fulfillment:${payment.flightBookingId}`,
+              },
+            });
+            await tx.outboxEvent.create({
+              data: {
+                kind: 'FLIGHT_PAYMENT_EMAIL',
+                aggregateId: payment.flightBookingId,
+                dedupeKey: `flight-payment-email:${payment.id}`,
+              },
+            });
+          } else if (applied.count === 1 && payment.packageOfferId) {
+            await tx.outboxEvent.create({
+              data: {
+                kind: 'PACKAGE_PAYMENT_EMAIL',
+                aggregateId: payment.packageOfferId,
+                dedupeKey: 'package-payment-email:' + payment.id,
+              },
+            });
+          } else if (applied.count === 1 && payment.bookingId) {
             await tx.booking.update({
               where: { id: payment.bookingId },
               data: { paymentStatus: 'PAYMENT_SUCCEEDED', version: { increment: 1 } },
@@ -220,17 +952,33 @@ export class PaymentsService {
                 dedupeKey: `booking-fulfillment:${payment.bookingId}`,
               },
             });
+            await tx.outboxEvent.create({
+              data: {
+                kind: 'PAYMENT_RECEIPT_EMAIL',
+                aggregateId: payment.bookingId,
+                dedupeKey: `payment-receipt:${payment.id}`,
+              },
+            });
           }
         } else {
           const applied = await tx.payment.updateMany({
-            where: { id: payment.id, status: 'PAYMENT_PENDING' },
+            where: {
+              id: payment.id,
+              status: 'PAYMENT_PENDING',
+              ...(expiredUncaptured ? { captureDispatchedAt: null } : {}),
+            },
             data: {
               status: 'PAYMENT_FAILED',
               providerPaymentId: event.providerPaymentId,
               requiresReconciliation: false,
             },
           });
-          if (applied.count === 1)
+          if (applied.count === 1 && payment.flightBookingId)
+            await tx.flightBooking.update({
+              where: { id: payment.flightBookingId },
+              data: { paymentStatus: 'PAYMENT_FAILED', version: { increment: 1 } },
+            });
+          else if (applied.count === 1 && payment.bookingId)
             await tx.booking.update({
               where: { id: payment.bookingId },
               data: { paymentStatus: 'PAYMENT_FAILED', version: { increment: 1 } },
@@ -240,7 +988,12 @@ export class PaymentsService {
           data: {
             bookingId: payment.bookingId,
             action: event.type,
-            metadata: { paymentId: payment.id, eventId: event.id },
+            metadata: {
+              paymentId: payment.id,
+              eventId: event.id,
+              ...(payment.packageOfferId ? { packageOfferId: payment.packageOfferId } : {}),
+              ...(payment.flightBookingId ? { flightBookingId: payment.flightBookingId } : {}),
+            },
           },
         });
       });

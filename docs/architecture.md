@@ -1,219 +1,207 @@
 # Architecture
 
-This repository contains one Next.js application and one NestJS API. The API is a
-modular monolith with PostgreSQL as its durable source of truth and Redis for
-short-lived search references and BullMQ delivery. There are no microservices.
+The platform is one Next.js customer application and one NestJS modular monolith.
+PostgreSQL owns durable hotel content, customer data and financial state. Redis
+holds short-lived search references/caches and BullMQ delivery. Integrations are
+implemented behind provider interfaces and remain disabled until configured and
+verified for the actual merchant/supplier accounts. A successful build does not
+certify live operation.
 
-## Find the right place to make a change
+## Boundaries
 
-| Location                                               | Owns                                                                                 |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `apps/web/src/app`                                     | Pages, layouts, route composition, loading and error boundaries                      |
-| `apps/web/src/features/<feature>`                      | Feature components, forms, queries, mutations, schemas and utilities                 |
-| `apps/web/src/components/ui`                           | Reusable UI primitives                                                               |
-| `apps/web/src/components/shared`                       | Shared layout and request/configuration feedback                                     |
-| `apps/web/src/services/api`                            | HTTP transport, bearer tokens, response validation and domain API clients            |
-| `apps/web/src/providers`                               | Clerk and TanStack Query providers                                                   |
-| `apps/api/src/modules`                                 | Business domains listed below                                                        |
-| `apps/api/src/common`                                  | Transport validation, authorization decorators, public errors and response envelopes |
-| `apps/api/src/database`                                | The shared Prisma client lifecycle                                                   |
-| `apps/api/src/infrastructure`                          | Redis connection and readiness checks                                                |
-| `apps/api/src/jobs`                                    | Durable outbox publication and workflow workers                                      |
-| `apps/api/prisma`                                      | PostgreSQL schema and migrations                                                     |
-| `packages/contracts`                                   | Public Zod request/response schemas and inferred types                               |
-| `packages/typescript-config`, `packages/eslint-config` | Shared compiler and lint settings                                                    |
+| Location                                          | Responsibility                                                                         |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `apps/web/src/app`                                | Routes, access layouts, server rendering, metadata and sitemap handlers                |
+| `apps/web/src/features`                           | Search/details, authentication, account/favorites, checkout, trips and admin UI        |
+| `apps/web/src/components/ui`, `components/shared` | Primitives and cross-feature layout                                                    |
+| `apps/web/src/services/api`                       | Validated API clients; server reads contain public hotel data only                     |
+| `apps/api/src/modules/auth`, `users`              | Clerk verification, internal roles, owned profiles/favorites and package enquiries                           |
+| `modules/hotels`, `search`, `pricing`             | Public hotel transport, Places selection, availability, checked prices/quotes          |
+| `modules/tbo`                                     | Supplier HTTP/wire schemas/mapping and durable static catalogue synchronization        |
+| `modules/bookings`, `customers`                   | Owned booking intents, guests, fulfillment, reconciliation, cancellation and documents |
+| `modules/payments`                                | Hosted checkout, signed events, lookup and refunds                                     |
+| `modules/notifications`                           | Durable transactional email and authenticated delivery events                          |
+| `modules/admin`                                   | Operator visibility and controlled retry                                               |
+| `apps/api/src/jobs`                               | Database outbox publication and financial workflow dispatch                            |
+| `packages/contracts`                              | Public Zod schemas and inferred types; never database records or raw supplier DTOs     |
 
-Route files compose features; they do not own booking rules. React Hook Form and
-Zod validate form inputs. The date picker selects a range and enforces stay rules;
-it does not represent hotel inventory. TanStack Query manages API state near the
-feature that consumes it. Its cache is not an authoritative price or booking store.
+Controllers validate and delegate. Domain services own business rules and use
+Prisma directly. Route files compose features; the frontend never accesses
+Prisma or decides authoritative totals, availability, ownership or booking status.
 
-The API has these domain boundaries:
+## Hotel content and live inventory
 
-| Module          | Responsibility                                                                                     |
-| --------------- | -------------------------------------------------------------------------------------------------- |
-| `auth`          | Verify Clerk session tokens and enforce default authentication and roles                           |
-| `users`         | Resolve Clerk identities to internal users and manage owned profiles                               |
-| `hotels`        | Public hotel transport and the provider-neutral `HotelSupplier` interface                          |
-| `search`        | Stay validation, search orchestration, opaque rate references and authenticated recheck            |
-| `pricing`       | Checked minor-unit arithmetic, markup and durable owned price quotes                               |
-| `tbo`           | Supplier authentication, wire DTO validation, mapping, transport and the TBO adapter               |
-| `bookings`      | Intent creation, quote consumption, guest updates, supplier fulfillment and booking reconciliation |
-| `customers`     | Guest and room occupancy validation                                                                |
-| `payments`      | Checkout reservation, provider abstraction and verified webhook application                        |
-| `notifications` | Confirmation delivery boundary; currently disabled                                                 |
-| `admin`         | Server-authorized booking visibility                                                               |
+The durable catalogue worker imports every country visible to the configured TBO
+account, then its cities and city-scoped hotel content. An optional detail pass
+hydrates each hotel using a separate `HotelDetails` request. PostgreSQL persists
+a 15-day schedule, runs, checkpoints and fenced task leases. An interrupted run
+resumes; multiple API replicas share concurrency/pacing limits. The financial
+`JOBS_ENABLED` switch is separate from `TBO_CATALOG_SYNC_ENABLED`.
 
-Controllers only validate transport and delegate. Services use Prisma directly
-where it is sufficient; there is no generic repository or base-service layer.
-Supplier and payment interfaces exist because they isolate real external systems.
+Upserts validate identities and normalized content. Published content remains
+available during failures. Missing records are retained unless complete-response
+semantics have been explicitly verified; even then deactivation follows only a
+fully successful run. Supplier/account hashes scope catalogue records and caches.
+See [catalogue synchronization](catalogue-sync.md) for quotas, detail hydration,
+retries, catch-up behavior and operator controls.
 
-```mermaid
-flowchart LR
-  Web[Next.js features] --> Contracts[Public REST contracts]
-  Contracts --> API[NestJS domain modules]
-  API --> DB[(PostgreSQL)]
-  Search[Search] --> Supplier[HotelSupplier]
-  Booking[Bookings] --> Supplier
-  Supplier --> TBO[TBO adapter]
-  Payment[Payments] --> Gateway[PaymentProvider]
-  DB --> Outbox[Durable outbox]
-  Outbox --> Queue[Redis / BullMQ]
-  Queue --> Worker[Domain workers]
-  Worker --> Booking
-```
+Public browse/suggestions read the stored catalogue and never initiate a worldwide
+supplier import. Stored content remains readable when supplier reads are off.
+Names are normalized for capitalization/accents. Hotel details may enrich content
+through the existing separately gated detail path. A five-minute suggestions
+cache and the static content TTL are independent from rates.
 
-## Data and trust boundaries
+Dated availability is always stay-specific: destination/hotel, dates, nationality,
+room occupancy and currency. Search batches supplier codes with bounded concurrency
+and a shared deadline, then prices/filters/sorts/paginates the complete result.
+The unfiltered live cache lasts 30 seconds. A failed batch never becomes a partial
+priced result advertised as complete. The browser gets opaque random rate IDs;
+private supplier tokens remain in Redis with their original 15-minute lifetime.
 
-All REST routes use `/api/v1`. Successful responses contain `{ data, requestId }`.
-Errors contain `{ code, message, requestId, details? }`. A centralized filter turns
-domain errors into this shape and avoids exposing unexpected exception messages.
+Recheck calls PreBook and persists an owned immutable quote with complete price,
+room occupancy, refundability, policy and rate-term snapshots. Its lifetime is
+capped by both `QUOTE_TTL_SECONDS` and the original rate expiry. Customers review
+and explicitly accept current conditions and mandatory property charges before
+creating the booking intent. No 15-day catalogue import stores authoritative rates.
 
-The global authentication guard requires a verified Clerk user session unless a
-route explicitly uses `@Public()`. Search and hotel details are public. Recheck,
-quotes used for booking, bookings, profiles and checkout are associated with the
-authenticated internal user. Admin permissions come from the internal user role.
-Frontend route protection is an additional UI boundary, not the API authorization.
+All public money uses integer minor units and checked bounds. Supported sale
+currencies are USD, EUR, GBP, AED, PKR and INR. Backend pricing applies markup,
+taxes/fees once and the supplier selling floor; no implicit FX conversion exists.
+The account-specific inclusive-tax and supplement interpretation still requires
+supplier verification.
 
-Search responses expose application `Hotel` and `HotelRate` models. Supplier DTOs
-and booking codes remain inside the API. For each rate, search creates a random
-UUID and caches the supplier reference, stay criteria and hotel identity in Redis
-for 15 minutes. The browser receives only that UUID and a calculated display price.
-Names and supplier destination identifiers come from the indexed PostgreSQL TBO
-country/city/hotel catalogue. Country, city and indexed hotel names resolve on the
-backend without depending on capitalization or accents. Public suggestions query this catalogue and a
-five-minute Redis cache; they never wait for supplier HTTP requests. Catalogue
-records and caches are scoped to a hash of the supplier endpoint and account.
+## Customer identity and experience
 
-`GET /hotels/catalog` exposes paginated normalized static hotel content without
-requiring stay dates or claiming prices or availability. Country browsing warms
-its city catalogues with at most three concurrent reads and returns `syncing`
-while that work is pending. The frontend polls only while synchronization is
-pending; failures produce safe domain errors. A complete dated search uses the
-separate availability flow. Country suggestions use canonical `country:XX`
-identifiers; raw names remain valid search input.
+Clerk verifies sessions; internal users are provisioned only after verification.
+The API's default authentication guard and ownership queries protect personal
+objects, and internal database roles protect admin operations. Next middleware
+preserves the requested protected URL through sign-in. Client session boundaries
+remove private screens on sign-out, and query caches remount on identity changes.
+Public and protected routes share one site shell. The application renders its own
+sign-in, registration, password and verification forms. Clerk's frontend SDK
+handles credentials, email codes, Google OAuth and session activation. The
+/sign-in/sso-callback route handles the return from Google and continues pending
+verification on the local form. Account creation requests the fields configured
+by the instance, including a password when required. Returning customers can
+switch between available password and email-code methods. Password recovery
+verifies a distinct reset code, requests a new password, signs out other
+sessions, then resumes any required second factor before account access. Personal-account
+deployments use email verification codes and the Google social connection.
+Static labels use the selected site language. Unknown required registration
+fields and unsupported policy changes show a recovery message while the
+account remains restricted. Verify the same instance settings and OAuth
+credentials on the production domain before release. Clerk's standard browser
+loader presents Protect verification if challenged during an operation. The
+OAuth callback handles provider-return challenges, and the email form provides
+the CAPTCHA mount required by legacy bot protection. A headless or blocked
+security loader that leaves a Protect check pending shows recovery and keeps the
+session restricted. Device-trust and second-factor checks offer the available
+email, SMS, authenticator or backup code methods. Mandatory organization
+selection and new MFA enrollment require their own customer flows before enabling
+those policies for this personal-account application. Local return destinations
+survive account creation and session expiry. External URLs and auth loops fall
+back to the account.
+Request CSP nonces reach both the theme initialization and Clerk loader scripts.
 
-Authenticated recheck loads the cached rate, validates the stay again, asks the
-supplier for its current offer, and verifies the unchanged token,
-hotel/ordered-room/currency identity. It creates a `PriceQuote` in PostgreSQL bound
-to the current user. The quote stores normalized occupancy, supplier reference,
-component amounts, pricing rules, cancellation policies and complete rate terms.
-Policies preserve property-local deadlines and room association; terms include
-mandatory property charges in their own currencies. Expiry is capped by both the
-configured quote lifetime and the original cached rate expiry. The browser receives
-normalized prices and terms and can accept the quote ID; it cannot submit an
-authoritative amount or supplier booking token. Frontend presentation of the new
-terms remains work before sales can be enabled.
+Favorites use owned PostgreSQL rows and a unique user/supplier/hotel constraint.
+PUT is idempotent; DELETE only removes that user's row. The service caps favorites
+at 1,000 and supplies paginated hotel snapshots plus a membership ID list. A
+signed-out save resumes after authentication. Homepage editorial inspiration
+remains separate visit-only UI state; it is not an account hotel favorite.
 
-The public currency set is USD, EUR, GBP, AED, PKR and INR. Every amount in a public
-contract or money column is an integer in the currency's minor unit. Pricing
-validates the currency, uses checked bounds, and calculates normal markup on the
-base amount with integer half-up rounding; tax and fee components are added once.
-A supplier selling floor rounds up to minor units and raises markup so the total
-is at least that floor, without changing supplier charges. The floor remains in
-private pricing snapshots, not public price breakdowns. TBO fare is currently
-interpreted as inclusive of tax and extra-guest charges; the latter are informational,
-and property-payable supplements are disclosed separately. These supplier pricing
-interpretations still require account verification. Discounts are currently zero.
-No implicit foreign-exchange conversion exists. Historical bookings retain the
-accepted price and complete policy/term snapshots.
+Trips have server-paginated all/upcoming/current/past/cancelled views. Booking
+details expose safe accepted terms, contacts, status history, payment/refund
+amounts and confirmed references. Receipt/voucher downloads enforce ownership
+and eligibility and return escaped, non-cached printable HTML. A payment receipt
+never represents supplier confirmation. Cancellation requires a verified current
+penalty, customer acceptance and supplier-confirmed outcome before local finality.
 
-Database models are not public API contracts. `User`, `CustomerProfile`,
-`PriceQuote`, `Booking`, guests, rooms, payments, events, refunds, favorites,
-`AuditLog` and `OutboxEvent` represent application data. The schema includes
-ownership indexes, idempotency uniqueness and one payment reservation per booking.
-Raw third-party payloads are not the primary model.
+## Payments, installments and messages
 
-PostgreSQL is the primary database for both the application and its isolated mock
-catalogue. Bookings, payment events, quote consumption and pending work need
-transactions, foreign keys and uniqueness constraints. Redis serves short-lived
-references and queue delivery; it does not replace durable financial records.
-Query-specific indexes and bounded supplier-result caches support fast reads.
-A separate document database would add operational complexity without a current
-requirement that the existing PostgreSQL schema cannot meet.
+`PaymentProvider` selects the disabled adapter, direct PayPal Business checkout for individual hotels and flights, or Stripe-hosted checkout. No card
+numbers enter application forms. Cards, Klarna and PayPal are merchant-configured
+options; final country/customer/currency/amount eligibility is determined by the
+provider. Klarna is provider-funded financing, not an internal loan schedule. The
+booking workflow requires verified full merchant payment before fulfillment.
+The application does not collect installment repayments or invent repayment data.
 
-## External integrations and their current limits
+Webhook signatures are verified against original bytes before durable writes.
+Amount, currency, provider identity and the original reservation must match.
+Payment and supplier states remain separate. Stable keys, persisted dispatch
+boundaries and reconciliation protect against duplicate effects. Full and partial
+refunds preserve the original charged amount and expose the actual refunded sum.
+See [booking flow](booking-flow.md).
 
-`HOTEL_SUPPLIER` binds to `TboService`; application code depends on `HotelSupplier`.
-An explicit development-only `HOTEL_DATA_MODE=mock` selects `MockAppModule`
-instead of the live application composition. It reuses hotel transport with
-`MockHotelSupplier` and `MockSearchService`, with the shared database module but
-without Redis or mutation modules. Dedicated `MockDestination`, `MockHotel` and
-`MockRate` tables store the fictional catalogue. They have no links to booking,
-quote, payment or user records. Runtime reads use PostgreSQL; the TypeScript
-fixtures are seed input only. Destination and hotel/currency indexes bound the
-catalogue queries, then the shared search domain filters computed stay prices.
-Mock search alone accepts omitted stay criteria. With no destination it combines
-all persisted destinations before filtering, sorting and pagination; the backend
-returns the effective sample pricing stay in `metadata.previewStay`. An empty
-preview search shows the complete 45-hotel seed with a default page size of 50.
-Live priced search keeps its required destination and stay validation. The
-separate real catalogue browse accepts omitted stay criteria and returns no rates.
-Production configuration rejects mock mode. See [hotel preview](hotel-preview.md).
-The client uses configured HTTPS, Basic authentication, deadlines, redacted
-context logging and bounded retries for explicitly allowlisted read operations.
-Endpoint configuration rejects embedded credentials, query strings and fragments;
-the client rejects redirects. No mutation can enter the read retry path. The v2.1
-adapter implements `Search`, `HotelDetails`, `PreBook` and the city-scoped
-`TBOHotelCodeList`, with synthetic contract fixtures and default
-`TBO_READS_ENABLED=false`. CountryList and CityList now populate the normalized
-catalogue, and city hotel content/details are cached separately from live rates.
-Search batches up to 100 codes with at most three
-concurrent requests, omits unsupported currency and room-limit parameters, and
-rejects a returned currency different from the requested one. Supplier no-inventory,
-rate expiry and account errors are normalized without exposing supplier payloads.
-Hotel results filtering, sorting and pagination run in the search domain after
-authoritative pricing. Live unfiltered inventory is cached in Redis for 30 seconds
-by the complete stay, normalized destination name, optional selected hotel, supplier account and pricing policy, with identical in-flight requests coalesced
-per process. Original opaque rate references and expiry are retained across filters.
-Large rate-reference writes use bounded Redis pipelines with verified acknowledgments.
-Catalogue resolution and the availability batch sequence share a bounded deadline.
-A country search includes all its active supplier cities; any failed batch or
-timeout rejects the complete priced search. Static catalogue pages may grow during
-background synchronization and explicitly report that pending state. See
-[live hotel search](live-hotel-search.md).
+Resend sends payment receipts, supplier confirmations, cancellation notifications
+and completed-refund messages through durable delivery records and the outbox.
+Exact payloads and stable keys are retained for safe retry within the provider's
+retention window. Older ambiguous sends require operator review. Signed Svix
+webhooks update delivery/bounce/complaint status without treating send acceptance
+as delivery. The verified sender, domain authentication and sandbox behavior must
+be checked before enabling email.
 
-The supplied JSON Hotel API v2.1 specification is documented in the
-[TBO API reference](../apps/api/src/modules/tbo/API_REFERENCE.md), with scoped
-[backend agent guidance](../apps/api/AGENTS.md). It does not certify this account's
-implementation. Obtain the assigned HTTPS endpoints and sanitized account sandbox
-fixtures before enabling reads. Validate endpoint routing, profile currency,
-tax-inclusive fare semantics, multi-room rates, local policy dates and indices,
-supplements, selling-rate floors and token validity. Details currently exposes
-hotel-level content only; optional static room content is not requested. Read
-[the TBO integration notes](../apps/api/src/modules/tbo/INTEGRATION.md) before
-changing this boundary. TBO booking, lookup and cancellation remain explicitly
-disabled even when read credentials are supplied.
+## Google location search and discoverability
 
-`PAYMENT_PROVIDER` binds to a disabled adapter. The gateway interface covers
-checkout, signed webhook verification, authoritative payment lookup and refunds.
-No Stripe or other gateway secretly returns test success. Payment reconciliation,
-refund processing and confirmation email workers preserve pending durable work
-and report configuration errors until their adapters are implemented.
+Location search can operate without Google. The booking API serves a bundled GeoNames
+directory with NASA monthly climate data and independently verified enquiry hotels.
+The traveller chooses between destinations and named properties in the storefront.
+Only imported supplier entries carry supplier hotel identifiers. Name-only preferences
+remain enquiries throughout the planner and customer account. [Location data and refresh procedure](location-data.md)
 
-`JOBS_ENABLED=false` is the default. Enabling it starts one BullMQ queue and worker
-inside the API process, with PostgreSQL outbox rows as the durable work record.
-It does not enable unfinished integrations. See [booking flow](booking-flow.md)
-for the transaction and recovery boundaries.
+Google Places autocomplete uses server-only credentials, bounded requests and a
+session token spanning suggestions and selection. A verified catalogue match can
+open a supplier search. A resolved location or property outside the catalogue can
+be requested as an enquiry preference. The local directory remains available
+when Google is disabled or unavailable. The picker groups predictions by type
+and displays Google Maps attribution. The application keeps bulk Google content
+out of the supplier catalogue.
 
-## Operational conventions
+Hotel and destination pages render normalized content on the server. Canonical
+URLs, page metadata, Hotel JSON-LD and crawlable links support discovery without
+embedding stale prices. Partitioned sitemap endpoints consume a lightweight
+DB-only hotel index. Private, authentication and demo routes are excluded from
+indexing. Set `NEXT_PUBLIC_SITE_URL` before deployment; localhost is a development
+fallback. Search visibility and rankings cannot be guaranteed by code changes.
 
-Environment validation lives in each app's `config` folder. Backend credentials
-never belong in `NEXT_PUBLIC_*` variables. Logs allowlist request path, request ID,
-operation and other safe context; they exclude bodies, headers, query strings,
-guest details, provider payloads and secrets. Correlation IDs are generated on the
-server and returned in the response header and envelope.
+## Security, operations and limits
 
-Unit tests cover money, supplier mapping/transport, opaque search references,
-booking transitions, guest validation and webhook application. Transactional
-integration tests require a dedicated PostgreSQL test database. Tests and builds
-do not constitute supplier/gateway certification. Before live operation, finish
-the adapters, verify end-to-end sandbox scenarios, and provide monitoring and an
-operator workflow for unresolved outbox and reconciliation records.
+The web sets a nonce-based script CSP, frame denial, nosniff, referrer policy and
+permissions policy; production also sets HSTS. Clerk's configured host, Protect
+and challenge services are allowed explicitly. API Helmet/CORS, request validation,
+server-generated request IDs and allowlisted logs protect transport boundaries.
+Guests, secrets, tokens and provider payloads must never enter logs. Private pages
+and booking documents are non-cacheable.
 
-## Supplier references
+`TRUSTED_PROXY_HOPS` defaults to zero. Set it only for a verified proxy topology
+that blocks direct untrusted access. Application throttling remains per-process;
+a distributed deployment also needs gateway/shared abuse and supplier-quota limits.
+Operators can inspect durable catalogue progress, pending/exhausted outbox work,
+reconciliation, refunds and cancellation requests; retries retain original effect
+identities rather than deleting reservations.
 
-- [Supplied TBO JSON Hotel API v2.1 reference](../apps/api/src/modules/tbo/API_REFERENCE.md)
-- [Backend agent guide](../apps/api/AGENTS.md)
-- [TBO public API specification portal](https://api.tbotechnology.in/AIS_APISpecification.aspx)
-- [TBO certification and ambiguous-booking guidance](https://api.tbotechnology.in/AIS_Going-live-certification.aspx)
+Repository tests establish code behavior with controlled fixtures and a dedicated
+test database. Go-live still requires verified TBO contracts/completeness, supplier
+certification, merchant method approval, signed live/sandbox webhook exercises,
+email deliverability, deployment TLS/backup/restore/monitoring, privacy/retention
+policies and operational recovery drills. The explicit mock composition is
+read-only, isolated from real transactional records and rejected in production.
+
+## TBO Air
+
+`modules/flights` owns expiring search selections, account-owned fare quotes and the flight booking lifecycle. `modules/tbo` owns agency authentication, supplier DTOs, ancillary mappings and the airline-specific Book, Ticket and lookup sequence. Flight orders reuse checked pricing, hosted payment, refunds, the outbox and transactional email. Database constraints bind each payment, refund and delivery to exactly one hotel booking, flight booking or verified TBO package. The storefront and planner use the public flight contracts. [Staging setup and verification](tbo-air-staging.md)
+
+## Flight and hotel enquiries
+
+The public holiday planner serializes travel preferences into a shareable URL.
+The API validates one or two stops, occupancy, dates and optional flight and
+baggage preferences. Submitting through the signed-in customer account persists
+an itinerary in `HolidayEnquiry`. Repeating the same submission returns the
+existing record. The database enforces uniqueness by account and normalized plan
+hash. Operators read pending enquiries through an admin-only endpoint. An atomic,
+audited reply appears in the originating customer's account. Enquiries have no
+financial or supplier side effects. The search and booking modules continue to
+handle separately selected hotels and flights.
+
+## TBO package resale
+
+A whole package sourced in the TBO agency portal uses an immutable, agency-scoped offer attached to the traveller’s enquiry. Staff verify its net cost and terms. The API calculates the retail group total, records the owner’s acceptance and serializes supplier outcomes. Checkout opens only after complete supplier confirmation. The shared financial and outbox services bind collection and refund to the original package and merchant. The API exposes retail terms, a traveller-safe reference and authorized document downloads. Staff-only endpoints hold portal identifiers, net rates, settlement evidence and separately audited booking contact access. Issued PDFs have an account-scoped database owner, a size limit and a withdrawal state. [Package workflow](booking-flow.md#reselling-an-agency-quoted-tbo-package)

@@ -10,6 +10,9 @@ const child = spawn(
     env: {
       ...process.env,
       HOTEL_DATA_MODE: 'mock',
+      TBO_READS_ENABLED: 'false',
+      TBO_AIR_READS_ENABLED: 'false',
+      TBO_CATALOG_SYNC_ENABLED: 'false',
       HOST: '127.0.0.1',
       // Redis is validated but unused by the read-only database-backed runtime.
       REDIS_URL: process.env.REDIS_URL ?? 'redis://localhost:63799',

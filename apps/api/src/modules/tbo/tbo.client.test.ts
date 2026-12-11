@@ -9,11 +9,12 @@ import { TboClient, type TboReadOperation } from './tbo.client';
 import { TboService } from './tbo.service';
 import type { TboCatalogService } from './tbo-catalog.service';
 
-function makeClient(enabled = true, retries = 1) {
+function makeClient(enabled = true, retries = 1, catalogUrl?: string) {
   return new TboClient(
     new ConfigService<Environment, true>({
       TBO_READS_ENABLED: enabled,
       TBO_BASE_URL: 'https://supplier.example.test/HotelAPI',
+      TBO_CATALOG_BASE_URL: catalogUrl,
       TBO_USERNAME: 'unit-test-user',
       TBO_PASSWORD: 'unit-test-password',
       TBO_TIMEOUT_MS: 100,
@@ -33,6 +34,19 @@ describe('supplier transport protection', () => {
     vi.useRealTimers();
   });
 
+  it('uses the catalogue endpoint only for property and destination content', async () => {
+    const request = vi.fn().mockImplementation(() => Response.json({ Status: { Code: 200 } }));
+    vi.stubGlobal('fetch', request);
+    const client = makeClient(true, 0, 'https://supplier.example.test/directory');
+    for (const operation of ['CityList', 'Search', 'PreBook'] as const)
+      await client.read(operation, {});
+    expect(request.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://supplier.example.test/directory/CityList',
+      'https://supplier.example.test/HotelAPI/Search',
+      'https://supplier.example.test/HotelAPI/PreBook',
+    ]);
+  });
+
   it('never makes network requests when the integration is disabled', async () => {
     const request = vi.fn();
     vi.stubGlobal('fetch', request);
@@ -40,6 +54,48 @@ describe('supplier transport protection', () => {
       code: 'SUPPLIER_NOT_CONFIGURED',
     });
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it('recognizes the supplier’s empty city directory without accepting other status 500 responses', async () => {
+    const Status = { Code: 500, Description: 'No Destination City List found.' };
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ Status }))
+      .mockResolvedValueOnce(Response.json({ Status, CityList: [{ Code: '12', Name: 'City' }] }))
+      .mockResolvedValueOnce(Response.json({ Status: { Code: 500, Description: 'System error' } }))
+      .mockResolvedValueOnce(Response.json({ Status }));
+    vi.stubGlobal('fetch', fetch);
+    const client = makeClient(true, 0);
+    await expect(client.read('CityList', { CountryCode: 'IO' })).resolves.toEqual({
+      Status,
+      CityList: [],
+    });
+    await expect(client.read('CityList', { CountryCode: 'IO' })).rejects.toMatchObject({
+      code: 'SUPPLIER_UNAVAILABLE',
+    });
+    await expect(client.read('CityList', { CountryCode: 'IO' })).rejects.toMatchObject({
+      code: 'SUPPLIER_UNAVAILABLE',
+    });
+    await expect(client.read('CountryList', {})).rejects.toMatchObject({
+      code: 'SUPPLIER_UNAVAILABLE',
+    });
+  });
+
+  it('accepts an explicitly empty city hotel list and rejects contradictory hotel rows', async () => {
+    const Status = { Code: 500, Description: 'No Hotels Found' };
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ Status }))
+        .mockResolvedValueOnce(Response.json({ Status, Hotels: [{ HotelCode: '12' }] })),
+    );
+    const client = makeClient(true, 0);
+    const request = { CityCode: '109152', IsDetailedResponse: 'true' };
+    await expect(client.read('TBOHotelCodeList', request)).resolves.toEqual({ Status, Hotels: [] });
+    await expect(client.read('TBOHotelCodeList', request)).rejects.toMatchObject({
+      code: 'SUPPLIER_UNAVAILABLE',
+    });
   });
 
   it('retries safe reads after transient errors and sends credentials only in a header', async () => {

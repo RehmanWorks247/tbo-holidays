@@ -45,7 +45,7 @@ export const danishPage: PageMessages = {
       farawayAction: 'Opdag fjerne favoritter',
     },
     benefits: {
-      label: 'Hvorfor Best Holiday Packages',
+      label: 'Hvorfor Best Holidays',
       title: 'Lidt mere at holde af',
       getawayTitle: 'Find rejsen, der passer til dig',
       getawayDescription: 'Fra stranddage til storbyophold',
@@ -320,8 +320,8 @@ export const danishPage: PageMessages = {
   },
   app: {
     skipContent: 'Gå til indhold',
-    pageTitle: 'Best Holiday Packages · Find dit næste ophold',
-    pageDescription: 'Opdag dit næste rejsemål og find et hotel med Best Holiday Packages.',
+    pageTitle: 'Best Holidays · Find dit næste ophold',
+    pageDescription: 'Opdag dit næste rejsemål og find et hotel med Best Holidays.',
     languageDescription: 'Vælg sprog for hjemmesiden, inklusive søge- og bookingsider.',
     accountTitle: 'Min konto',
     accountDescription: 'Hav dine kontaktoplysninger klar til næste ophold.',

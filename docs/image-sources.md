@@ -2,16 +2,20 @@
 
 ## Company logo
 
-The Best Holiday Packages logo was supplied by the user and downloaded unchanged
-on 10 October 2026 from [the supplied company image](https://bestholidaypackages.co.uk/wp-content/uploads/2026/01/Umrah-Deal-9-e1767715832942.png).
-The original transparent 1044 × 653 PNG is stored at
-`apps/web/public/images/best-holiday-packages-logo.png`.
+The header, sign-in pages and footer use the original supplied artwork in
+`apps/web/public/images/best-holiday-packages-logo.png`. Its blue aircraft, palm
+tree, sun and embedded "Best Holiday Packages" wordmark are part of the image.
+The storefront name and accessible labels are Best Holidays.
 
-The shared `SiteLogo` component displays this asset in the header and footer on
-every page, with responsive sizing that preserves its original aspect ratio.
-Both light and dark themes use the same unmodified artwork without a backing
-box, border, cropping, or recoloring. Next.js serves optimized sizes from the
-local asset, so the site does not depend on the external image host at runtime.
+## Holy Cities photography
+
+| File in `apps/web/public/images` | Subject and credit                                                                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `makkah-skyline.jpg`             | Makkah skyline at dusk, Rushdi Fatani. [Source photograph](https://www.pexels.com/photo/illuminated-clock-tower-and-cityscape-at-dusk-19174886/)  |
+| `makkah.jpg`                     | The Kaaba in Makkah, Yasir Gürbüz. [Source photograph](https://www.pexels.com/photo/a-great-mosque-surrounded-with-people-11259831/)              |
+| `madinah.jpg`                    | The Green Dome in Madinah, Md Amir Umar. [Source photograph](https://www.pexels.com/photo/green-dome-of-al-masjid-an-nabawi-in-madinah-34731471/) |
+
+These destination photographs are served locally under the [Pexels license](https://www.pexels.com/license/). They illustrate the city guides.
 
 ## Homepage photography
 
@@ -32,6 +36,39 @@ bookable hotel. Image use is governed by the [Unsplash license](https://unsplash
 Downloaded on 7 October 2026. Images are served from `/images/` to avoid runtime
 dependency on an external image host. Hero dimensions are 1600 x 950 pixels;
 other images are 900 pixels wide. The hero and Turkey images use landscape crops.
+
+## Destination picker photography
+
+These 384 × 288 JPEGs are served locally from `apps/web/public/images/destinations`.
+Each linked photograph shows the named location and is credited to the Pexels contributor.
+Existing Saudi Arabia, Dubai, Santorini, Ölüdeniz, Positano and Madrid photographs are credited above.
+The [Pexels licence](https://www.pexels.com/license/) permits commercial use and resizing.
+
+| Local photo           | Credited contributor and source                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `dublin.jpg`          | [JustPhotof Photo & Video](https://www.pexels.com/photo/beautiful-ha-penny-bridge-in-dublin-city-5459745/)                     |
+| `amsterdam.jpg`       | [Benni Fish](https://www.pexels.com/photo/picturesque-canal-view-in-amsterdam-city-37873965/)                                  |
+| `antalya.jpg`         | [iam hogir](https://www.pexels.com/photo/the-old-harbor-of-antalya-turkey-8198585/)                                            |
+| `jeddah.jpg`          | [Mohammed Hassan](https://www.pexels.com/photo/traditional-architecture-in-jeddah-s-al-balad-district-36230503/)               |
+| `benidorm.jpg`        | [Emilio Sánchez Hernández](https://www.pexels.com/photo/benidorm-skyline-with-intempo-building-33739349/)                      |
+| `london.jpg`          | [Pixabay](https://www.pexels.com/photo/london-cityscape-460672/)                                                               |
+| `istanbul.jpg`        | [Abdullah Al Mallah](https://www.pexels.com/photo/ortakoy-mosque-in-istanbul-with-the-bosphorus-bridge-on-background-6825002/) |
+| `paris.jpg`           | [Chris Molloy](https://www.pexels.com/photo/aerial-view-of-eiffel-tower-1308940/)                                              |
+| `rome.jpg`            | [Nikolay Atanasov](https://www.pexels.com/photo/a-monumental-colosseum-in-rome-4100192/)                                       |
+| `bali.jpg`            | [GO HOME TOMORROW](https://www.pexels.com/photo/balinese-temple-in-lush-landscape-of-bali-32166375/)                           |
+| `barcelona.jpg`       | [Norbert Bálint](https://www.pexels.com/photo/barcelona-skyline-featuring-la-sagrada-familia-38768223/)                        |
+| `tenerife.jpg`        | [Cristobal Garcia](https://www.pexels.com/photo/santa-cruz-de-tenerife-auditorium-at-twilight-36680782/)                       |
+| `palma.jpg`           | [Alihan Akcam](https://www.pexels.com/photo/stunning-view-of-palma-cathedral-in-mallorca-36260483/)                            |
+| `lisbon.jpg`          | [Nuno Magalhães](https://www.pexels.com/photo/panorama-of-lisbon-with-houses-and-orange-roofs-in-portugal-26447919/)           |
+| `marrakech.jpg`       | [Sukran](https://www.pexels.com/photo/koutoubia-mosque-minaret-in-marrakech-morocco-36338948/)                                 |
+| `sharm-el-sheikh.jpg` | [Ivars](https://www.pexels.com/photo/sunny-beach-in-sharm-el-sheikh-egypt-33640687/)                                           |
+| `male.jpg`            | [Mikhail Nilov](https://www.pexels.com/photo/aerial-view-of-city-buildings-8356112/)                                           |
+
+## Worldwide city and named hotel photographs
+
+The additional 69 city thumbnails are approved photographs of named locations, indexed by their GeoNames city IDs. The two property photographs show Makkah Clock Royal Tower and Burj Al Arab. Credits, original Commons files, and individual licence links are available on the [public photography credits page](../apps/web/public/destination-photo-credits.html). A card may crop a thumbnail to fit. CC BY-SA terms continue to apply to that image.
+
+To refresh the bundled JPEGs and their credits, run `python3 apps/web/scripts/refresh-destination-photos.py` from the repository root. The [approved source manifest](../apps/web/scripts/destination-photo-sources.json) identifies the exact place and file to import. Each city row was matched against the bundled GeoNames directory. The initial candidates came from the linked place’s Wikidata representative-image statement or its English Wikipedia page image. Review additions for geographic fit, a useful thumbnail and rights before adding the file. The script verifies the city and country, reads creator, licence and attribution from Commons metadata, and accepts public-domain dedications and commercial-use Creative Commons licences. It renders all credits and bundles the thumbnails locally. The picker reads its local index without contacting Wikimedia.
 
 ## Language flags
 

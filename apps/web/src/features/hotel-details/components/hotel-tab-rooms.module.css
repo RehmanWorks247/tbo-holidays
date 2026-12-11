@@ -1,0 +1,344 @@
+.panel {
+  min-width: 0;
+  container-type: inline-size;
+  padding: clamp(1rem, 3.1vw, 2.5rem);
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+  color: var(--foreground);
+  background: var(--card);
+}
+.panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  font-size: clamp(1.32rem, 3cqw, 1.65rem);
+  line-height: 1.16;
+  font-weight: 750;
+  margin-bottom: clamp(1.4rem, 5cqw, 2.6rem);
+  letter-spacing: -0.02em;
+}
+.panel h2 > svg {
+  width: 2.2rem;
+  height: 2.2rem;
+  flex-shrink: 0;
+}
+.occupancy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 1.5rem;
+  margin-block: 0 0.7rem;
+}
+.occupancy h3 {
+  font-weight: 700;
+  font-size: 1.12rem;
+}
+.options,
+.loading {
+  display: grid;
+  gap: clamp(0.8rem, 2.7cqw, 1.5rem);
+}
+.option {
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.76fr) minmax(0, 1fr) minmax(0, 1.18fr);
+  align-items: stretch;
+  gap: clamp(0.55rem, 1.6cqw, 1.15rem);
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: color-mix(in srgb, var(--card) 97%, #ab9a88);
+  overflow-wrap: anywhere;
+}
+.photo,
+.noPhoto {
+  position: relative;
+  min-height: 9rem;
+  aspect-ratio: 1.15;
+  width: 100%;
+  align-self: stretch;
+  overflow: hidden;
+  border-radius: 0.45rem;
+  background: var(--muted);
+}
+.photo img {
+  object-fit: cover;
+}
+.expand,
+.photoLabel {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem 0.48rem;
+  border-radius: 2rem;
+  color: #102b38;
+  background: #fff;
+}
+.expand {
+  inset-block-start: 0.45rem;
+  inset-inline-end: 0.45rem;
+  padding: 0.35rem;
+}
+.photoLabel {
+  bottom: 0.45rem;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.76rem;
+}
+.noPhoto {
+  display: flex;
+  gap: 0.4rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+}
+.identity,
+.terms,
+.selection {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  gap: 0.65rem;
+  margin-block: 0.75rem;
+  line-height: 1.34;
+}
+.identity h4 {
+  font-weight: 750;
+  font-size: 1.08rem;
+  line-height: 1.34;
+}
+.board {
+  align-self: start;
+  padding: 0.1rem 0.5rem;
+  background: var(--muted);
+  border-radius: 1rem;
+  font-size: 0.91rem;
+}
+.facilities,
+.policy {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  gap: 0.4rem;
+  text-align: start;
+}
+.facilities {
+  font-size: 0.9rem;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.facilities svg,
+.policy svg {
+  flex-shrink: 0;
+}
+.terms,
+.selection {
+  padding-inline-start: clamp(0.5rem, 1.4cqw, 0.9rem);
+  border-inline-start: 1px solid var(--border);
+}
+.terms ul {
+  padding-inline-start: 1.05rem;
+  list-style: disc;
+}
+.terms li + li {
+  margin-top: 0.5rem;
+}
+.inclusion {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.selection {
+  gap: 0.55rem;
+  padding-inline-end: 0.45rem;
+  align-items: stretch;
+  text-align: center;
+}
+.price {
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+.price strong {
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.continue,
+.addFlights,
+.more,
+.nationality button {
+  min-height: 2.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.45rem;
+  padding: 0.4rem 0.85rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+.continue {
+  background: #087644;
+  color: #fff;
+}
+.continue:hover {
+  background: #075e38;
+}
+.continue:disabled {
+  opacity: 0.6;
+}
+.addFlights {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--card) 83%, #b7ae98);
+}
+.addFlights:hover {
+  text-decoration: underline;
+}
+.more {
+  display: flex;
+  width: fit-content;
+  margin-inline-start: auto;
+  margin-block-start: 1.5rem;
+  background: #0874bf;
+  color: white;
+  min-height: 2.7rem;
+  padding-inline: 1.35rem;
+}
+.amenityList {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.7rem;
+}
+.amenityList li {
+  display: flex;
+  align-items: start;
+  gap: 0.45rem;
+}
+.amenityList svg {
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+}
+.facilityHeading,
+.roomDescription h3 {
+  margin-top: 0.8rem;
+  font-weight: 700;
+}
+.roomDescription p,
+.dialogText {
+  margin-top: 0.5rem;
+}
+.roomDescription p {
+  white-space: pre-line;
+}
+.dialog {
+  width: min(94vw, 44rem);
+  max-width: 44rem;
+}
+.dialog > section {
+  margin-top: 1rem;
+}
+.largePhoto {
+  position: relative;
+  aspect-ratio: 1.5;
+  margin-top: 1rem;
+  background: var(--muted);
+  border-radius: 0.6rem;
+  overflow: hidden;
+}
+.largePhoto img {
+  object-fit: contain;
+}
+.photoControls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2rem;
+  padding-top: 0.8rem;
+}
+.photoControls button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+.partyNote,
+.noRate {
+  color: var(--text-secondary);
+  font-size: 0.94rem;
+}
+.partyNote {
+  margin-bottom: 0.8rem;
+}
+.notice {
+  margin-top: 1rem;
+  line-height: 1.5;
+}
+.notice button {
+  margin-block-start: 0.6rem;
+  font-weight: 650;
+  color: var(--text-link);
+  text-decoration: underline;
+}
+.nationality {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.8rem;
+  padding-top: 1rem;
+}
+.nationality label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+.nationality input {
+  border: 1px solid var(--input);
+  border-radius: 0.4rem;
+  padding: 0.5rem;
+  max-width: 10rem;
+  text-transform: uppercase;
+}
+.nationality button {
+  margin: 0;
+}
+@container (max-width: 660px) {
+  .option {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: 0.5rem 1rem;
+    padding: 0.7rem;
+  }
+  .photo,
+  .noPhoto {
+    grid-row: span 2;
+    aspect-ratio: auto;
+  }
+  .identity {
+    margin: 0.25rem 0;
+    gap: 0.45rem;
+  }
+  .terms {
+    border: 0;
+    padding: 0;
+    margin: 0.25rem 0 0.5rem;
+  }
+  .selection {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 0.7rem 0 0;
+    margin: 0.2rem 0 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+  .price,
+  .noRate {
+    grid-column: 1 / -1;
+  }
+}

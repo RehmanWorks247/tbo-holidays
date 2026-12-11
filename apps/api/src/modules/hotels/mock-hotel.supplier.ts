@@ -5,6 +5,10 @@ import {
   hotelDestinationsResponseSchema,
   hotelSchema,
   type HotelSearchRequest,
+  type HotelSearchSuggestion,
+  type HotelSearchSuggestionsResponse,
+  hotelSuggestionImageSchema,
+  type HotelSuggestionsQuery,
   validateStay,
 } from '@hotel/contracts';
 import { Injectable } from '@nestjs/common';
@@ -60,6 +64,25 @@ function inventoryFailure(error: unknown): never {
   );
 }
 
+const regions = new Intl.DisplayNames(['en-GB'], { type: 'region' });
+const countryAliases: Record<string, string[]> = {
+  AE: ['UAE'],
+  GB: ['UK', 'Britain'],
+  SA: ['KSA'],
+  TR: ['Turkey', 'Türkiye'],
+};
+const normalizeSearch = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
+
+export function mockCountryName(code: string) {
+  return regions.of(code) ?? code;
+}
+export function matchesMockCountry(input: string, code: string) {
+  return [`country:${code}`, code, mockCountryName(code), ...(countryAliases[code] ?? [])].some(
+    (name) => normalizeSearch(name) === normalizeSearch(input),
+  );
+}
+
 export function rejectMockBooking(): never {
   throw new DomainError(
     'MOCK_BOOKING_DISABLED',
@@ -97,6 +120,97 @@ export class MockHotelSupplier implements HotelSupplier {
     }
   }
 
+  async getSuggestions(input: HotelSuggestionsQuery): Promise<HotelSearchSuggestionsResponse> {
+    const query = normalizeSearch(input.query);
+    const featured = !query && input.featured === 'hotels';
+    if (!featured && query.length < 2) return { source: 'mock', suggestions: [] };
+    try {
+      const cities = await this.database.mockDestination.findMany({
+        select: {
+          id: true,
+          name: true,
+          countryCode: true,
+          aliases: true,
+          hotels: {
+            select: { id: true, name: true, images: true },
+            orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+            ...(featured ? { take: 1 } : {}),
+          },
+        },
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      });
+      if (!cities.length) this.notSeeded();
+      const ranked: { hit: HotelSearchSuggestion; score: number }[] = [];
+      const countries = new Set<string>();
+      function add(hit: HotelSearchSuggestion, names: string[]) {
+        if (featured && hit.type !== 'hotel') return;
+        const candidates = [hit.id, hit.name, ...names].map(normalizeSearch);
+        const score = candidates.some((text) => text === query)
+          ? 0
+          : candidates.some((text) => text.startsWith(query))
+            ? 1
+            : candidates.some((text) => text.includes(query))
+              ? 2
+              : 3;
+        if (score < 3) ranked.push({ hit, score });
+      }
+      for (const city of cities) {
+        const countryName = mockCountryName(city.countryCode);
+        const area = { countryName, countryCode: city.countryCode };
+        if (!countries.has(city.countryCode)) {
+          const id = 'country:' + city.countryCode;
+          add(
+            {
+              ...area,
+              type: 'country',
+              id,
+              name: countryName,
+              destinationId: id,
+              destinationName: countryName,
+            },
+            [city.countryCode, ...(countryAliases[city.countryCode] ?? [])],
+          );
+          countries.add(city.countryCode);
+        }
+        const destination = { ...area, destinationName: city.name, destinationId: city.id };
+        add({ ...destination, type: 'destination', id: city.id, name: city.name }, [
+          ...city.aliases,
+          countryName,
+        ]);
+        for (const hotel of city.hotels) {
+          const image = hotel.images.find(
+            (value) => hotelSuggestionImageSchema.safeParse(value).success,
+          );
+          add(
+            {
+              ...destination,
+              type: 'hotel',
+              id: hotel.id,
+              name: hotel.name,
+              ...(image ? { image } : {}),
+            },
+            [city.name],
+          );
+        }
+      }
+      const order = { country: 0, destination: 1, hotel: 2 };
+      ranked.sort(
+        (a, b) =>
+          a.score - b.score ||
+          order[a.hit.type] - order[b.hit.type] ||
+          a.hit.name.localeCompare(b.hit.name),
+      );
+      return {
+        source: 'mock',
+        suggestions: ranked
+          .slice(0, featured ? Math.min(input.limit, 4) : input.limit)
+          .map(({ hit }) => hit),
+      };
+    } catch (error) {
+      return inventoryFailure(error);
+    }
+  }
+
   async destinationName(destination: string): Promise<string> {
     return (await this.findDestination(destination))?.name ?? destination;
   }
@@ -113,7 +227,7 @@ export class MockHotelSupplier implements HotelSupplier {
     let entries;
     try {
       entries = await this.database.mockHotel.findMany({
-        where: { destinationId: destination.id },
+        where: { destinationId: destination.id, ...(input.hotelId ? { id: input.hotelId } : {}) },
         include: {
           destination: true,
           rates: {
@@ -193,6 +307,8 @@ export class MockHotelSupplier implements HotelSupplier {
               .toISOString()
               .slice(0, 10);
             const refundable = variant.refundable && cancellationFrom > today;
+            // The all-inclusive preview package explicitly bundles these sample extras.
+            const packageExtras = variant.mealType === 'All inclusive';
             return {
               hotelId: hotel.id,
               supplierRateId: `mock:${variant.id}:${queryId}`,
@@ -210,8 +326,14 @@ export class MockHotelSupplier implements HotelSupplier {
               ],
               terms: {
                 roomNames: rooms,
-                amenities: ['Air conditioning', 'Private bathroom', 'Free WiFi'],
-                promotions: [],
+                amenities: [
+                  'Air conditioning',
+                  'Private bathroom',
+                  'Free WiFi',
+                  ...(packageExtras ? ['Espresso machine'] : []),
+                ],
+                withTransfers: packageExtras,
+                promotions: packageExtras ? ['Welcome drink on arrival'] : [],
                 rateConditions: [
                   'Fictional preview inventory. No reservation or payment can be made.',
                 ],

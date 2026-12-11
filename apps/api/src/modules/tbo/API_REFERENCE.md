@@ -74,7 +74,9 @@ validation; never send credentials over the printed HTTP example or guess a live
 | Book                          | 120 seconds              | Requires separate mutation transport, never the read retry loop                           |
 | Entire Search-to-Book process | 30 minutes               | Upper workflow window; not a guarantee that a room, price or token remains valid          |
 
-Current `TBO_TIMEOUT_MS` defaults to 30,000 (allowed 1,000-120,000), and
+The Book transport uses a separate single-attempt `TBO_BOOK_TIMEOUT_MS` defaulting
+to 120,000 (allowed 1,000-120,000). No Book response timeout permits a replay.
+For reads, `TBO_TIMEOUT_MS` defaults to 30,000 (allowed 1,000-120,000), and
 `TBO_MAX_RETRIES` defaults to 2 (allowed 0-3). These are current read-client settings,
 not proof of per-operation supplier compliance. Local rate references expire in
 15 minutes and quotes default to five minutes, capped at the original cached rate
@@ -90,14 +92,14 @@ assume case-insensitive routing. All implemented reads remain disabled by defaul
 | ----------------------------------- | --------------------------------- | ----------------------------------------------------- | --------- | ----------------------- |
 | Search                              | `POST /Search`                    | Availability for hotel codes and occupancy            | 10-18     | Implemented read; gated |
 | PreBook                             | `POST /PreBook`                   | Recheck selected unit's price, availability and terms | 18-32     | Implemented read; gated |
-| Book (overview also says HotelBook) | `POST /Book`                      | Create/voucher reservation                            | 32-41     | Disabled                |
-| Cancel                              | `POST /Cancel`                    | Cancel by TBO confirmation                            | 41-42     | Disabled                |
-| BookingDetail                       | `POST /BookingDetail`             | Retrieve/reconcile one reservation                    | 42-51     | Disabled                |
+| Book (overview also says HotelBook) | `POST /Book`                      | Create/voucher reservation                            | 32-41     | Implemented; gated                |
+| Cancel                              | `POST /Cancel`                    | Cancel by TBO confirmation                            | 41-42     | Implemented; gated                |
+| BookingDetail                       | `POST /BookingDetail`             | Retrieve/reconcile one reservation                    | 42-51     | Implemented; read gate                |
 | CountryList                         | `GET /CountryList`                | Country catalog                                       | 51-52     | Catalogue read; gated   |
 | CityList                            | `POST /CityList`                  | Cities in a country                                   | 53-54     | Catalogue read; gated   |
 | HotelCodeList                       | `GET /hotelcodelist`              | Complete hotel-code catalog                           | 54-55     | Not implemented         |
 | HotelDetails                        | `POST /HotelDetails`              | Static hotel and optional room content                | 56-62     | Hotel-level read; gated |
-| HotelBookingDetailBasedOnDate       | `POST /BookingDetailsbasedondate` | Agency booking history                                | 62-64     | Not implemented         |
+| HotelBookingDetailBasedOnDate       | `POST /BookingDetailsbasedondate` | Agency booking history                                | 62-64     | Internal single-day booking reconciliation |
 | TBOHotelCodeList                    | `POST /TBOHotelCodeList`          | Hotel catalog associated with a city                  | 65-69     | Implemented read; gated |
 
 Read operations do not all share a response shape. In particular, the
@@ -165,7 +167,9 @@ Response structure: `Status`, then `HotelResult[]` with `HotelCode`, `Currency`
 and `Rooms[]`. `Currency` is documented as the currency configured on the client's
 API profile. `PreferredCurrencyCode` is **not documented** in the supplied Search
 request table. The adapter omits it and rejects a profile-currency mismatch with
-`SUPPLIER_CURRENCY_MISMATCH`; it never relabels currency or performs implicit FX.
+`SUPPLIER_CURRENCY_MISMATCH`. The public error can identify the supported
+currency on the returned offers, allowing the traveller to repeat the search.
+The adapter never relabels currency or performs implicit FX.
 It also omits `Filters.NoOfRooms`, whose semantics do not establish occupancy.
 
 Each `Rooms[]` element is a **bookable unit**, potentially containing several rooms
@@ -173,7 +177,9 @@ under one `BookingCode` and one `TotalFare`. `Name[]` preserves their order. Do 
 multiply a combination total by the room count or book each name independently.
 The p.57 addendum also describes Search `RoomID[]` for matching static room content;
 it is absent from the earlier Search table. The runtime schema validates this
-optional array against the room count, but no static room-content mapping is exposed.
+optional array against the room count. When every ID is positive, a public rate
+includes ordered opaque `roomTypeKeys` for matching against the property detail
+catalogue. Missing/zero identifiers leave the rate available without a content link.
 
 The p.71 recommendation is `IsDetailedResponse: false` to reduce response size/time.
 The adapter follows it and obtains required final policies at PreBook. Search sends
@@ -264,7 +270,7 @@ does not create a reservation or prove customer payment.
 ## Book and identifiers
 
 **PDF pp.32-41:** `POST /Book` confirms/vouchers the selected unit. This operation
-is currently disabled. Request fields documented by the PDF:
+is implemented behind a default-disabled gate. Request fields documented by the PDF:
 
 | Field                    | Meaning                                                                                                         |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
@@ -368,7 +374,7 @@ an automation or authorize sending a support message from this documentation tas
 **PDF pp.41-42:** `POST /Cancel` takes `ConfirmationNumber` and returns `Status`
 plus `ConfirmationNumber`; the successful example has code 200 / Cancelled.
 Cancellation retry safety, idempotency, penalty quoting and refund settlement are
-not fully defined here. Current cancellation is disabled.
+not fully defined here. Cancellation is implemented behind a default-disabled gate.
 
 **Application requirement:** obtain authoritative current penalties and customer
 acceptance as appropriate; persist cancellation work and reconcile ambiguous
@@ -394,6 +400,11 @@ the complete code list, distinct from the city-scoped `TBOHotelCodeList` method.
 
 ### HotelDetails
 
+Staging returned a non-URL website value for the Jumeirah Village Circle property
+on 11 December 2026. The adapter ignores unused website metadata when validating
+hotel details. Hotel identity, location and room checks still apply.
+
+
 **PDF pp.56-62:** `POST /HotelDetails` accepts `Hotelcodes`, `Language` and optional
 `IsRoomDetailRequired: true`. `Hotelcodes` is numeric in one example, a string in
 another; a plural field name alone does not establish batch support. Language
@@ -405,7 +416,7 @@ Response has `Status`, `HotelDetails[]`, and the following content fields:
 - `Address`, `PinCode`, `CityId`, `CityName`, `CountryName`, `CountryCode`.
 - `PhoneNumber`, `FaxNumber`, `Map`, `HotelRating`, `CheckInTime`, `CheckOutTime`.
 
-`Map` examples contain `latitude|longitude`. Samples use arrays for facilities and
+`Map` examples contain `latitude|longitude`. The content mapper accepts finite decimal coordinates in those ranges and omits malformed pairs. Samples use arrays for facilities and
 images, an object for attractions, and numeric `HotelRating`; tables disagree on
 several types. Descriptions and attractions include HTML. Validate/sanitize content
 and image URLs before mapping to public models; never treat it as trusted markup.
@@ -415,16 +426,24 @@ Room detail opt-in adds `RoomName`, `RoomId`, `RoomSize`, `RoomDescription` and
 no mapping exists. Search examples use an array of string IDs, details a numeric ID.
 Preserve room association and tolerate missing content without inventing a match.
 
-**Current code:** requests only hotel-level details with `Hotelcodes` and
-`Language: 'EN'`, verifies one matching hotel and sanitizes public text/images.
-It does not request `IsRoomDetailRequired` or invent a container for the optional
-room fields whose response structure still needs account fixtures.
+The public property detail read includes `IsRoomDetailRequired: true`, verifies
+one matching hotel and maps `HotelDetails[0].RoomDetails[]` to `Hotel.roomTypes`.
+On 10 December 2026, the staging account returned 307 distinct room records for
+Caves Beach Resort. Each contained a numeric `RoomId`, string `RoomName`,
+`RoomSize` and `RoomDescription`, and a string array `imageURL`. Descriptions
+are plain text and only valid HTTPS photos are retained. Zero sizes, missing
+names and ambiguous/missing room identifiers are omitted from the relevant
+public fields. Each room key is derived from the hotel and room identifiers.
+The full room catalogue is cached separately from the compact hotel catalogue.
+A static room requires a current Search rate before selection or booking.
 
 ### TBOHotelCodeList
 
 **PDF pp.65-69:** `POST /TBOHotelCodeList` accepts `CityCode` and
 `IsDetailedResponse`. Tables say integer / Boolean; examples use numeric string /
-string `"true"`. Use an account-verified schema rather than broad coercion.
+string `"true"`. On 26 November 2026 the staging account accepted a string
+city code and the literal string `"true"`. Sending Boolean `true` returned
+supplier status 400.
 
 `Status` and `Hotels[]` provide `HotelCode`, `HotelName`, `HotelRating`, `Address`,
 `Attractions`, `CountryName`, `CountryCode`, `Description`, `FaxNumber`,
@@ -433,9 +452,22 @@ string `"true"`. Use an account-verified schema rather than broad coercion.
 an array here, unlike the HotelDetails example. The description mentions images,
 but the response table does not define an image field; do not assume one exists.
 
+The Dubai staging result contained 5,028 unique hotel codes, including 15
+without property names. Named properties inherit the queried destination and
+country when these fields are absent. A supplied country code is normalized to
+uppercase and checked against the queried country. The unclassified rating
+`All` omits the public star rating. The Makkah catalogue supplied latitude and
+longitude as separate decimal strings. Existing named properties retain their
+display content if a later catalogue response includes their ID without a name.
+
+Four of Dubai’s unnamed city-list codes were independently checked with
+`HotelDetails` on 26 November 2026. Each response had status 200, exactly one
+matching hotel code, and an empty hotel name. The durable worker checks each
+unknown code individually, stores observed city memberships, and counts codes
+for which the supplier still returns no name. [Catalogue name recovery](../../../../../docs/catalogue-sync.md#completeness-and-detail-content)
+
 The current adapter persists normalized city hotel content and refreshes it after
-the application-configured static content TTL (default 24 hours), with detailed
-response true. This TTL is application policy, not a supplier guarantee. The PDF
+the application-configured static content TTL (default 15 days). The PDF
 does not establish cache lifetime, pagination, deletions, rate limits or catalog
 refresh policy; confirm those before building synchronization. Non-detailed
 response fields must be verified before using them with the schema requiring names.
@@ -464,10 +496,14 @@ Response is `Status`, `BookingDetail[]` containing:
 | `ClientReferenceNumber`                | Client reference, differently named from Book fields           |
 | `BookingStatus`                        | Appears in example as `Vouchered`, absent from the formal enum |
 
-This is unimplemented and agency-wide data. Any future exposure requires backend
-authorization and ownership filtering, and must not let one customer read another's
-booking. Do not treat historical commission fields as current quote pricing or
-replace single-booking reconciliation with an unverified date-range search.
+On 28 November 2026 the agency's reporting endpoint accepted a single UTC
+dispatch date as both `FromDate` and `ToDate`. History used `DD-Mmm-YYYY`
+dates. One matching `ClientReferenceNumber` linked a timed-out Book request
+to its confirmed `ConfirmationNo`. The adapter filters the account-wide response
+inside the backend. Only one exact row matching the local reference, property
+and dates can initiate lookup by confirmation number. The independent booking
+detail must identify the same itinerary. Public APIs never expose agency history.
+[Staging configuration and observed settlement](INTEGRATION.md#staging-reservation-verified-on-28-november-2026)
 
 ## Enumerations
 
@@ -503,7 +539,7 @@ Do not make production schemas permissive just to accept contradictory examples.
 | Room filtering              | `NoOfRooms` definition is response limit; examples 0/2 do not settle its relationship to occupancy                                     |
 | Money and room totals       | Tax/extra-guest inclusion and percentage bases unclear; one token may cover several rooms                                              |
 | Arrays and numeric strings  | Tables label several arrays as objects/strings, codes as integers, decimal examples as strings                                         |
-| Catalog flags and casing    | `IsDetailedResponse` Boolean versus string; website URL casing differs                                                                 |
+| Catalog flags and casing    | Staging requires string `"true"` for the city list detail flag. Website URL casing differs.                                           |
 | Date/time interpretation    | Date-only descriptions versus timestamps, malformed dates and hotel-time policy text; confirm timezone and format                      |
 | Voucher/booking status      | Boolean `VoucherStatus` described as Confirm/Voucher; `Vouchered` absent from enum                                                     |
 | Book samples                | A subsection labeled Limit sends NewCard; inconsistent `CardHolderLastName` casing and malformed JSON                                  |
@@ -514,6 +550,21 @@ Do not make production schemas permissive just to accept contradictory examples.
 | Documentation versioning    | Changelog ends at 2023 v2.1, metadata 2025 and added HCN/room notes; no verified certification date                                    |
 
 ## Current code and verification gaps
+
+**20 November 2026 implementation update (supersedes historical rows below):**
+The durable account-wide catalogue worker refreshes countries/cities/hotels on a
+15-day schedule, with optional per-hotel details, fenced tasks and safe soft
+removal only after a verified-complete successful run. Browse requests read the
+stored catalogue. Rates remain short-lived and are rechecked live.
+Book, BookingDetail and Cancel are implemented through a separate non-retrying
+transport with durable references, dispatch claims and lookup recovery. Payment
+and email jobs use real opt-in Stripe and Resend adapters. Checkout presents
+accepted policies and mandatory charges. Cancellation quotes require operator
+verification and explicit customer acceptance. Local synthetic HTTP simulations
+and database tests verify application behavior, not account certification.
+See [current integration status](INTEGRATION.md) for gates, identity requirements,
+limits and remaining supplier verification; all historical claims below describe
+their dated implementation only.
 
 **29 October 2026 search update:** the application resolves country/city/hotel
 names without case or accent sensitivity, including Turkey/Türkiye aliases.
@@ -545,7 +596,7 @@ verification has been performed. `TBO_READS_ENABLED=false` remains the default.
 | Client errors/retry                         | Distinct empty Search, expired/unavailable PreBook and account errors; bounded transient HTTP/network/body-429 retry          | Verify account response codes and QPS; mutation retries remain prohibited                                           |
 | [Service](tbo.service.ts) Search            | Detailed city catalog per search; 100-code batches, at most three calls; response time 23; minimal Search response            | Confirm catalog completeness/refresh/QPS, zero-child arrays and omitted room filter                                 |
 | Service identity/currency                   | Numeric codes; rejects unrequested/duplicate hotels and tokens, wrong room count and profile-currency mismatch                | Verify account fixtures; no FX conversion or token substitution                                                     |
-| Service details                             | `HotelDetails`, `Hotelcodes`, `Language: 'EN'`; exactly one matching hotel; hotel-level model                                 | Verify route/types; static room content remains outside this implementation                                         |
+| Service details                             | Single matching hotel. Public property reads opt into static room details and may join opaque room keys to Search rates. | Staging confirmed room metadata on 10 December 2026. Account-specific presence and coverage vary. |
 | Service PreBook                             | Limit mode; one unit with the same token; explicit refundability/policies; ordered-room identity checked on recheck           | Verify token lifecycle; refundable units without policies fail closed                                               |
 | [Schemas](dto/tbo.schemas.ts)               | Validate read prices, policies, conditions, supplements, room IDs and documented scalar/array variants                        | Confirm actual account shapes, local policy dates and one-based room indices; other operations remain unimplemented |
 | [Mapper](mappers/tbo-hotel.mapper.ts) money | Fare minus tax gives base; fee zero; extra guests informational; selling floor rounded up and enforced through markup         | Confirm tax/extra-guest inclusion, rounding, selling floor and property currencies                                  |

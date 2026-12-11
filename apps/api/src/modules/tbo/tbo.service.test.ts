@@ -250,7 +250,30 @@ describe('TBO read service', () => {
     await expect(service.getAvailability('100', criteria)).rejects.toMatchObject({
       code: 'SUPPLIER_CURRENCY_MISMATCH',
       status: 422,
+      details: { availableCurrency: 'EUR' },
     });
+  });
+
+  it.each([
+    [{ ...hotelResult(), Currency: 'CHF' }],
+    [
+      { ...hotelResult(), Currency: 'EUR' },
+      { ...hotelResult('101'), Currency: 'GBP' },
+    ],
+  ])('withholds a retry currency for unsupported or inconsistent offers', async (...rows) => {
+    const { read, service, getCityHotels } = setup();
+    getCityHotels.mockResolvedValue(catalog(rows.map((hotel) => hotel.HotelCode)));
+    read.mockResolvedValue(searchResult(rows));
+    await expect(service.searchHotels(criteria)).rejects.toMatchObject({
+      code: 'SUPPLIER_CURRENCY_MISMATCH',
+      details: undefined,
+    });
+  });
+
+  it('returns no availability without inferring a currency from hotels with no rates', async () => {
+    const { read, service } = setup();
+    read.mockResolvedValue(searchResult([{ ...hotelResult('100', []), Currency: 'GBP' }]));
+    await expect(service.getAvailability('100', criteria)).resolves.toEqual([]);
   });
 
   it.each([
@@ -286,7 +309,7 @@ describe('TBO read service', () => {
       id: '100',
       name: 'Hotel 100',
     });
-    expect(getHotelDetails).toHaveBeenCalledExactlyOnceWith('100');
+    expect(getHotelDetails).toHaveBeenCalledExactlyOnceWith('100', true);
     expect(read).not.toHaveBeenCalled();
   });
 

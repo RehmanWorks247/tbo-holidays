@@ -11,7 +11,14 @@ export function createMockHotelDatabase() {
   const hotels = records.hotels.map((entry) => ({ ...entry, ...dates }));
   const rates = records.rates.map((entry) => ({ ...entry, ...dates }));
   const mockDestination = {
-    findMany: vi.fn(async () => destinations),
+    findMany: vi.fn(async () =>
+      destinations.map((city) => ({
+        ...city,
+        hotels: hotels
+          .filter((hotel) => hotel.destinationId === city.id)
+          .map(({ id, name, images }) => ({ id, name, images })),
+      })),
+    ),
     findFirst: vi.fn(
       async (input: { where: { OR: [{ id: string }, { aliases: { has: string } }] } }) =>
         destinations.find(
@@ -28,11 +35,15 @@ export function createMockHotelDatabase() {
   const mockHotel = {
     findMany: vi.fn(
       async (input: {
-        where: { destinationId: string };
+        where: { destinationId: string; id?: string };
         include: { rates: { where: { currency: string } } };
       }) =>
         hotels
-          .filter((row) => row.destinationId === input.where.destinationId)
+          .filter(
+            (row) =>
+              row.destinationId === input.where.destinationId &&
+              (!input.where.id || row.id === input.where.id),
+          )
           .map((hotel) => ({
             ...withDestination(hotel),
             rates: rates.filter(

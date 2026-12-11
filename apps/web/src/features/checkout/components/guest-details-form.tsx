@@ -11,6 +11,7 @@ import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useAccount } from '@/features/account/queries/use-account';
 import { usePageMessages } from '@/providers/use-page-messages';
 
 const guestTitles = ['Mr', 'Mrs', 'Ms', 'Miss', 'Master'] as const;
@@ -42,10 +43,12 @@ export function GuestDetailsForm({
   booking,
   onSubmit,
   pending,
+  disabled = false,
 }: {
   booking: BookingResponse;
   onSubmit: (request: UpdateBookingGuestsRequest) => void;
   pending: boolean;
+  disabled?: boolean;
 }) {
   const {
     messages: { booking: copy },
@@ -58,11 +61,26 @@ export function GuestDetailsForm({
     handleSubmit,
     formState: { errors },
     getValues,
+    setValue,
   } = useForm<UpdateBookingGuestsRequest>({
     resolver: zodResolver(updateBookingGuestsRequestSchema),
-    defaultValues: { guests: initialGuests(booking), contactEmail: '', contactPhone: '' },
+    defaultValues: {
+      guests: initialGuests(booking),
+      contactEmail: booking.contactEmail ?? '',
+      contactPhone: booking.contactPhone ?? '',
+    },
   });
+  const account = useAccount();
+  const profile = account.data?.profile;
   const guests = getValues('guests');
+  const lead = guests.findIndex((guest) => guest.leadGuest);
+  function fillLeadGuest() {
+    if (!profile || lead < 0) return;
+    const options = { shouldDirty: true, shouldValidate: true };
+    setValue(`guests.${lead}.firstName`, profile.firstName, options);
+    setValue(`guests.${lead}.lastName`, profile.lastName, options);
+    if (profile.phone) setValue('contactPhone', profile.phone, options);
+  }
   return (
     <form
       noValidate
@@ -72,6 +90,16 @@ export function GuestDetailsForm({
       lang={locale}
       dir={dir}
     >
+      {profile && lead >= 0 ? (
+        <div className="space-y-2" lang="en">
+          <Button type="button" variant="outline" onClick={fillLeadGuest} disabled={pending}>
+            Use my saved details
+          </Button>
+          <p className="text-sm text-muted-foreground">
+            Fill the lead guest’s name{profile.phone ? ' and contact phone' : ''} from your account.
+          </p>
+        </div>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="contact-email" className="field-label">
@@ -194,7 +222,7 @@ export function GuestDetailsForm({
         </p>
       ) : null}
       <p className="text-sm text-muted-foreground">{copy.guests.guidance}</p>
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" disabled={pending || disabled}>
         {pending ? copy.guests.preparing : copy.guests.continue}
       </Button>
     </form>

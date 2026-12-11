@@ -1,0 +1,6 @@
+$kind: collection
+name: Hotel room catalogue
+description: Read the local property detail for a staging hotel with known room content. Override baseUrl and hotelId for another environment or property with room metadata.
+variables:
+  baseUrl: 'http://localhost:4000/api/v1'
+  hotelId: '1237162'

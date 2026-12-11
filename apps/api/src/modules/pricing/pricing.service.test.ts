@@ -42,6 +42,7 @@ describe('authoritative pricing', () => {
   it('rounds supplier decimals and markup using integer half-up arithmetic', () => {
     expect(currency.toMinorUnits('1.005', 'USD')).toBe(101);
     expect(currency.toMinorUnits('12.3455', 'KWD')).toBe(12346);
+    expect(currency.toMinorUnits('28.50', 'CNY')).toBe(2850);
     expect(currency.toMinorUnits('100.5', 'JPY')).toBe(101);
     expect(
       new MarkupService(

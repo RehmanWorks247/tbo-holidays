@@ -1,0 +1,107 @@
+.tools,
+.selected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+}
+.tools:empty {
+  display: none;
+}
+.tool,
+.selected button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.95rem;
+  border-radius: 30px;
+  border: 1px solid var(--border);
+  color: var(--foreground);
+  background: var(--card);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.tool:hover:not(:disabled),
+.selected button:hover {
+  border-color: var(--text-link);
+  color: var(--text-link);
+}
+.tool:disabled {
+  opacity: 0.65;
+}
+.clear,
+.link,
+.table a {
+  color: var(--text-link);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.hint {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+.selected button {
+  min-height: 2rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.dialog {
+  max-width: 56rem;
+}
+.dialog h2 {
+  padding-inline-end: 2.25rem;
+}
+.dialog p {
+  margin: 0.5rem 0 1rem;
+}
+.mapSelect {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.mapSelect select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--input);
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+.map {
+  width: 100%;
+  height: clamp(14rem, 47vh, 27rem);
+  margin: 1rem 0 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+}
+.placeName {
+  font-weight: 600;
+}
+.tableViewport {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  text-align: start;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.table td,
+.table th {
+  min-width: 9.5rem;
+  text-align: start;
+  vertical-align: top;
+  padding: 0.75rem;
+  border-block-end: 1px solid var(--border);
+}
+.table thead {
+  background: var(--muted);
+}
+.table tbody th {
+  width: 8rem;
+  min-width: 7rem;
+}

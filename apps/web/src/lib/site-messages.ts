@@ -6,13 +6,13 @@ import { westernMessages } from './site-messages-western';
 
 const english = {
   header: {
-    home: 'Best Holiday Packages home',
-    benefitsLabel: 'Why Best Holiday Packages',
+    home: 'Best Holidays home',
+    benefitsLabel: 'Why Best Holidays',
     benefitStay: 'A stay for every getaway',
     benefitPricing: 'Clear pricing',
     benefitTrip: 'Your trip, all in one place',
     savedInspiration: 'Saved inspiration',
-    manageBooking: 'Manage booking',
+    manageBooking: 'My trips',
     closeNavigation: 'Close navigation',
     openNavigation: 'Open navigation',
     mainNavigation: 'Main navigation',
@@ -120,12 +120,12 @@ const english = {
   },
   footer: {
     introduction: 'A little inspiration. A place you’ll love. Your next stay starts here.',
-    exploreLabel: 'Explore Best Holiday Packages',
+    exploreLabel: 'Explore Best Holidays',
     escape: 'Find your next escape',
     searchHotels: 'Search hotels',
-    tripLabel: 'Your Best Holiday Packages trip',
+    tripLabel: 'Your Best Holidays trip',
     trip: 'Your trip',
-    manageBooking: 'Manage your booking',
+    manageBooking: 'My trips',
     account: 'Your account',
     tagline: 'Your next stay, considered.',
   },

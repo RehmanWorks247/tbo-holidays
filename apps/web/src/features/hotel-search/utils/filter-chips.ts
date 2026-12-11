@@ -15,18 +15,28 @@ export function activeFilterChips(
       minimumFractionDigits: 0,
       maximumFractionDigits: 2,
     }).format(amount / 100);
+  const budgetBasis = filters.priceBasis === 'per-traveller' ? ' average per traveller' : '';
   if (filters.name) chips.push({ key: 'name', label: `Hotel: ${filters.name}` });
   if (filters.minPrice !== undefined)
-    chips.push({ key: 'minPrice', label: `From ${money(filters.minPrice)}` });
+    chips.push({ key: 'minPrice', label: `From ${money(filters.minPrice)}${budgetBasis}` });
   if (filters.maxPrice !== undefined)
-    chips.push({ key: 'maxPrice', label: `Up to ${money(filters.maxPrice)}` });
+    chips.push({ key: 'maxPrice', label: `Up to ${money(filters.maxPrice)}${budgetBasis}` });
   for (const value of filters.starRatings ?? [])
     chips.push({ key: 'starRatings', value, label: `${value} stars` });
   if (filters.minReviewScore !== undefined)
     chips.push({ key: 'minReviewScore', label: `Guest rating ${filters.minReviewScore}+` });
-  for (const key of ['facilities', 'mealTypes', 'propertyTypes', 'neighbourhoods'] as const) {
+  for (const key of [
+    'facilities',
+    'roomAmenities',
+    'mealTypes',
+    'propertyTypes',
+    'neighbourhoods',
+  ] as const) {
     for (const value of filters[key] ?? []) chips.push({ key, value, label: value });
   }
+  if (filters.transfersIncluded)
+    chips.push({ key: 'transfersIncluded', label: 'Transfers included' });
+  if (filters.specialOffers) chips.push({ key: 'specialOffers', label: 'Special offers' });
   if (filters.refundable !== undefined)
     chips.push({
       key: 'refundable',
@@ -53,6 +63,7 @@ export function removeFilterChip(
     next.starRatings = next.starRatings?.filter((value) => value !== chip.value);
   else if (
     chip.key === 'facilities' ||
+    chip.key === 'roomAmenities' ||
     chip.key === 'mealTypes' ||
     chip.key === 'propertyTypes' ||
     chip.key === 'neighbourhoods'

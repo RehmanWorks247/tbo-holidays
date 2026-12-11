@@ -1,477 +1,299 @@
 'use client';
 
-import { currencySchema, type HotelRate, hotelSearchRequestSchema } from '@hotel/contracts';
-import { useQuery } from '@tanstack/react-query';
 import {
-  ArrowLeft,
-  BedDouble,
-  CalendarDays,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Images,
-  MapPin,
-  ShieldCheck,
-  Sparkles,
-  Star,
-  Users,
-  Utensils,
-} from 'lucide-react';
-import Image from 'next/image';
-import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+  currencySchema,
+  dateOnlySchema,
+  type Hotel,
+  type HotelRate,
+  hotelSearchRequestSchema,
+} from '@hotel/contracts';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { RequestError } from '@/components/shared/request-error';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
-import { HotelSearchForm } from '@/features/hotel-search/components/hotel-search-form';
+import { publicEnvironment } from '@/config/env';
+import { HolidayDealNavigation } from '@/features/holidays/holiday-deal-navigation';
+import { HolidayHotelCard } from '@/features/holidays/holiday-hotel-card';
+import { HolidayRateCalendar, lowestRoomRate } from '@/features/holidays/holiday-rate-calendar';
+import {
+  editedHolidayDealParams,
+  holidayDealResultsParams,
+  holidayResultsHref,
+  initialHolidaySearchDraft,
+  readHolidayResults,
+} from '@/features/holidays/holiday-results-query';
+import { addNights } from '@/features/holidays/itinerary';
 import { useHotelSearch } from '@/features/hotel-search/queries/use-hotel-search';
 import { parseHotelSearch } from '@/features/hotel-search/utils/search-params';
-import { formatDate } from '@/lib/format-date';
-import { formatMoney } from '@/lib/format-money';
-import type { SiteLocale } from '@/lib/site-preferences';
+import { updateShoppingUrl, useShoppingParams } from '@/lib/use-shopping-params';
 import { useSitePreferences } from '@/providers/site-preferences-provider';
-import { usePageMessages } from '@/providers/use-page-messages';
 import { hotelsApi } from '@/services/api/hotels.api';
 
 import { hotelDetailsSearch } from '../utils/detail-search';
 import styles from './hotel-details.module.css';
+import { HotelStaySummary } from './hotel-stay-summary';
+import { HotelTabInformation } from './hotel-tab-information';
+import { HotelTabRooms } from './hotel-tab-rooms';
+import { type HotelTabStay, HotelTabStayEditor } from './hotel-tab-stay-editor';
 
-function displayCharge(amount: number, currency: string, locale: SiteLocale) {
-  const supported = currencySchema.safeParse(currency);
-  return supported.success
-    ? formatMoney({ totalAmount: amount, currency: supported.data }, locale)
-    : `${new Intl.NumberFormat(locale).format(amount)} minor units ${currency}`;
+function nightsBetween(start: string, end?: string) {
+  if (!end) return;
+  const nights = (Date.parse(end) - Date.parse(start)) / 86_400_000;
+  if (Number.isInteger(nights) && nights >= 1 && nights <= publicEnvironment.maxStayNights)
+    return nights;
 }
 
-function RateConditions({ rate, locale }: { rate: HotelRate; locale: SiteLocale }) {
-  const terms = rate.terms;
-  const policies = rate.cancellationPolicies ?? [];
-  if (!terms && !policies.length) return null;
-  return (
-    <details className={styles.conditions} lang="en">
-      <summary>Rate details & cancellation policy</summary>
-      <div className={styles.conditionContent}>
-        {terms?.inclusion ? (
-          <p lang="und" dir="auto">
-            {terms.inclusion}
-          </p>
-        ) : null}
-        {terms?.roomNames.length && terms.roomNames.length > 1 ? (
-          <p lang="und" dir="auto">
-            {terms.roomNames.join(' · ')}
-          </p>
-        ) : null}
-        {terms?.rateConditions.length ? (
-          <ul>
-            {terms.rateConditions.map((condition, index) => (
-              <li key={index} lang="und" dir="auto">
-                {condition}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {terms?.supplements.map((charge, index) => (
-          <p key={index}>
-            <strong>
-              {charge.payment === 'at-property'
-                ? 'Payable at the property: '
-                : 'Included in the rate: '}
-            </strong>
-            <span lang="und" dir="auto">
-              {charge.description}
-            </span>{' '}
-            — {displayCharge(charge.amount, charge.currency, locale)}
-            {charge.roomIndex !== undefined ? ` · Room ${charge.roomIndex + 1}` : ''}
-          </p>
-        ))}
-        {policies.length ? (
-          <div className={styles.policies}>
-            <strong>Cancellation charges</strong>
-            {policies.map((policy, index) => (
-              <p key={index}>
-                From{' '}
-                {new Intl.DateTimeFormat(locale, {
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
-                  timeZone: 'UTC',
-                }).format(new Date(`${policy.from}Z`))}{' '}
-                (property local time):{' '}
-                {policy.chargeType === 'fixed'
-                  ? displayCharge(policy.amount, policy.currency, locale)
-                  : `${new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 }).format(policy.percentageBasisPoints / 10000)} penalty`}
-                {policy.roomIndex !== undefined ? ` · Room ${policy.roomIndex + 1}` : ''}
-              </p>
-            ))}
-          </div>
-        ) : null}
-      </div>
-    </details>
-  );
-}
-
-export function HotelDetails({ hotelId }: { hotelId: string }) {
-  const {
-    messages: { results: messages },
-    locale,
-    t,
-  } = usePageMessages();
-  const { currency } = useSitePreferences();
-  const params = useSearchParams();
-  const [galleryOpen, setGalleryOpen] = useState(false);
-  const [photoIndex, setPhotoIndex] = useState(0);
+export function HotelDetails({ hotelId, initialHotel }: { hotelId: string; initialHotel?: Hotel }) {
   const details = useQuery({
     queryKey: ['hotel', hotelId],
+    initialData: initialHotel,
+    initialDataUpdatedAt:
+      initialHotel?.source === 'live' && !initialHotel.roomTypes ? 0 : undefined,
     queryFn: ({ signal }) => hotelsApi.details(hotelId, signal),
     staleTime: 5 * 60_000,
   });
-  const request =
-    details.data?.source === 'mock'
-      ? parseHotelSearch(params, 'mock', currency)
-      : parseHotelSearch(params);
-  const search = useHotelSearch(hotelDetailsSearch(request, details.data));
-  const result = search.data?.hotels.find(({ hotel }) => hotel.id === hotelId);
-  if (details.isPending)
+  if (details.error && !details.data)
     return (
-      <div role="status" aria-label={messages.loadingHotel}>
-        <Skeleton className="h-96 rounded-2xl" />
+      <div role="alert">
+        <RequestError error={details.error} />
+        <button onClick={() => void details.refetch()}>Try again</button>
       </div>
     );
-  if (details.error) return <RequestError error={details.error} />;
-  const hotel = details.data;
-  const isMock = hotel.source === 'mock' || search.data?.metadata?.source === 'mock';
-  const fullSearch = hotelSearchRequestSchema.safeParse(request);
-  const stay =
-    (isMock ? search.data?.metadata?.previewStay : undefined) ??
-    (fullSearch.success ? fullSearch.data : null);
-  const hasSampleStay = isMock && (!request?.checkIn || !request.checkOut || !request.rooms);
-  const photos = hotel.images;
-  const selectedPhoto = photos[photoIndex] ?? photos[0];
-  const lowestRate = result?.rates.reduce<HotelRate | undefined>(
-    (lowest, rate) =>
-      !lowest || rate.price.totalAmount < lowest.price.totalAmount ? rate : lowest,
-    undefined,
-  );
-  const openGallery = (index: number) => {
-    setPhotoIndex(index);
-    setGalleryOpen(true);
+  if (!details.data) return <Skeleton className="h-96" aria-label="Loading hotel details" />;
+  return <HotelStay key={hotelId} hotel={details.data} />;
+}
+
+function HotelStay({ hotel }: { hotel: Hotel }) {
+  const params = useShoppingParams();
+  const { currency, hotelRateCurrency, locale, acceptHotelRateCurrency } = useSitePreferences();
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const hotelPath = '/hotels/' + encodeURIComponent(hotel.id);
+  const carried = new URLSearchParams(params.get('fromHolidays') ?? '');
+  const selectedCurrency = currencySchema.safeParse(params.get('currency')).data ?? currency;
+  const partial = parseHotelSearch(params, 'mock', selectedCurrency);
+  const mock = hotel.source === 'mock';
+  const guestMarket =
+    hotelSearchRequestSchema.shape.nationality.safeParse(
+      params.get('nationality') ?? carried.get('dealNationality') ?? carried.get('nationality'),
+    ).data ?? 'GB';
+  const originalCheckIn = dateOnlySchema.safeParse(params.get('checkIn')).data;
+  const checkIn =
+    originalCheckIn && originalCheckIn >= today && originalCheckIn < '9999-01-01'
+      ? originalCheckIn
+      : addNights(today, 1);
+  const nights = nightsBetween(checkIn, partial?.checkOut) ?? 1;
+  const request = mock
+    ? partial
+    : (hotelSearchRequestSchema.safeParse({
+        destination: partial?.destination || hotel.id,
+        hotelId: hotel.id,
+        checkIn,
+        checkOut: addNights(checkIn, nights),
+        rooms: partial?.rooms ?? [{ adults: 2, childrenAges: [] }],
+        nationality: guestMarket,
+        currency: hotelRateCurrency ?? selectedCurrency,
+      }).data ?? null);
+  const search = useHotelSearch(hotelDetailsSearch(request, hotel));
+  const result = search.data?.hotels.find((row) => row.hotel.id === hotel.id);
+  const rates = search.error || search.isPlaceholderData ? [] : (result?.rates ?? []);
+  const liveRequest = mock ? undefined : hotelSearchRequestSchema.safeParse(request).data;
+  const sample = mock || search.data?.metadata?.source === 'mock';
+  const sampleStay = mock ? search.data?.metadata?.previewStay : undefined;
+  const stay: HotelTabStay = {
+    checkIn: sampleStay?.checkIn ?? checkIn,
+    nights: sampleStay
+      ? (nightsBetween(sampleStay.checkIn, sampleStay.checkOut) ?? nights)
+      : nights,
+    rooms: sampleStay?.rooms ??
+      request?.rooms ??
+      partial?.rooms ?? [{ adults: 2, childrenAges: [] }],
+    board: params.get('board') ?? carried.get('dealBoard') ?? '',
   };
-  const changePhoto = (direction: number) =>
-    setPhotoIndex((current) => (current + direction + photos.length) % photos.length);
-  const backQuery = params.toString();
-  const backHref = backQuery ? `/hotels?${backQuery}` : '/hotels';
+  const pathFor = (query: URLSearchParams) => hotelPath + (query.size ? '?' + query : '');
+  const returnParams = new URLSearchParams(params);
+  if (
+    !mock &&
+    request &&
+    (!originalCheckIn || !partial?.checkOut || !partial.rooms || !partial.nationality)
+  ) {
+    returnParams.set('hotelId', hotel.id);
+    returnParams.set('destination', request.destination ?? hotel.id);
+    returnParams.set('checkIn', stay.checkIn);
+    returnParams.set('checkOut', addNights(stay.checkIn, stay.nights));
+    returnParams.set('rooms', JSON.stringify(stay.rooms));
+    returnParams.set('nationality', guestMarket);
+    returnParams.set('currency', request.currency);
+  }
+  const returnTo = pathFor(returnParams);
+  const boardOptions = [
+    ...new Set(rates.flatMap((rate) => (rate.mealType ? [rate.mealType] : []))),
+  ];
+
+  function flightQuery(
+    next: HotelTabStay,
+    refresh: boolean,
+    nationality: string,
+    rate?: HotelRate,
+  ) {
+    const base = carried.size
+      ? readHolidayResults(holidayDealResultsParams(carried).dealQuery).draft
+      : initialHolidaySearchDraft();
+    const draft = {
+      ...base,
+      destination: request?.destination || (mock ? (hotel.city ?? hotel.name) : hotel.id),
+      destinationLabel: hotel.city || base.destinationLabel,
+      destinationCountryCode: hotel.countryCode || base.destinationCountryCode,
+      airport: carried.size ? base.airport : ('ANY' as const),
+      checkIn: next.checkIn,
+      checkOut: addNights(next.checkIn, next.nights),
+      departureMonth: undefined,
+      flexibility: 0 as const,
+      rooms: next.rooms,
+      nights: next.nights,
+    };
+    let query = carried.size
+      ? new URLSearchParams(carried)
+      : new URLSearchParams(holidayResultsHref(draft).split('?')[1]);
+    if (refresh) query = editedHolidayDealParams(query, draft);
+    if (next.board) query.set('dealBoard', next.board);
+    else query.delete('dealBoard');
+    if (rate) query.set('dealRoom', rate.rateId);
+    else if (next.board !== stay.board || nationality !== guestMarket) query.delete('dealRoom');
+    query.set('dealNationality', nationality);
+    query.set('dealCurrency', request?.currency ?? selectedCurrency);
+    return query;
+  }
+
+  function packageHref(rate?: HotelRate) {
+    const query = flightQuery(stay, false, guestMarket, rate);
+    if (mock) return '/holidays?' + query;
+    return '/holidays/' + encodeURIComponent(hotel.id) + '?' + query;
+  }
+  function apply(next: HotelTabStay, nationality = guestMarket) {
+    const changedStay =
+      next.checkIn !== stay.checkIn ||
+      next.nights !== stay.nights ||
+      JSON.stringify(next.rooms) !== JSON.stringify(stay.rooms);
+    const updated = new URLSearchParams(params);
+    updated.set('hotelId', hotel.id);
+    updated.set(
+      'destination',
+      partial?.destination || (mock ? (hotel.city ?? hotel.name) : hotel.id),
+    );
+    updated.set('checkIn', next.checkIn);
+    updated.set('checkOut', addNights(next.checkIn, next.nights));
+    updated.set('rooms', JSON.stringify(next.rooms));
+    updated.set('nationality', nationality);
+    updated.set('currency', request?.currency ?? selectedCurrency);
+    if (next.board) updated.set('board', next.board);
+    else updated.delete('board');
+    if (carried.size)
+      updated.set('fromHolidays', flightQuery(next, changedStay, nationality).toString());
+    updateShoppingUrl(pathFor(updated));
+  }
+  const backQuery = new URLSearchParams(params);
+  for (const key of ['board', 'fromHolidays', 'fromHolidayDeal']) backQuery.delete(key);
+  const resultsHref = carried.size
+    ? '/holidays?' + holidayDealResultsParams(carried).resultsQuery
+    : '/hotels' + (backQuery.size ? '?' + backQuery : '');
   return (
-    <div className={styles.page}>
-      <Link href={backHref} className={styles.back} lang="en">
-        <ArrowLeft size={17} aria-hidden="true" /> Back to hotel results
-      </Link>
-      {isMock ? (
-        <p className={styles.mockNote} lang="en">
-          <Sparkles size={15} aria-hidden="true" /> Sample hotel · Illustrative photos and guest
-          ratings · Booking unavailable
-        </p>
-      ) : null}
-      <header className={styles.heading}>
-        <div>
-          <div
-            className={styles.stars}
-            aria-label={t(messages.hotelStars, { count: String(hotel.starRating ?? 0) })}
-          >
-            {Array.from({ length: Math.floor(hotel.starRating ?? 0) }, (_, index) => (
-              <Star key={index} size={16} fill="currentColor" aria-hidden="true" />
-            ))}
-            {hotel.propertyType ? (
-              <span lang="und" dir="auto">
-                {hotel.propertyType}
-              </span>
-            ) : null}
-          </div>
-          <h1 lang="und" dir="auto" translate="no">
-            {hotel.name}
-          </h1>
-          <p className={styles.location} lang="und" dir="auto">
-            <MapPin size={17} aria-hidden="true" />{' '}
-            {[hotel.address, hotel.neighbourhood, hotel.city, hotel.countryCode]
-              .filter(Boolean)
-              .join(', ')}
-          </p>
-        </div>
-        {hotel.reviewScore !== undefined ? (
-          <div className={styles.review} lang="en">
-            <strong>
-              {new Intl.NumberFormat(locale, { minimumFractionDigits: 1 }).format(
-                hotel.reviewScore,
-              )}
-            </strong>
-            <div>
-              <b>
-                {hotel.reviewScore >= 9
-                  ? 'Exceptional'
-                  : hotel.reviewScore >= 8
-                    ? 'Very good'
-                    : 'Good'}
-              </b>
-              <span>
-                {new Intl.NumberFormat(locale).format(hotel.reviewCount ?? 0)}{' '}
-                {isMock ? 'sample reviews' : 'reviews'}
-              </span>
-            </div>
-          </div>
-        ) : null}
-      </header>
-
-      {photos.length ? (
-        <div className={styles.gallery}>
-          {photos.slice(0, 3).map((photo, index) => (
-            <button
-              type="button"
-              key={`${photo}-${index}`}
-              className={index === 0 ? styles.mainPhoto : styles.sidePhoto}
-              onClick={() => openGallery(index)}
-              aria-label={`View photo ${index + 1} of ${hotel.name}`}
-              lang="en"
-            >
-              <Image
-                src={photo}
-                alt={`${isMock ? 'Illustrative hotel photo' : hotel.name} ${index + 1}`}
-                fill
-                sizes={
-                  index === 0 ? '(max-width: 640px) 100vw, 65vw' : '(max-width: 640px) 50vw, 32vw'
-                }
-                className={styles.photo}
-                priority={index === 0}
-                unoptimized={!photo.startsWith('/images/')}
-              />
-              {index === Math.min(2, photos.length - 1) ? (
-                <span className={styles.photoCount}>
-                  <Images size={17} aria-hidden="true" /> View all {photos.length} photos
-                </span>
-              ) : null}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className={styles.noPhoto}>
-          <BedDouble size={48} aria-hidden="true" />
-          <span lang="en">Hotel photos coming soon</span>
-        </div>
-      )}
-
-      <nav className={styles.tabs} aria-label="Hotel sections" lang="en">
-        <a href="#overview">Overview</a>
-        <a href="#facilities">Facilities</a>
-        <a href="#rooms">Rooms & rates</a>
-      </nav>
-      <div className={styles.overviewLayout}>
-        <div>
-          <section id="overview" className={styles.section}>
-            <h2 lang="en">A little about this hotel</h2>
-            <p className={styles.description} lang="und" dir="auto" translate="no">
-              {hotel.description ?? messages.hotelInformationFallback}
-            </p>
-            {hotel.badges?.length ? (
-              <div className={styles.badges}>
-                {hotel.badges.map((badge) => (
-                  <span key={badge} lang="und">
-                    <Check size={15} aria-hidden="true" />
-                    {badge}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-          </section>
-          {hotel.facilities.length ? (
-            <section id="facilities" className={styles.section}>
-              <h2 lang="en">Everything for a great stay</h2>
-              <ul className={styles.facilities}>
-                {hotel.facilities.map((facility) => (
-                  <li key={facility} lang="und" dir="auto">
-                    <Check size={19} aria-hidden="true" />
-                    {facility}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-        </div>
-        <aside className={styles.stayCard}>
-          <h2 lang="en">{hasSampleStay ? 'Sample stay' : 'Your stay'}</h2>
-          {stay ? (
-            <>
-              <p>
-                <CalendarDays size={19} aria-hidden="true" />
-                {formatDate(stay.checkIn, locale)} – {formatDate(stay.checkOut, locale)}
-              </p>
-              <p lang="en">
-                <Users size={19} aria-hidden="true" />
-                {stay.rooms.reduce(
-                  (total, room) => total + room.adults + room.childrenAges.length,
-                  0,
-                )}{' '}
-                guests · {stay.rooms.length} {stay.rooms.length === 1 ? 'room' : 'rooms'}
-              </p>
-            </>
-          ) : (
-            <p lang={isMock ? 'en' : undefined}>
-              {isMock
-                ? 'Sample stay details will appear with the rates.'
-                : messages.chooseDatesAndGuests}
-            </p>
-          )}
-          {lowestRate ? (
-            <div className={styles.stayPrice}>
-              <span lang={isMock ? 'en' : undefined}>
-                {isMock ? 'Sample stay from' : messages.fullStayFrom}
-              </span>
-              <strong>{formatMoney(lowestRate.price, locale)}</strong>
-              <span lang="en">
-                {isMock ? 'Sample total for all guests' : 'Total for all guests'}
-              </span>
-            </div>
-          ) : null}
-          <Button asChild className="w-full">
-            <a href="#rooms">{messages.viewRooms}</a>
-          </Button>
-          <p className={styles.stayFootnote} lang="en">
-            <ShieldCheck size={16} aria-hidden="true" />
-            {isMock
-              ? 'Explore rooms and sample rates below'
-              : 'Rates and terms confirmed at recheck'}
-          </p>
-        </aside>
-      </div>
-      <section id="rooms" className={styles.rooms}>
-        <div className={styles.roomHeading}>
-          <h2 lang={hasSampleStay ? 'en' : undefined}>
-            {hasSampleStay ? 'Sample rooms & rates' : messages.roomsForStay}
-          </h2>
-          {request ? (
-            <Link href={backHref} lang="en">
-              Change search
-            </Link>
-          ) : null}
-        </div>
-        {!request ? (
-          <Card className="space-y-4">
-            <p>{messages.chooseDatesAndGuests}</p>
-            <HotelSearchForm
-              initialSearch={{
-                ...parseHotelSearch(params, 'mock', currency),
-                destination: hotel.city ?? params.get('destination') ?? '',
-                hotelId: hotel.id,
-                currency,
-              }}
+    <div className={styles.page} data-hotel-results lang="en">
+      <div className={styles.inner}>
+        <HolidayDealNavigation
+          resultsHref={resultsHref}
+          packageHref={packageHref()}
+          backLabel={carried.size ? 'Back to holiday results' : 'Back to hotel results'}
+        />
+        <div className={styles.columns} data-live={(!!liveRequest && !sample) || undefined}>
+          <div className={styles.rail}>
+            <HolidayHotelCard hotel={hotel} locale={locale} inlineInformation />
+            <HotelTabStayEditor
+              {...stay}
+              today={today}
+              boardOptions={boardOptions}
+              onChange={apply}
             />
-          </Card>
-        ) : null}
-        {request && search.isPending ? (
-          <div role="status" aria-label={messages.loadingRooms}>
-            <Skeleton className="h-48 rounded-xl" />
+            {!mock && (
+              <details className={styles.market} key={guestMarket}>
+                <summary>
+                  Rates for {new Intl.DisplayNames([locale], { type: 'region' }).of(guestMarket)}{' '}
+                  guests · Change
+                </summary>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const nationality = String(new FormData(event.currentTarget).get('nationality'))
+                      .trim()
+                      .toUpperCase();
+                    if (hotelSearchRequestSchema.shape.nationality.safeParse(nationality).success)
+                      apply(stay, nationality);
+                  }}
+                >
+                  <label>
+                    Lead guest nationality{' '}
+                    <input
+                      name="nationality"
+                      defaultValue={guestMarket}
+                      maxLength={2}
+                      pattern="[a-zA-Z]{2}"
+                      required
+                    />
+                  </label>
+                  <button>Update rates</button>
+                </form>
+              </details>
+            )}
           </div>
-        ) : null}
-        {search.error ? <RequestError error={search.error} /> : null}
-        {result?.rates.map((rate) => (
-          <article key={rate.rateId} className={styles.roomCard}>
-            <div className={styles.roomInfo}>
-              <h3 lang="und" dir="auto" translate="no">
-                <BedDouble size={22} aria-hidden="true" />
-                {rate.roomName}
-              </h3>
-              <p>
-                <Utensils size={16} aria-hidden="true" />
-                {rate.mealType ? (
-                  <span lang="und" dir="auto">
-                    {rate.mealType}
-                  </span>
-                ) : (
-                  messages.mealDetailsAtRecheck
-                )}
-              </p>
-              <p className={rate.refundable ? styles.refundable : undefined}>
-                <ShieldCheck size={16} aria-hidden="true" />
-                {rate.refundable ? messages.refundableRate : messages.nonRefundableRate}
-              </p>
-              {rate.terms?.amenities.length ? (
-                <div className={styles.roomAmenities}>
-                  {rate.terms.amenities.map((amenity) => (
-                    <span key={amenity} lang="und">
-                      {amenity}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-              <RateConditions rate={rate} locale={locale} />
-            </div>
-            <div className={styles.roomPrice}>
-              <strong>{formatMoney(rate.price, locale)}</strong>
-              <span lang="en">{isMock ? 'Sample total · all guests' : messages.stayTotal}</span>
-              {isMock ? (
-                <Button disabled lang="en">
-                  Sample rate — booking unavailable
-                </Button>
-              ) : (
-                <Button asChild>
-                  <Link href={`/checkout?rateId=${encodeURIComponent(rate.rateId)}`}>
-                    {messages.selectRoom}
-                  </Link>
-                </Button>
-              )}
-            </div>
-          </article>
-        ))}
-        {search.data && !result?.rates.length ? <Card>{messages.noRooms}</Card> : null}
-      </section>
-      <p className={styles.contentNote}>{messages.originalHotelContent}</p>
-      <Dialog open={galleryOpen} onOpenChange={setGalleryOpen}>
-        <DialogContent className={styles.galleryDialog}>
-          <DialogTitle lang="und" dir="auto">
-            {hotel.name}
-          </DialogTitle>
-          <DialogDescription lang="en">
-            {isMock
-              ? 'Illustrative stock photography for this sample hotel.'
-              : 'Hotel photo gallery.'}
-          </DialogDescription>
-          {selectedPhoto ? (
-            <div className={styles.enlargedPhoto}>
-              <Image
-                src={selectedPhoto}
-                alt={`${isMock ? 'Illustrative hotel photo' : hotel.name} ${photoIndex + 1}`}
-                fill
-                sizes="90vw"
-                className={styles.photo}
-                unoptimized={!selectedPhoto.startsWith('/images/')}
+          {liveRequest && !sample && (
+            <>
+              <HolidayRateCalendar
+                key={stay.checkIn.slice(0, 7)}
+                day={stay.checkIn}
+                checkIn={stay.checkIn}
+                nights={stay.nights}
+                today={today}
+                selectedRate={lowestRoomRate(rates, stay.board)}
+                selectedChecked={search.isSuccess && !search.isPlaceholderData}
+                search={liveRequest}
+                suggested={false}
+                board={stay.board}
+                locale={locale}
+                onSelect={(day) => {
+                  if (day !== stay.checkIn) apply({ ...stay, checkIn: day });
+                }}
               />
-            </div>
-          ) : null}
-          <div className={styles.galleryControls} lang="en">
-            <Button
-              variant="outline"
-              className="size-10 p-0"
-              aria-label="Previous photo"
-              onClick={() => changePhoto(-1)}
-              disabled={photos.length < 2}
-            >
-              <ChevronLeft size={20} />
-            </Button>
-            <span aria-live="polite">
-              {photoIndex + 1} / {photos.length}
-            </span>
-            <Button
-              variant="outline"
-              className="size-10 p-0"
-              aria-label="Next photo"
-              onClick={() => changePhoto(1)}
-              disabled={photos.length < 2}
-            >
-              <ChevronRight size={20} />
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+              <HotelStaySummary
+                key={returnTo}
+                initialRateId={carried.get('dealRoom') ?? undefined}
+                hotel={hotel}
+                stay={stay}
+                rates={rates}
+                loading={search.isFetching}
+                error={search.error}
+                returnTo={returnTo}
+                onRetry={() => void search.refetch()}
+              />
+            </>
+          )}
+          <HotelTabRooms
+            {...stay}
+            hotel={hotel}
+            rates={rates}
+            checkOut={addNights(stay.checkIn, stay.nights)}
+            nationality={guestMarket}
+            loading={search.isPending && !!request}
+            error={search.error}
+            isMock={mock || search.data?.metadata?.source === 'mock'}
+            onRetry={() => void search.refetch()}
+            onNationality={(code) => apply(stay, code)}
+            returnTo={returnTo}
+            addFlightsHref={packageHref}
+            onAcceptCurrency={acceptHotelRateCurrency}
+          />
+        </div>
+      </div>
+      <HotelTabInformation hotel={hotel} locale={locale} />
     </div>
   );
 }

@@ -45,7 +45,7 @@ export const catalanPage: PageMessages = {
       farawayAction: 'Descobreix destinacions llunyanes',
     },
     benefits: {
-      label: 'Per què Best Holiday Packages',
+      label: 'Per què Best Holidays',
       title: 'Una mica més per estimar',
       getawayTitle: 'Troba la teva escapada ideal',
       getawayDescription: 'De dies de platja a estades urbanes',
@@ -321,8 +321,8 @@ export const catalanPage: PageMessages = {
   },
   app: {
     skipContent: 'Ves al contingut',
-    pageTitle: 'Best Holiday Packages · Troba la teva propera estada',
-    pageDescription: 'Descobreix la propera destinació i troba un hotel amb Best Holiday Packages.',
+    pageTitle: 'Best Holidays · Troba la teva propera estada',
+    pageDescription: 'Descobreix la propera destinació i troba un hotel amb Best Holidays.',
     languageDescription: 'Tria l’idioma del web, incloses les pàgines de cerca i reserva.',
     accountTitle: 'El meu compte',
     accountDescription: 'Tingues a punt les dades de contacte per a la propera estada.',

@@ -52,6 +52,34 @@ describe('API boundary', () => {
       code: 'INVALID_RESPONSE',
     });
   });
+  it.each([
+    ['SUPPLIER_CURRENCY_MISMATCH', 'GBP', 422, 'GBP'],
+    ['SUPPLIER_CURRENCY_MISMATCH', 'CHF', 422, undefined],
+    ['SUPPLIER_CURRENCY_MISMATCH', 'GBP', 500, undefined],
+    ['UNSUPPORTED_CURRENCY', 'GBP', 422, undefined],
+  ])(
+    'accepts a checkout currency only from a currency mismatch',
+    async (code, availableCurrency, status, expected) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue(
+          new Response(
+            JSON.stringify({
+              code,
+              message: 'Cannot price this stay in the requested currency.',
+              details: { availableCurrency, unexpected: 'private' },
+            }),
+            { status: Number(status) },
+          ),
+        ),
+      );
+      const error = await apiRequest('/hotels/search', z.unknown()).catch(
+        (caught: unknown) => caught,
+      );
+      expect(error).toMatchObject({ code, availableCurrency: expected });
+      expect(error).not.toHaveProperty('details');
+    },
+  );
   it('fails closed when a signed-in token is unavailable', async () => {
     await expect(requireSessionToken(async () => null)).rejects.toMatchObject({
       code: 'UNAUTHENTICATED',

@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import { CurrencyService } from '../../pricing/currency.service';
-import { tboCatalogResponseSchema, tboRoomSchema } from '../dto/tbo.schemas';
-import { mapCatalogHotel, mapHotelDetails, mapHotelRate } from './tbo-hotel.mapper';
+import {
+  tboCatalogResponseSchema,
+  tboDetailsResponseSchema,
+  tboRoomSchema,
+} from '../dto/tbo.schemas';
+import {
+  mapCatalogHotel,
+  mapCityCatalog,
+  mapHotelDetails,
+  mapHotelRate,
+  mapHotelRoomTypes,
+} from './tbo-hotel.mapper';
 
 describe('TBO boundary mapping', () => {
   it('normalizes tax-inclusive totals and strips unknown supplier fields', () => {
@@ -25,6 +35,98 @@ describe('TBO boundary mapping', () => {
     expect(rate.roomName).toBe('Double room');
     expect(rate).not.toHaveProperty('PrivateField');
     expect(rate).not.toHaveProperty('BookingCode');
+  });
+
+  it('joins ordered offer rooms to sanitized static descriptions using hotel-specific opaque keys', () => {
+    const detail = tboDetailsResponseSchema.parse({
+      Status: { Code: 200 },
+      HotelDetails: [
+        {
+          HotelCode: '123',
+          HotelName: 'Property',
+          RoomDetails: [
+            {
+              RoomId: 78,
+              RoomName: 'Double',
+              RoomDescription: '<p>Balcony &amp; sea</p>',
+              RoomSize: '32 m²',
+              imageURL: [
+                'javascript:example()',
+                'https://example.com/photo',
+                'https://secret@example.com/private',
+                'https://example.com/photo',
+              ],
+            },
+            { RoomId: '66', RoomName: 'Double', RoomSize: '0 ft' },
+            { RoomId: 0, RoomName: 'Missing ID' },
+            { RoomId: '7', RoomName: 'Disputed' },
+            { RoomId: 7, RoomName: 'Other' },
+            { RoomName: 'Incomplete' },
+          ],
+        },
+      ],
+    }).HotelDetails[0]!;
+    const rooms = mapHotelRoomTypes(detail);
+    expect(rooms).toEqual([
+      {
+        key: expect.stringMatching(/^[a-f0-9]{32}$/),
+        name: 'Double',
+        images: ['https://example.com/photo'],
+        description: 'Balcony & sea',
+        size: '32 m²',
+      },
+      { key: expect.stringMatching(/^[a-f0-9]{32}$/), name: 'Double', images: [] },
+    ]);
+    expect(rooms[0]!.key).not.toBe(rooms[1]!.key);
+    const rate = { Name: ['Double', 'Double'], BookingCode: 'fixture', TotalFare: 10, TotalTax: 1 };
+    const mapped = (RoomID: string[], hotelId = '123') =>
+      mapHotelRate({ ...rate, RoomID }, hotelId, 'USD', new CurrencyService());
+    expect(mapped(['66', '078']).roomTypeKeys).toEqual([rooms[1]!.key, rooms[0]!.key]);
+    expect(mapped(['66', '78'], '124').roomTypeKeys).not.toEqual(mapped(['66', '78']).roomTypeKeys);
+    expect(mapped(['0', '78']).roomTypeKeys).toBeUndefined();
+    expect(mapHotelRate(rate, '123', 'USD', new CurrencyService()).roomTypeKeys).toBeUndefined();
+  });
+
+  it('exposes validated property coordinates and retains known coordinates when details omit them', () => {
+    const base = { HotelCode: '12', HotelName: 'By the river' };
+    const hotel = mapCatalogHotel({ ...base, Map: ' -0.125 | +51.508 ' });
+    expect(hotel).toMatchObject({ latitude: -0.125, longitude: 51.508 });
+    expect(mapHotelDetails(base, hotel)).toMatchObject({ latitude: -0.125, longitude: 51.508 });
+    for (const Map of ['', '|12', '22|', '91|0', '0|-181', '53.2,12.1']) {
+      expect(mapCatalogHotel({ ...base, Map })).not.toHaveProperty('latitude');
+    }
+  });
+
+  it('uses the requested city for sparse catalogue rows and preserves unnamed IDs for cleanup', () => {
+    const payload = tboCatalogResponseSchema.parse({
+      Status: { Code: 200 },
+      Hotels: [
+        {
+          HotelCode: '1',
+          HotelName: 'Central',
+          CountryCode: 'sa',
+          HotelRating: 'All',
+          Latitude: '21.42',
+          Longitude: 39.82,
+        },
+        { HotelCode: '2', HotelName: 'Garden', CountryCode: '', Latitude: '91', Longitude: 12 },
+        { HotelCode: '3', CountryCode: '' },
+      ],
+    });
+    const destination = { id: '100', name: 'Makkah', countryCode: 'SA' };
+    const result = mapCityCatalog(payload.Hotels, destination);
+    expect(result.unnamedHotelIds).toEqual(['3']);
+    expect(result.hotels).toHaveLength(2);
+    expect(result.hotels[0]).toMatchObject({
+      city: 'Makkah',
+      countryCode: 'SA',
+      latitude: 21.42,
+      longitude: 39.82,
+    });
+    expect(result.hotels[0]).not.toHaveProperty('starRating');
+    expect(result.hotels[1]).toMatchObject({ city: 'Makkah', countryCode: 'SA' });
+    expect(result.hotels[1]).not.toHaveProperty('latitude');
+    expect(() => mapCityCatalog([...payload.Hotels, { HotelCode: '3' }], destination)).toThrow();
   });
 
   it('rejects contradictory supplier tax totals', () => {
@@ -190,6 +292,36 @@ describe('TBO boundary mapping', () => {
       rateConditions: [],
       supplements: [],
     });
+  });
+
+  it('keeps a Swiss property levy in CHF alongside the USD room rate', () => {
+    const room = tboRoomSchema.parse({
+      Name: ['Double room'],
+      BookingCode: 'synthetic-swiss-room',
+      TotalFare: '200',
+      TotalTax: '20',
+      Supplements: [
+        { Type: 'AtProperty', Description: 'Local levy', Price: '14', Currency: 'CHF' },
+      ],
+    });
+    const rate = mapHotelRate(room, '100', 'USD', new CurrencyService());
+    expect(rate.price).toMatchObject({ currency: 'USD', baseAmount: 18000, taxAmount: 2000 });
+    expect(rate.terms?.supplements).toEqual([
+      { description: 'Local levy', payment: 'at-property', amount: 1400, currency: 'CHF' },
+    ]);
+    expect(() =>
+      mapHotelRate(
+        {
+          ...room,
+          Supplements: [
+            { Type: 'AtProperty', Description: 'Local levy', Price: '14', Currency: 'XXX' },
+          ],
+        },
+        '100',
+        'USD',
+        new CurrencyService(),
+      ),
+    ).toThrow('currency is not supported');
   });
 
   it('rejects unsupported supplement currency instead of losing a mandatory charge', () => {

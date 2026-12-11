@@ -1,11 +1,10 @@
 import '@/styles/globals.css';
 
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 
 import { PageLanguage } from '@/components/shared/page-language';
-import { SiteFooter } from '@/components/shared/site-footer';
-import { SiteHeader } from '@/components/shared/site-header';
 import { ThemeProvider } from '@/components/shared/theme-provider';
 import { getServerEnvironment } from '@/config/server-env';
 import { loadClerkLocale } from '@/features/authentication/clerk-locales';
@@ -19,14 +18,15 @@ export async function generateMetadata(): Promise<Metadata> {
   const locale = await getRequestLocale();
   const { app } = pageMessages[locale];
   return {
-    title: { default: app.pageTitle, template: '%s · Best Holiday Packages' },
-    applicationName: 'Best Holiday Packages',
+    title: { default: app.pageTitle, template: '%s · Best Holidays' },
+    applicationName: 'Best Holidays',
     description: app.pageDescription,
   };
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const { authEnabled } = getServerEnvironment();
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   const locale = await getRequestLocale();
   const initialLocalization = authEnabled ? await loadClerkLocale(locale) : undefined;
   return (
@@ -36,16 +36,16 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       suppressHydrationWarning
     >
       <body>
-        <ThemeProvider>
+        <ThemeProvider nonce={nonce}>
           <SitePreferencesProvider initialLocale={locale}>
-            <AppProviders authEnabled={authEnabled} initialLocalization={initialLocalization}>
+            <AppProviders
+              authEnabled={authEnabled}
+              initialLocalization={initialLocalization}
+              nonce={nonce}
+            >
               <HolidayInspirationProvider>
                 <PageLanguage />
-                <SiteHeader />
-                <main id="main-content" className="site-main">
-                  {children}
-                </main>
-                <SiteFooter />
+                {children}
               </HolidayInspirationProvider>
             </AppProviders>
           </SitePreferencesProvider>

@@ -3,7 +3,9 @@ import { ConfigService } from '@nestjs/config';
 
 import { DomainError } from '../../common/errors/domain-error';
 import type { Environment } from '../../config/environment';
-import { tboStatusSchema } from './dto/tbo.schemas';
+import { tboEmptyHotelCatalogSchema, tboStatusSchema } from './dto/tbo.schemas';
+import { tboEmptyCitiesResponseSchema } from './dto/tbo-catalog.schemas';
+import { readSupplierJson } from './tbo-response';
 
 const readOperations = [
   'Search',
@@ -83,6 +85,7 @@ export class TboClient {
     operation: TboReadOperation,
     body: Record<string, unknown>,
     deadline?: number,
+    options?: { retry: false },
   ): Promise<unknown> {
     if (!readOperations.includes(operation)) {
       throw new DomainError(
@@ -91,7 +94,11 @@ export class TboClient {
         500,
       );
     }
-    const baseUrl = this.config.get('TBO_BASE_URL', { infer: true });
+    const primary = this.config.get('TBO_BASE_URL', { infer: true });
+    const baseUrl =
+      operation === 'Search' || operation === 'PreBook'
+        ? primary
+        : (this.config.get('TBO_CATALOG_BASE_URL', { infer: true }) ?? primary);
     const username = this.config.get('TBO_USERNAME', { infer: true });
     const password = this.config.get('TBO_PASSWORD', { infer: true });
     if (
@@ -106,7 +113,8 @@ export class TboClient {
         503,
       );
     }
-    const retries = this.config.get('TBO_MAX_RETRIES', { infer: true });
+    const retries =
+      options?.retry === false ? 0 : this.config.get('TBO_MAX_RETRIES', { infer: true });
     for (let attempt = 0; attempt <= retries; attempt += 1) {
       const remainingMs = deadline === undefined ? Infinity : deadline - Date.now();
       if (remainingMs <= 0) {
@@ -143,13 +151,21 @@ export class TboClient {
         }
         let payload: unknown;
         try {
-          payload = await response.json();
+          payload = await readSupplierJson(response, 32_000_000);
         } catch (error: unknown) {
           if (error instanceof SyntaxError) throw invalidResponse();
           throw error;
         }
         const envelope = tboStatusSchema.safeParse(payload);
         if (!envelope.success) throw invalidResponse();
+        if (operation === 'CityList' && envelope.data.Status.Code === 500) {
+          const empty = tboEmptyCitiesResponseSchema.safeParse(payload);
+          if (empty.success) return empty.data;
+        }
+        if (operation === 'TBOHotelCodeList' && envelope.data.Status.Code === 500) {
+          const empty = tboEmptyHotelCatalogSchema.safeParse(payload);
+          if (empty.success) return empty.data;
+        }
         assertSupplierStatus(operation, envelope.data.Status.Code);
         this.logger.debug({ supplier: 'TBO', operation, durationMs: Date.now() - startedAt });
         return payload;

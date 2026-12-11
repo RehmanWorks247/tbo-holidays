@@ -66,8 +66,8 @@ local database; it is not a disposable build cache.
 
 ## Inventory and prices
 
-`apps/api/src/modules/hotels/mock-hotel.inventory.ts` is seed input for 45 hotels:
-26 in Dubai, six in London, seven in Antalya and six in Bali. Runtime inventory
+`apps/api/src/modules/hotels/mock-hotel.inventory.ts` is seed input for 57 hotels:
+26 in Dubai, seven in Antalya, and six each in London, Bali, Makkah and Madinah. The Saudi destinations also accept Mecca and Medina as search terms. Runtime inventory
 comes from the `MockDestination`, `MockHotel` and `MockRate` PostgreSQL tables. Foreign keys,
 unique hotel/currency/board combinations and price/rating checks protect those
 records. Every property name, score, review count,
@@ -90,7 +90,7 @@ rates cannot be rechecked into an owned quote, booked or paid for; live recheck
 also rejects mock rate identifiers before accessing Redis.
 
 After the API reports `source: mock`, an empty `/hotels` URL or an empty search
-shows all 45 hotels across all destinations. No destination, dates, nationality or
+includes all 57 hotels across the paginated results. No destination, dates, nationality or
 guest entry is required. The form and URL retain omitted criteria; filter-only
 links also work. A destination or other valid optional criterion narrows the search.
 Invalid supplied values still show a validation/recovery state. Live mode continues
@@ -107,8 +107,12 @@ explicit stays are rejected. The effective sample stay is returned as
 
 ## API and URL behavior
 
-- `GET /api/v1/hotels/destinations`: `{ source, destinations }`; named mock
-  destinations in preview, an empty list in live mode until catalogue lookup exists.
+- `GET /api/v1/hotels/destinations` lists the active catalogue’s cities. The optional
+  `googlePlacesEnabled` flag enables the separate Google location finder for a configured live API.
+- `GET /api/v1/hotels/suggestions?query=Saudi` returns country, city and hotel
+  candidates from the current mode. The destination picker groups them by type. A selected country such as `country:SA` searches all
+  its catalogue cities. Selecting a hotel carries its exact `hotelId` and city into the
+  search URL. Package enquiries can name additional destinations when inventory is unavailable.
 - `GET /api/v1/hotels/search`: base stay fields plus `rooms` JSON, optional
   `filters` JSON, `sort`, `page` and `pageSize`. In mock mode all stay fields are
   optional; no query string or `filters={}` returns the complete mock catalogue.
@@ -117,14 +121,19 @@ explicit stays are rejected. The effective sample stay is returned as
 - `POST /api/v1/hotels/recheck`: explicitly unavailable in preview.
 
 Filter fields are `name`, `minPrice`, `maxPrice`, `starRatings`, `minReviewScore`,
-`facilities`, `mealTypes`, `refundable`, `propertyTypes`, `neighbourhoods`, and
-`maxBeachDistance` (metres). Budgets use the whole stay and all requested rooms,
-in the selected currency's minor units. Selections within stars, meals, property
-types and neighbourhoods are ORed; facility selections and different categories
-are ANDed. Rate conditions must match the same rate: the displayed lowest price
+`facilities`, `roomAmenities`, `transfersIncluded`, `specialOffers`, `mealTypes`,
+`refundable`, `propertyTypes`, `neighbourhoods`, and
+`maxBeachDistance` (metres). Budgets default to the total for every room and night. With
+`filters.priceBasis="per-traveller"`, the backend divides each complete rate
+by all adults and children across the rooms, rounding half up to the nearest
+minor unit. Optional bounds compare that rounded average. Search cards keep the
+whole-stay total visible, and checkout always uses the accepted full rate. Selections within stars, meals, property
+types and neighbourhoods match any selection. Hotel facilities and room amenities
+must each include every selected item. Rate conditions must match the same rate: the displayed lowest price
 is always from the rates remaining after filtering.
 
-Sort values are `recommended`, `price-asc`, `price-desc`, `rating`, and `stars`.
+Sort values are `recommended`, `price-asc`, `price-desc`, `rating`, `stars`,
+`name` and `beach-distance` (unknown distances sort last).
 The default page size is 50 in mock mode (showing the full seeded catalogue) and
 12 in live mode, with a maximum of 50. Response metadata includes
 total matching hotels, pagination and facets. Facet counts deliberately describe
@@ -137,6 +146,12 @@ one entry per keystroke. Filter/sort changes reset the page. A new stay clears
 presentation filters, and changing currency clears budget bounds and pagination
 without pretending to convert money. Browser back/forward and copied URLs restore
 the controls. Filter chips remove individual selections; reset preserves the stay.
+
+## Compare hotels and explore their locations
+
+Guests can select up to three hotels in the catalogue or a stay search for a side-by-side comparison of location, stars, review scores and facilities. Stay searches also show the lowest matching rate for each hotel and its meal and cancellation terms. Comparison selections are local to the search. Hotel prices and conditions are rechecked before booking.
+
+Open **View map** to explore one hotel at a time with OpenStreetMap. Only hotels with coordinates appear in the picker. The live catalogue maps validated supplier coordinates, and the preview labels its fictional locations. Opening the map loads the external map. The unpriced live catalogue also supports hotel-name and star-rating filters across all matching pages.
 
 ## Responsiveness and performance
 

@@ -1,0 +1,44 @@
+purpose:
+  stands_in_for: Resend email submission with synthetic recipients and no external delivery.
+  unblocks: Local HTTP serialization and idempotency verification without messaging customers.
+assumptions:
+  - id: browser-checkout-local-inbox
+    status: supported
+    claim: The browser checkout can deliver hotel and assisted package notifications to a local recipient mailbox with the correct account links and amounts.
+    reason: The harness relays messages accepted by this simulation to Mailpit over SMTP. It reads the received MIME independently of the application outbox and posts a signed delivery callback for each checked message.
+    verification: On 2026-12-09, the isolated production web build completed a GBP 120 hotel purchase, a GBP 250 package purchase and a GBP 200 package refund. The mailbox received eight distinct messages. The initial package offer reached the verified account and all five subsequent updates reached the chosen booking address. The traveller followed the hotel confirmation and package document email links. The downloaded package PDF matched the issued file. The offline mailbox archive opened in Chromium.
+    source: apps/web/e2e/checkout-inbox.mjs; apps/web/e2e/checkout-services.mjs; apps/web/e2e/checkout-acceptance.mjs; apps/web/e2e/package-sale-acceptance.mjs
+    updated_at: '2026-12-09'
+  - id: booking-lifecycle-delivery
+    status: supported
+    claim: The application submits distinct hotel and flight receipt, confirmation or ticket, cancellation and refund emails and records delivery after a valid signed callback.
+    reason: Each send received a simulated provider message ID. Each repeated send retained that identity. Invalid signatures left status at sent, and replaying a valid callback retained delivered status.
+    verification: On 2026-12-08 pnpm test:providers checked the eight lifecycle messages and two account reply notifications in the authenticated booking journeys. Each reply notification uses the stored booking contact and links to the correct product. Request and reply text stay in the booking. Delivery callbacks were signed with a synthetic Svix secret. Real inbox delivery still needs verification.
+    source: apps/api/test/supplier-checkout.integration.test.ts
+    updated_at: '2026-12-08'
+  - id: resend-key-retention
+    status: supported
+    claim: Resend documents reusing the same request and idempotency key within 24 hours without sending another email.
+    reason: Provider documentation explicitly states the retention window. The implementation persists the exact payload and stops automatic replay at 23 hours.
+    verification: Reviewed official documentation on 2026-11-20. Dedicated PostgreSQL tests proved payload stability across retries, one concurrent send, and refusal after 24 hours. No live Resend credentials were used.
+    source: https://resend.com/docs/dashboard/emails/idempotency-keys; apps/api/test/booking-workflow.integration.test.ts
+    updated_at: '2026-11-20'
+  - id: local-submission-path
+    status: supported
+    claim: The real email provider implementation sends keyed JSON requests and reuses the simulated message ID for the same payload.
+    reason: The Postman simulation logged two POST /emails calls returning 200 and the caller asserted the same ID.
+    verification: On 2026-11-20 ran EMAIL_SIMULATION_PORT=14568 pnpm --filter @hotel/api exec vitest run src/modules/notifications/notifications.test.ts; four tests passed, including Svix signature checks and safe templates. This proves the local stand-in path, not live deliverability. Owner mock search skipped because the CLI is signed out.
+    source: apps/api/src/modules/notifications/notifications.test.ts; postman/mocks/resend/default.js; https://resend.com/docs/api-reference/emails/send-email
+    updated_at: '2026-11-20'
+  - id: production-deliverability
+    status: unknown
+    claim: The merchant sender domain is verified and messages reach customer mailboxes.
+    reason: Domain ownership, SPF/DKIM/DMARC, live account limits and mailbox acceptance were not tested.
+    verification: No external messages sent. Requires a verified Resend account and authorized recipient sandbox acceptance before launch.
+    source: https://resend.com/docs/webhooks/verify-webhooks-requests
+    updated_at: '2026-11-20'
+fingerprints:
+  - id: local-implementation-2026-11-20
+    date: '2026-11-20'
+    commit: 96b748118af9c67e0834fdf11ed0195c0f23aa1d (dirty working tree)
+    cli: Postman CLI 1.75.0

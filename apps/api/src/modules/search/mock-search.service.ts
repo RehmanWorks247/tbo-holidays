@@ -10,7 +10,12 @@ import { ConfigService } from '@nestjs/config';
 
 import { DomainError } from '../../common/errors/domain-error';
 import type { Environment } from '../../config/environment';
-import { MockHotelSupplier, rejectMockBooking } from '../hotels/mock-hotel.supplier';
+import {
+  matchesMockCountry,
+  mockCountryName,
+  MockHotelSupplier,
+  rejectMockBooking,
+} from '../hotels/mock-hotel.supplier';
 import { browseHotelResults } from './hotel-results';
 import type { SearchService } from './search.service';
 
@@ -24,9 +29,15 @@ export class MockSearchService implements Pick<SearchService, 'searchHotels' | '
 
   async searchHotels(input: MockHotelSearchRequest): Promise<HotelSearchResponse> {
     const previewStay = this.resolvePreviewStay(input);
-    const destinations = input.destination
-      ? [input.destination]
-      : (await this.supplier.getDestinations()).destinations.map(({ id }) => id);
+    const { destinations: directory } = await this.supplier.getDestinations();
+    const countryCities = input.destination
+      ? directory.filter((city) => matchesMockCountry(input.destination!, city.countryCode))
+      : [];
+    const destinations = countryCities.length
+      ? countryCities.map(({ id }) => id)
+      : input.destination
+        ? [input.destination]
+        : directory.map(({ id }) => id);
     const results = (
       await Promise.all(
         destinations.map((destination) =>
@@ -58,11 +69,13 @@ export class MockSearchService implements Pick<SearchService, 'searchHotels' | '
     }));
     const response = browseHotelResults(
       hotels,
-      { ...input, pageSize: input.pageSize ?? 50 },
+      { ...input, rooms: previewStay.rooms, pageSize: input.pageSize ?? 50 },
       'mock',
-      input.destination
-        ? (hotels[0]?.hotel.city ?? (await this.supplier.destinationName(input.destination)))
-        : 'All destinations',
+      countryCities[0]
+        ? mockCountryName(countryCities[0].countryCode)
+        : input.destination
+          ? (hotels[0]?.hotel.city ?? (await this.supplier.destinationName(input.destination)))
+          : 'All destinations',
     );
     if (response.metadata) response.metadata.previewStay = previewStay;
     return response;

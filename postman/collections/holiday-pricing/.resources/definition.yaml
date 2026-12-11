@@ -1,0 +1,7 @@
+$kind: collection
+name: Holiday pricing
+description: Set rateId and offerId from current room and return-flight searches for the same itinerary. Run against the local API before the earlier search reference expires.
+variables:
+  baseUrl: 'http://localhost:4000/api/v1'
+  rateId: ''
+  offerId: ''

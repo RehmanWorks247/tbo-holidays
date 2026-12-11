@@ -1,0 +1,55 @@
+purpose:
+  stands_in_for: Stripe Checkout and refund HTTP APIs, synthetic local data only.
+  unblocks: Adapter request serialization, lookup, and refund verification without real payments.
+assumptions:
+  - id: checkout-and-refund-wire-contract
+    status: supported
+    claim: The adapter sends server amounts and stable metadata and reads the corresponding session and refund from the local stand-in.
+    reason: Actual Stripe SDK HTTP requests passed through the Postman simulation; no live account was exercised.
+    verification: On 2026-11-20 ran STRIPE_SIMULATION_PORT=14567 pnpm --filter @hotel/api exec vitest run src/modules/payments/providers/stripe-payment.provider.test.ts; all 7 tests passed. Simulation recorded session POST, session GET, refund POST, and refund GET with 200 responses. Local timeout test independently proved one mutation attempt.
+    source: apps/api/src/modules/payments/providers/stripe-payment.provider.test.ts; https://docs.stripe.com/api/checkout/sessions/create; https://docs.stripe.com/api/refunds/create
+    updated_at: '2026-11-20'
+  - id: confirmed-package-settlement
+    status: supported
+    claim: One owner-scoped hosted session collects the staff-confirmed package total, recovers after a lost create response and supports a reviewed final full or partial refund.
+    reason: The actual Stripe SDK used a loopback merchant identity, session list, retrieval and refund API. Signed callback claims were matched to the original package session and merchant before recording a payment or email.
+    verification: On 2026-12-08 pnpm test:providers passed 42 adapter and configuration tests plus five authenticated HTTP journeys on the dedicated database. The package journeys exercised both settlements, a delayed success, open-session recovery, duplicate submissions and forged callback data.
+    source: apps/api/test/supplier-checkout.integration.test.ts
+    updated_at: '2026-12-08'
+  - id: hotel-checkout-resume
+    status: supported
+    claim: In the local browser simulation, resuming a pending hotel checkout in the original browser reopens the same Stripe session.
+    reason: A signed-in Chromium browser left the simulated hosted page, reopened the booking and resumed checkout. Both hosted redirects carried the same session ID. The original booking had one payment.
+    verification: On 2026-12-08 the hotel browser acceptance exercised the saved account profile, resumed session, signed payment event and confirmed voucher using the local TBO and Stripe simulations with the hotel-checkout-2026-12-08 fingerprint.
+    source: apps/web/e2e/checkout-acceptance.mjs and apps/web/e2e/checkout-services.mjs
+    updated_at: '2026-12-08'
+  - id: customer-submits-hosted-test-payment
+    status: supported
+    claim: An opt-in simulated Checkout Session stays open and unpaid until the traveller submits the hosted form.
+    reason: The browser harness checks both the provider session and the persisted pending payment on each hosted visit. A form POST triggers the paid transition, signed event and redirect to the application's original return URL.
+    verification: On 2026-12-09 pnpm test:clerk-checkout passed. The £120 hotel journey left checkout and resumed the same unpaid session. Customers submitted the £120 hotel, £130 flight and £250 package payments in Chromium, returned to their respective trips, and received separate receipts in the local SMTP inbox. All eight Stripe adapter tests passed against the default simulation.
+    source: apps/web/e2e/checkout-acceptance.mjs, apps/web/e2e/checkout-services.mjs and postman/mocks/stripe-checkout/default.js
+    updated_at: '2026-12-09'
+  - id: merchant-and-customer-eligibility
+    status: unknown
+    claim: The production merchant account can accept card, Klarna and PayPal for its target customers and hotel inventory.
+    reason: Official documentation supports these Checkout methods, but account eligibility, business approval, countries and currencies must be certified with the actual merchant account. Published owner mocks were not searched because the CLI is signed out.
+    verification: Official Stripe PayPal and Klarna documentation reviewed on 2026-11-20; no live credentials used or transactions sent.
+    source: https://docs.stripe.com/payments/paypal; https://docs.stripe.com/payments/klarna
+    updated_at: '2026-11-20'
+  - id: checkout-expiry-at-provider
+    status: supported
+    claim: The adapter's requested expiration satisfies Stripe's 30-minute minimum with a 30-second difference between client and provider time.
+    reason: Stripe measures the minimum from Checkout Session creation. The SDK now sends a 31-minute expiry.
+    verification: On 2026-11-20 the wire test compared the serialized expiry with a provider clock 30 seconds ahead. The repository simulation also checked the published expiration range and returned HTTP 200 for create, lookup and refund.
+    source: apps/api/src/modules/payments/providers/stripe-payment.provider.test.ts and https://docs.stripe.com/api/checkout/sessions/create#checkout_session_create-expires_at
+    updated_at: '2026-11-20'
+fingerprints:
+  - id: local-implementation-2026-11-20
+    date: '2026-11-20'
+    commit: dirty working tree during implementation
+    cli: Postman CLI 1.75.0
+  - id: hotel-checkout-2026-12-08
+    date: '2026-12-08'
+    commit: 96b7481 with working tree changes
+    cli: Postman CLI 1.75.0

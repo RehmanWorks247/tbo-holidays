@@ -4,7 +4,35 @@ The backend reads TBO's authenticated `CountryList`, `CityList`,
 `TBOHotelCodeList` and `HotelDetails` endpoints. No fictional fallback enters the
 live hotel flow. The explicit preview remains separate.
 
+Current recurring imports use the [durable 15-day catalogue worker](catalogue-sync.md).
+The historical verification notes below do not establish current supplier certification.
+
 ## Activate and verify the staging account
+
+On 26 November 2026 the agency’s staging account passed the read verifier in
+Dubai and Makkah/Mecca. TBO supplied USD room rates and accepted the read-only
+PreBook checks. The Dubai sample included property supplements in AED and CNY.
+The app preserves the supplier’s currency on each charge. The staging
+storefront and the remaining live sales requirements are listed in the
+[launch handover](launch-handover.md#provide-these-inputs-when-ready).
+
+On 28 November 2026 the same staging account returned GBP for Mercure Aberdeen
+Caledonian Hotel and Glockenhof Zürich. In Aberdeen, the 26–28 December stay
+previously verified in USD also returned GBP on the new check. Search and
+same-room PreBook agreed. Zürich retained its separately denominated CHF charge.
+
+Set `NEXT_PUBLIC_HOTEL_RATE_CURRENCY=GBP` to use the last verified account
+currency when building the staging storefront. If TBO changes its profile,
+the search can offer to repeat the same stay in the currency TBO returned.
+The traveller's choice applies to subsequent hotel searches in that browser
+tab. Retrying clears numeric price limits and preserves other filters, the
+selected property, dates and guests. Each property charge keeps its own currency.
+
+The Zurich staging search and price recheck returned a USD room with a CHF 14
+charge payable at Glockenhof Zürich. The application uses each currency’s
+published minor unit for supplier charges and preserves the separate six-currency
+checkout list. Numeric minor units are sourced from the SIX ISO 4217 List One
+release of 17 September 2026. [SIX currency standards](https://www.six-group.com/en/products-services/financial-information/market-reference-data/data-standards.html)
 
 The assigned URL and credentials belong only in the ignored root `.env`.
 `TBO_READS_ENABLED` remains false until account verification succeeds. From a
@@ -66,8 +94,9 @@ The hotel JSON contains only validated, normalized application `Hotel` fields,
 never raw supplier objects, rate tokens, prices or availability. Composite keys
 include a SHA-256 scope derived from the assigned endpoint and account username;
 staging and production accounts cannot reuse each other's catalogue or suggestion
-cache. A complete, validated country/city refresh commits atomically. Missing
-records become inactive only inside that successful replacement transaction.
+cache. Each validated work item commits content and its durable checkpoint
+atomically. The recurring worker deactivates unseen records only after the complete
+run succeeds and the account completeness gate has been verified.
 
 Apply the checked-in migration with `pnpm db:deploy`. It enables PostgreSQL's
 `pg_trgm` extension and adds GIN substring indexes plus B-tree prefix indexes.
@@ -75,19 +104,23 @@ The database migration role needs permission to install that trusted extension.
 Two-character suggestions use prefix search; longer queries use accent-normalized,
 case-insensitive substring search. `%`, `_` and backslashes are literal input.
 
-With verified reads enabled, startup and a periodic timer synchronize city lists
-for `TBO_CATALOG_COUNTRIES` (default `SA,AE,GB,TR,ID,PK`). The country directory
-retains names supplied by CountryList; cities in other countries load when that
-country is searched. These settings control startup prewarming, rather than an
-invented list of supported countries. Startup does not wait for the supplier.
-Background failures log only an allowlisted code and existing
-content remains usable. `TBO_CATALOG_TTL_SECONDS` defaults to one day. No supplier
-calls occur when typing into the search box.
+With verified reads and `TBO_CATALOG_SYNC_ENABLED` enabled, a durable job imports
+all account-visible countries and their cities/hotels every 15 days. PostgreSQL
+stores schedule and task checkpoints, shared concurrency/pacing, fenced leases
+and bounded retries. There is no visitor-triggered worldwide import. See the
+[worker operations guide](catalogue-sync.md) for completeness gates, optional
+single-hotel detail hydration, recovery and admin status/retry endpoints.
+`TBO_CATALOG_TTL_SECONDS` defaults to 15 days for remaining explicit/on-demand
+content reads. No supplier calls occur when typing into the search box.
 
 `GET /api/v1/hotels/suggestions?query=Dubai&limit=10` returns normalized country,
 city and hotel recommendations. Country selections use `type: 'country'` and
 `destinationId: 'country:TR'`, for example. The limit is capped at 12; queries shorter than two
-characters return an empty list. Exact numeric identifiers support restoring a
+characters return an empty list. On opening the picker, a separate opt-in query
+`GET /api/v1/hotels/suggestions?featured=hotels&limit=3` reads a small shortlist of
+up to four active properties from the local catalogue. Hotel options can include
+one validated thumbnail from their saved public images. No supplier call is made
+for an initial shortlist or a typed suggestion. Exact numeric identifiers support restoring a
 shared search URL. Results are cached in Redis for five minutes; empty results
 are not cached while the initial import is running. Cache outages fall back to
 indexed database queries and emit safe diagnostics. The legacy destinations
@@ -96,8 +129,16 @@ Typing a country or city name and submitting directly also works; choosing a
 suggestion is optional. Backend matching normalizes capitalization, accents and
 whitespace. Turkey and Türkiye are explicit aliases for TR. Ambiguous city or
 hotel names require a more specific suggestion rather than an arbitrary property.
-Disabled supplier reads produce a configuration error instead of an unexplained
-empty dropdown.
+When Google Places is configured, the picker groups its hotels and destinations
+using the prediction types and structured names from Places Autocomplete. Other
+place types appear in “More locations”. Selecting a property resolves the name,
+city and country against the local catalogue. An explicit enquiry search can also
+return a verified property preference by name and city, without a supplier ID.
+The Google response shapes are documented in the
+[Places Autocomplete reference](https://developers.google.com/maps/documentation/places/web-service/reference/rest/v1/places/autocomplete).
+
+Stored suggestions and catalogue content remain readable while supplier reads are
+disabled; live availability remains gated.
 
 ## Browse real hotels before choosing dates
 
@@ -112,22 +153,13 @@ limited to the previous 10,000-page search bound. Each response still contains
 at most 50 hotels.
 
 The live `/hotels` screen uses this endpoint when stay criteria are absent.
-An empty browse imports the complete supplier catalogue across all countries and
-cities. Configured startup markets and warm city IDs never restrict this result.
-The worldwide import is shared across unfiltered requests and pages; country
-directories load sequentially and city content uses at most three concurrent reads.
-Fresh country names are reused while additional city directories load, avoiding
-a repeated CountryList request for each country. A country browse warms all its
-cities with the same concurrency limit. Static hotels appear progressively; `total` and pagination can
-grow while `syncing` is true. The frontend polls only while that work is pending.
-Failed background reads become safe domain errors on subsequent requests, rather
-than an endless loading state. Fresh city content is reused until its TTL expires.
-
-Submitting a hotel name or a city name not yet present in the directory also
-starts or joins that worldwide import. Results stay marked as syncing until
-discovery completes, and import failures remain visible; a partial catalogue
-does not establish that the name has no matches. Known cities, countries and
-explicit identifiers keep their scoped imports.
+An empty browse lists the persisted account catalogue across all countries and
+cities. It never launches supplier work. Static hotels appear progressively during
+the scheduled import; `total` and pagination can grow while `syncing` is true.
+Progress comes from the durable run and survives process restarts. Failed runs
+retain last-good content; administrators inspect and retry through the sync status
+API. With durable synchronization enabled, static catalogue resolution is database
+only, while stay-specific availability still comes directly from TBO.
 
 Complete dates, nationality, occupancy and currency remain required for priced
 `GET /api/v1/hotels/search`. That search resolves names in the backend, loads all
@@ -222,11 +254,13 @@ location, pagination and a hotel detail page. It uses hotels returned by the
 API; it neither mocks inventory nor performs bookings or payments. It waits for
 sample results, not completion of the worldwide import.
 
-The browser runner requires an installed `puppeteer` or `puppeteer-core` module.
-To reuse an existing installation, set `E2E_BROWSER_MODULE` to its absolute module
-entry point and `E2E_BROWSER_EXECUTABLE` to an installed Chrome or Chromium
-executable. The runner never installs or downloads dependencies. No browser
-dependency is required for `--preflight-only`.
+The full runner stops with `CATALOG_EMPTY` when the live catalogue contains
+zero hotels. It uses the workspace Playwright Chromium runtime. Install it once
+with `pnpm --filter @hotel/web exec playwright install chromium`, or point
+`E2E_BROWSER_EXECUTABLE` at an existing Chromium installation. Environments
+using Puppeteer can select its module entry point with `E2E_BROWSER_MODULE`.
+The diagnostic preflight also runs against an empty live catalogue and reports
+the loaded hotel count without launching a browser.
 
 Optional settings are `E2E_WEB_URL` (default `http://localhost:3001`),
 `E2E_API_URL` (default `http://localhost:4001/api/v1/`), `E2E_COUNTRY` (Turkey),

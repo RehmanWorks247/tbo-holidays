@@ -1,0 +1,363 @@
+{
+  "version": 1,
+  "mode": "http-only-ui-smoke",
+  "startedAt": "2026-12-11T14:41:17.082Z",
+  "webOrigin": "http://localhost:3000",
+  "authMode": "configured",
+  "checks": [
+    {
+      "name": "public /",
+      "status": "passed",
+      "durationMs": 3729,
+      "metrics": {
+        "status": 200,
+        "forms": 1
+      }
+    },
+    {
+      "name": "CSP and headers /",
+      "status": "passed",
+      "durationMs": 0
+    },
+    {
+      "name": "public /hotels",
+      "status": "passed",
+      "durationMs": 131,
+      "metrics": {
+        "status": 200,
+        "forms": 2
+      }
+    },
+    {
+      "name": "CSP and headers /hotels",
+      "status": "passed",
+      "durationMs": 0
+    },
+    {
+      "name": "public /preview/hotels",
+      "status": "passed",
+      "durationMs": 214,
+      "metrics": {
+        "status": 200,
+        "forms": 1
+      }
+    },
+    {
+      "name": "CSP and headers /preview/hotels",
+      "status": "passed",
+      "durationMs": 0
+    },
+    {
+      "name": "public travel content /holidays",
+      "status": "passed",
+      "durationMs": 243,
+      "metrics": {
+        "status": 200
+      }
+    },
+    {
+      "name": "public travel content /help",
+      "status": "passed",
+      "durationMs": 538,
+      "metrics": {
+        "status": 200
+      }
+    },
+    {
+      "name": "public travel content /destinations",
+      "status": "passed",
+      "durationMs": 904,
+      "metrics": {
+        "status": 200
+      }
+    },
+    {
+      "name": "public travel content /holiday-types",
+      "status": "passed",
+      "durationMs": 324,
+      "metrics": {
+        "status": 200
+      }
+    },
+    {
+      "name": "public travel content /holiday-types/five-star-hotels",
+      "status": "passed",
+      "durationMs": 733,
+      "metrics": {
+        "status": 200
+      }
+    },
+    {
+      "name": "sharing and invalid itinerary metadata",
+      "status": "passed",
+      "durationMs": 99,
+      "metrics": {
+        "status": 200
+      }
+    },
+    {
+      "name": "dedicated authentication /sign-in",
+      "status": "passed",
+      "durationMs": 809,
+      "metrics": {
+        "status": 200
+      }
+    },
+    {
+      "name": "CSP and headers /sign-in",
+      "status": "passed",
+      "durationMs": 0
+    },
+    {
+      "name": "dedicated authentication /sign-up",
+      "status": "passed",
+      "durationMs": 673,
+      "metrics": {
+        "status": 200
+      }
+    },
+    {
+      "name": "CSP and headers /sign-up",
+      "status": "passed",
+      "durationMs": 0
+    },
+    {
+      "name": "dedicated authentication /sign-in/sso-callback",
+      "status": "passed",
+      "durationMs": 319,
+      "metrics": {
+        "status": 200
+      }
+    },
+    {
+      "name": "CSP and headers /sign-in/sso-callback",
+      "status": "passed",
+      "durationMs": 0
+    },
+    {
+      "name": "catalogue canonical and filter metadata",
+      "status": "passed",
+      "durationMs": 232,
+      "metrics": {
+        "variants": 3
+      }
+    },
+    {
+      "name": "anonymous boundary /account",
+      "status": "passed",
+      "durationMs": 7,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /account/flights",
+      "status": "passed",
+      "durationMs": 6,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /flights/review?offerId=11111111-1111-4111-8111-111111111111",
+      "status": "passed",
+      "durationMs": 5,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /holidays/review",
+      "status": "passed",
+      "durationMs": 5,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /account/enquiries?plan=sample",
+      "status": "passed",
+      "durationMs": 6,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /account/packages",
+      "status": "passed",
+      "durationMs": 4,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /account/packages/11111111-1111-4111-8111-111111111111",
+      "status": "passed",
+      "durationMs": 5,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /account/saved-holidays",
+      "status": "passed",
+      "durationMs": 5,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /account/saved-holidays/11111111-1111-4111-8111-111111111111",
+      "status": "passed",
+      "durationMs": 4,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /favorites",
+      "status": "passed",
+      "durationMs": 5,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /bookings",
+      "status": "passed",
+      "durationMs": 5,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /booking/11111111-1111-4111-8111-111111111111",
+      "status": "passed",
+      "durationMs": 5,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /checkout?rateId=11111111-1111-4111-8111-111111111111",
+      "status": "passed",
+      "durationMs": 4,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /checkout?bookingId=11111111-1111-4111-8111-111111111111",
+      "status": "passed",
+      "durationMs": 6,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /admin",
+      "status": "passed",
+      "durationMs": 5,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /admin/bookings",
+      "status": "passed",
+      "durationMs": 5,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "anonymous boundary /admin/packages",
+      "status": "passed",
+      "durationMs": 4,
+      "metrics": {
+        "status": 307
+      }
+    },
+    {
+      "name": "labelled preview hotel-to-checkout links",
+      "status": "passed",
+      "durationMs": 781,
+      "metrics": {
+        "pages": 2,
+        "paymentRequests": 0
+      }
+    },
+    {
+      "name": "rendered local links and fragment targets",
+      "status": "passed",
+      "durationMs": 11806,
+      "metrics": {
+        "sourcePages": 16,
+        "localLinks": 191,
+        "checkedTargets": 75,
+        "fragmentTargets": 31
+      }
+    },
+    {
+      "name": "safe missing content /smoke-route-does-not-exist",
+      "status": "passed",
+      "durationMs": 334,
+      "metrics": {
+        "status": 404,
+        "noindex": true
+      }
+    },
+    {
+      "name": "safe missing content /holiday-types/unknown-smoke-category",
+      "status": "passed",
+      "durationMs": 83,
+      "metrics": {
+        "status": 200,
+        "noindex": true
+      }
+    },
+    {
+      "name": "safe missing content /hotels/not-a-hotel-id",
+      "status": "passed",
+      "durationMs": 83,
+      "metrics": {
+        "status": 200,
+        "noindex": true
+      }
+    },
+    {
+      "name": "safe missing content /preview/hotels/unknown-smoke-hotel",
+      "status": "passed",
+      "durationMs": 99,
+      "metrics": {
+        "status": 200,
+        "noindex": true
+      }
+    },
+    {
+      "name": "safe missing content /preview/checkout?hotel=unknown&room=unknown",
+      "status": "passed",
+      "durationMs": 106,
+      "metrics": {
+        "status": 200,
+        "noindex": true
+      }
+    },
+    {
+      "name": "robots and sitemap availability",
+      "status": "passed",
+      "durationMs": 384,
+      "metrics": {
+        "robotsStatus": 200,
+        "sitemapStatus": 200
+      }
+    }
+  ],
+  "success": true,
+  "finishedAt": "2026-12-11T14:41:39.797Z",
+  "requests": 71,
+  "summary": {
+    "passed": 44,
+    "failed": 0
+  }
+}

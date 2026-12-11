@@ -1,4 +1,5 @@
 import {
+  type HotelCatalogQuery,
   type HotelSearchRequest,
   hotelSearchRequestSchema,
   type MockHotelSearchRequest,
@@ -39,6 +40,14 @@ export function serializeHotelSearch(request: MockHotelSearchRequest): string {
   if (request.page && request.page > 1) params.set('page', String(request.page));
   if (request.pageSize) params.set('pageSize', String(request.pageSize));
   return params.toString();
+}
+
+export function hotelSearchHref(request: MockHotelSearchRequest, hotelPageId?: string): string {
+  const path =
+    hotelPageId && request.hotelId === hotelPageId
+      ? `/hotels/${encodeURIComponent(hotelPageId)}`
+      : '/hotels';
+  return `${path}?${serializeHotelSearch(request)}`;
 }
 
 export function parseHotelSearch(params: Pick<URLSearchParams, 'get'>): HotelSearchRequest | null;
@@ -82,4 +91,41 @@ export function parseHotelSearch(
   } catch {
     return null;
   }
+}
+
+export function parseSupplierHotelSearch(
+  params: Pick<URLSearchParams, 'get'>,
+  accountCurrency: HotelSearchRequest['currency'] | undefined,
+): HotelSearchRequest | null {
+  const request = parseHotelSearch(params);
+  if (!request || !accountCurrency || request.currency === accountCurrency) return request;
+  const filters = { ...request.filters };
+  delete filters.minPrice;
+  delete filters.maxPrice;
+  return {
+    ...request,
+    currency: accountCurrency,
+    filters: Object.keys(filters).length ? filters : undefined,
+    page: 1,
+  };
+}
+
+export function hotelCatalogRequest(search: MockHotelSearchRequest): HotelCatalogQuery {
+  return {
+    query: search.hotelId ?? search.destination ?? '',
+    ...(search.filters?.name?.trim() ? { name: search.filters.name.trim() } : {}),
+    ...(search.filters?.starRatings?.length ? { stars: search.filters.starRatings.join(',') } : {}),
+    page: search.page ?? 1,
+    pageSize: search.pageSize ?? 20,
+  };
+}
+
+export function serializeHotelCatalog(request: HotelCatalogQuery): string {
+  return new URLSearchParams({
+    query: request.query,
+    ...(request.name ? { name: request.name } : {}),
+    ...(request.stars ? { stars: request.stars } : {}),
+    page: String(request.page),
+    pageSize: String(request.pageSize),
+  }).toString();
 }

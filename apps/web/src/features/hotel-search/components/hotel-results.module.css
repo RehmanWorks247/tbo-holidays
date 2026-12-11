@@ -1,30 +1,11 @@
 .page {
-  --foreground: #102630;
-  --text-secondary: #52616a;
-  --text-subtle: #677278;
-  --text-link: #076cbd;
-  --accent-brand: #0876ce;
-  --surface-accent: #eaf5ff;
-  --surface-subtle: #f5f4f0;
-  --border: #dededa;
-  --input: #c6cacb;
-  --ring: #0876ce;
-  background: #f7f6f2;
+  background: color-mix(in srgb, var(--card) 92%, #aa946e);
   min-height: 80vh;
   overflow-x: clip;
   color: var(--foreground);
 }
 :global(.dark) .page {
-  --foreground: #f1f4f5;
-  --text-secondary: #c2cbcf;
-  --text-subtle: #a4b3bb;
-  --text-link: #75c4ff;
-  --surface-accent: #173547;
-  --surface-subtle: #202b31;
-  --border: #3c4c55;
-  --input: #60727b;
-  --ring: #75c4ff;
-  background: #182228;
+  background: var(--background);
 }
 .searchBand {
   position: relative;
@@ -39,42 +20,6 @@
   inset: 0 calc((min(100vw - 64px, 1280px) - 100vw) / 2);
   content: '';
   background: var(--card);
-}
-.searchTabs {
-  display: flex;
-  align-items: center;
-  gap: 30px;
-  min-height: 46px;
-  margin-bottom: 22px;
-  border-bottom: 1px solid var(--border);
-  font-size: 16px;
-  color: var(--text-subtle);
-}
-.searchTabs > a,
-.activeTab {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  align-self: stretch;
-  padding: 8px 0 12px;
-}
-.activeTab {
-  position: relative;
-  color: var(--foreground);
-  border-bottom: 2px solid var(--foreground);
-}
-.searchTabs > a:hover {
-  color: var(--text-link);
-}
-.newBadge {
-  padding: 2px 6px;
-  border-radius: 3px;
-  background: #07599b;
-  color: white;
-  font-size: 12px;
-}
-.mobileSearchLabel {
-  display: none;
 }
 .resultsArea {
   width: min(100% - 64px, 1280px);
@@ -197,17 +142,12 @@
   display: none;
 }
 .filterDialog {
-  --foreground: #102630;
-  --text-link: #076cbd;
-  --surface-accent: #eaf5ff;
-  background: #f7f6f2;
+  background: var(--background);
   max-height: 90dvh;
   overflow-y: auto;
 }
 :global(.dark) .filterDialog {
-  --foreground: #f1f4f5;
-  --text-link: #75c4ff;
-  background: #182228;
+  background: var(--background);
 }
 .filterDialog > h2 {
   margin-bottom: 5px;
@@ -222,8 +162,8 @@
   margin-top: 16px;
   padding: 13px;
   border-radius: 24px;
-  background: #0876ce;
-  color: #fff;
+  background: var(--primary);
+  color: var(--primary-foreground);
   font-size: 14px;
   font-weight: 700;
 }
@@ -294,8 +234,8 @@
 .error > button {
   padding: 12px 20px;
   border-radius: 24px;
-  background: #0876ce;
-  color: #fff;
+  background: var(--primary);
+  color: var(--primary-foreground);
   font-size: 14px;
   font-weight: 600;
 }
@@ -324,9 +264,9 @@
   background: var(--card);
 }
 .pagination button[aria-current='page'] {
-  background: #0876ce;
-  border-color: #0876ce;
-  color: white;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
   font-weight: 700;
 }
 .pagination button:hover:not(:disabled) {
@@ -406,8 +346,8 @@
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    background: #0876ce;
-    color: white;
+    background: var(--primary);
+    color: var(--primary-foreground);
     font-size: 11px;
   }
   .resultsContext {
@@ -427,24 +367,6 @@
   }
   .searchBand::before {
     inset-inline: -16px;
-  }
-  .searchTabs {
-    gap: 22px;
-    min-height: 44px;
-    margin-bottom: 14px;
-    font-size: 14px;
-  }
-  .searchTabs > a,
-  .activeTab {
-    padding-block: 12px;
-  }
-  .newBadge {
-    font-size: 10px;
-  }
-  .mobileSearchLabel {
-    display: block;
-    margin-bottom: 10px;
-    font-size: 14px;
   }
   .resultsArea {
     padding-top: 22px;
@@ -493,4 +415,84 @@
   .sort > span {
     display: none;
   }
+}
+
+.catalogFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.85rem 1.5rem;
+  margin-bottom: 1.25rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--card);
+  font-size: 0.9rem;
+}
+.catalogName {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: 0.4rem;
+}
+.catalogName input {
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.8rem;
+  background: var(--background);
+}
+.catalogFilters fieldset > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.6rem;
+}
+.catalogFilters fieldset label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.catalogFilters input[type='checkbox'] {
+  accent-color: var(--primary);
+}
+.catalogFilters button {
+  padding: 0.55rem 1rem;
+  min-height: 2.6rem;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.catalogFilters a {
+  align-self: center;
+  color: var(--text-link);
+  text-decoration: underline;
+}
+
+.selectedHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block: 0.45rem;
+}
+.selectedHeading h2 {
+  font-size: clamp(1.2rem, 2vw, 1.65rem);
+  font-weight: 750;
+  line-height: 1.2;
+}
+.selectedHeading a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: var(--card);
+  border-radius: 0.55rem;
+  padding: 0.6rem 0.85rem;
+  font-weight: 650;
+  text-decoration: underline;
+}
+.suggestions {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.8rem;
 }

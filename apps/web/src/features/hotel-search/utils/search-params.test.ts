@@ -1,7 +1,12 @@
 import type { HotelSearchRequest, MockHotelSearchRequest } from '@hotel/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { parseHotelSearch, searchStayOnly, serializeHotelSearch } from './search-params';
+import {
+  parseHotelSearch,
+  parseSupplierHotelSearch,
+  searchStayOnly,
+  serializeHotelSearch,
+} from './search-params';
 
 const fullSearch: HotelSearchRequest = {
   destination: 'dubai',
@@ -14,6 +19,7 @@ const fullSearch: HotelSearchRequest = {
     { adults: 1, childrenAges: [] },
   ],
   filters: {
+    priceBasis: 'per-traveller',
     name: 'Palm & Sea + Spa',
     minPrice: 10001,
     maxPrice: 150099,
@@ -32,6 +38,22 @@ const fullSearch: HotelSearchRequest = {
 };
 
 describe('shareable search URLs', () => {
+  it('uses the account currency for a supplied property, dates and party and drops old-currency price filters', () => {
+    const params = new URLSearchParams(serializeHotelSearch({ ...fullSearch, hotelId: '123' }));
+    const request = parseSupplierHotelSearch(params, 'USD');
+    expect(request).toMatchObject({
+      hotelId: '123',
+      checkIn: fullSearch.checkIn,
+      rooms: fullSearch.rooms,
+      currency: 'USD',
+      page: 1,
+    });
+    expect(request?.filters?.starRatings).toEqual(fullSearch.filters?.starRatings);
+    expect(request?.filters?.minPrice).toBeUndefined();
+    expect(request?.filters?.maxPrice).toBeUndefined();
+    expect(parseSupplierHotelSearch(params, undefined)?.currency).toBe('GBP');
+    expect(parseHotelSearch(params, 'mock')?.filters?.minPrice).toBe(fullSearch.filters?.minPrice);
+  });
   it('preserves a suggested hotel across navigation and uses it as part of the stay identity', () => {
     const request: HotelSearchRequest = {
       ...fullSearch,

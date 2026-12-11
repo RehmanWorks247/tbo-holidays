@@ -1,8 +1,8 @@
 .form {
-  --preview-ink: #102630;
-  --preview-muted: #697479;
-  --preview-line: #d5dadb;
-  --preview-card: #fff;
+  --preview-ink: var(--foreground);
+  --preview-muted: var(--text-secondary);
+  --preview-line: var(--border);
+  --preview-card: var(--card);
   display: grid;
   grid-template-columns:
     minmax(240px, 1.8fr) minmax(130px, 0.8fr) minmax(180px, 1fr) minmax(230px, 1.25fr)
@@ -130,8 +130,8 @@
   gap: 9px;
   padding: 14px 18px;
   border: 0;
-  color: #102630;
-  background: #ffdd00;
+  color: var(--primary-foreground);
+  background: var(--primary);
   font-size: 15px;
   font-weight: 700;
   transition: background 150ms ease;
@@ -143,20 +143,21 @@
 
 .searchButton:hover,
 .doneButton:hover {
-  background: #f3cd00;
+  background: var(--primary);
+  filter: brightness(0.92);
 }
 
 .popover {
-  --preview-ink: #102630;
-  --preview-muted: #697479;
-  --preview-line: #e0e3e4;
-  --preview-card: #fff;
+  --preview-ink: var(--foreground);
+  --preview-muted: var(--text-secondary);
+  --preview-line: var(--border);
+  --preview-card: var(--card);
   color: var(--preview-ink);
   background: var(--preview-card);
   border: 1px solid var(--preview-line);
   border-radius: 6px;
   box-shadow: 0 9px 28px rgb(16 38 48 / 18%);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-family);
 }
 
 .destinationPopover {
@@ -178,76 +179,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 6px 0;
-}
-
-.suggestion {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 84px;
-  gap: 14px;
-  padding: 12px 21px;
-  border: 0;
-  background: transparent;
-  text-align: left;
-}
-
-.suggestion[aria-selected='true'] {
-  background: #f0f5f8;
-}
-
-.suggestionImage {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 52px;
-  height: 52px;
-  overflow: hidden;
-  background: #eef3f5;
-  border-radius: 5px;
-}
-
-.suggestionImage img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.suggestionText {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  gap: 4px;
-}
-
-.suggestionText strong {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.suggestionText > span {
-  color: var(--preview-muted);
-  font-size: 11px;
-  line-height: 1.35;
-}
-
-.suggestionText small {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--preview-muted);
-  font-size: 10px;
-}
-
-.hotelTag {
-  align-self: start;
-  padding: 4px 6px;
-  border-radius: 4px;
-  background: #eaf4fc;
-  font-size: 10px;
 }
 
 .noSuggestions {
@@ -440,24 +371,21 @@
 
 :global(.dark) .form,
 :global(.dark) .popover {
-  --preview-ink: #f0f4f6;
-  --preview-muted: #adbbc2;
-  --preview-line: #40515b;
-  --preview-card: #202d35;
+  --preview-ink: var(--foreground);
+  --preview-muted: var(--text-secondary);
+  --preview-line: var(--border);
+  --preview-card: var(--card);
 }
 
 :global(.dark) .destinationField:focus-within,
 :global(.dark) .nightsField:focus-within,
 :global(.dark) .dateField:hover,
 :global(.dark) .guestField:hover,
-:global(.dark) .suggestion[aria-selected='true'],
-:global(.dark) .suggestionImage,
 :global(.dark) .clearDestination:hover,
 :global(.dark) .closeButton:hover {
   background: #2a3d48;
 }
 
-:global(.dark) .hotelTag,
 :global(.dark) .counter button:hover:not(:disabled) {
   background: #173e56;
   color: #9bd3fa;
@@ -530,8 +458,340 @@
   .guestsPopover {
     padding: 18px;
   }
-  .destinationHeading,
-  .suggestion {
+  .destinationHeading {
     padding-inline: 16px;
+  }
+}
+
+/* Package fields use independent cards so each row survives zoom and narrow screens. */
+.flightForm {
+  grid-template-areas: 'destination airport nights date guests submit';
+  grid-template-columns:
+    minmax(0, 1.9fr) minmax(0, 1.67fr) minmax(0, 1fr)
+    minmax(0, 1.38fr) minmax(0, 1.65fr) minmax(6rem, 0.88fr);
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.flightForm > .destinationField {
+  grid-area: destination;
+}
+.flightForm > .airportField {
+  grid-area: airport;
+}
+.flightForm > .nightsField {
+  grid-area: nights;
+}
+.flightForm > .dateField {
+  grid-area: date;
+}
+.flightForm > [data-field='guests'] {
+  grid-area: guests;
+  min-width: 0;
+}
+.flightForm > .searchButton {
+  grid-area: submit;
+}
+
+.flightForm :is(.destinationField, .airportField, .nightsField, .dateField, .guestField) {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 3.7rem;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.22rem;
+  padding: 0.48rem 0.72rem;
+  border: 1px solid var(--input);
+  border-radius: 0.45rem;
+  background: var(--card);
+  color: var(--foreground);
+  text-align: start;
+}
+
+.flightForm :is(.destinationField label, .airportField label, .fieldLabel) {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.08;
+}
+
+.flightForm :is(.fieldValue, .inputRow) {
+  gap: 0.4rem;
+  font-size: 0.96rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.flightForm .inputRow input {
+  text-overflow: ellipsis;
+}
+
+.flightForm .inputRow input::placeholder {
+  color: var(--text-secondary);
+}
+
+.flightForm :is(.destinationField, .airportField, .nightsField, .dateField, .guestField):hover {
+  border-color: var(--text-secondary);
+  background: var(--surface-subtle);
+}
+
+.flightForm
+  :is(.destinationField, .airportField, .nightsField, .dateField, .guestField):focus-within,
+.flightForm :is(.dateField, .guestField)[aria-expanded='true'] {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+  background: var(--card);
+}
+
+.flightForm .searchButton {
+  min-height: 3.7rem;
+  padding: 0.55rem;
+  gap: 0.42rem;
+  border-radius: 0.45rem;
+  background: var(--search-button);
+  color: var(--search-button-foreground);
+  font-size: 1rem;
+}
+
+.flightForm .searchButton:hover {
+  filter: none;
+  background: var(--search-button-hover);
+}
+
+.airportPopover {
+  display: flex;
+  flex-direction: column;
+  max-height: min(75dvh, var(--radix-popover-content-available-height, 75dvh));
+  width: 21.5rem;
+  padding: 0.55rem;
+  border-radius: 0.65rem;
+}
+
+.airportPopover .suggestionList {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.airportPopover .doneButton {
+  flex: none;
+}
+
+.airportGroup {
+  padding: 0.6rem;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.airportOption {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.42rem 0.65rem;
+  border-radius: 0.36rem;
+  text-align: start;
+}
+
+.airportOption small {
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.airportOption[aria-selected='true'],
+.airportOption[data-active='true'],
+.airportOption:hover {
+  background: var(--surface-accent);
+  color: var(--text-link);
+}
+
+.airportOption[data-active='true'] {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+@media (max-width: 1159px) {
+  .flightForm {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.12fr) minmax(0, 0.8fr);
+    grid-template-areas:
+      'destination airport nights'
+      'date guests submit';
+  }
+}
+
+@media (max-width: 720px) {
+  .flightForm {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'destination airport'
+      'nights date'
+      'guests submit';
+  }
+}
+
+@media (max-width: 515px) {
+  .flightForm {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    grid-template-areas:
+      'destination destination'
+      'airport airport'
+      'nights date'
+      'guests guests'
+      'submit submit';
+  }
+  .flightForm .searchButton {
+    min-height: 3rem;
+  }
+}
+
+form.holidaySurface {
+  --package-panel: #f3f0eb;
+  --package-border: #9da4a7;
+  --package-action: #007841;
+  padding: 1rem clamp(0.75rem, 1.4vw, 1.5rem) 1.25rem;
+  background: var(--package-panel);
+  color: var(--foreground);
+}
+.packageForm {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 2.1fr) minmax(0, 2.1fr) minmax(0, 1.5fr)
+    minmax(6.1rem, 0.9fr) minmax(9.6rem, 1.38fr) minmax(5.7rem, 0.8fr);
+  align-items: end;
+  gap: 0.5rem;
+}
+
+:global(.dark) form.holidaySurface {
+  --package-panel: var(--muted);
+  --package-border: var(--input);
+  --package-action: #087d48;
+}
+
+.packageForm :is(.destinationField, .airportField, .dateField, .nightsField, .guestField) {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 0.38rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: start;
+}
+
+.packageForm :is(.destinationField label, .airportField label, .fieldLabel) {
+  margin: 0;
+  color: inherit;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.packageForm :is(.inputRow, .fieldValue) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  height: 2.8rem;
+  gap: 0.5rem;
+  border: 1px solid var(--package-border);
+  border-radius: 0.42rem;
+  padding-inline: 0.65rem;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.94rem;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.packageForm :is(.inputRow, .fieldValue) > svg {
+  color: var(--text-secondary);
+  width: 1.08rem;
+}
+
+.packageForm :is(.inputRow input, .fieldValue select) {
+  height: 2.65rem;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.packageForm .inputRow input::placeholder {
+  color: var(--text-secondary);
+}
+
+.packageForm .destinationField .inputRow:focus-within,
+.packageForm .airportField .inputRow:focus-within,
+.packageForm .nightsField:focus-within .fieldValue,
+.packageForm :is(.dateField, .guestField):is(:focus-visible, [aria-expanded='true']) .fieldValue {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.packageForm .guestField .fieldValue > svg:last-child {
+  display: none;
+}
+
+.packageForm .searchButton {
+  min-height: 2.8rem;
+  grid-column: auto;
+  padding: 0.45rem 0.8rem;
+  border-radius: 0.42rem;
+  background: var(--package-action);
+  color: #fff;
+  font-size: 1rem;
+}
+
+.packageForm [data-field='guests'] {
+  min-width: 0;
+}
+
+.airportActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4rem;
+  border-top: 1px solid var(--border);
+}
+.airportActions > button:first-child {
+  padding-inline: 0.5rem;
+  color: var(--text-link);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.airportActions > button:first-child:disabled {
+  opacity: 0.5;
+}
+.airportActions .doneButton {
+  min-height: 2.5rem;
+  width: auto;
+  padding: 0.45rem 1rem;
+}
+
+@media (min-width: 701px) and (max-width: 999px) {
+  .packageForm {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 0.75rem;
+  }
+  .packageForm > .destinationField {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 700px) {
+  .packageForm {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+  .packageForm > :is(.destinationField, .airportField, [data-field='guests'], .searchButton) {
+    grid-column: 1 / -1;
   }
 }

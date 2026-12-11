@@ -1,21 +1,27 @@
 const inMemoryKeys = new Map<string, string>();
 
+export function existingIdempotencyKey(scope: string): string | undefined {
+  const storageKey = `stayline:operation:${scope}`;
+  try {
+    return window.localStorage.getItem(storageKey) ?? inMemoryKeys.get(scope);
+  } catch {
+    return inMemoryKeys.get(scope);
+  }
+}
+
 /** Reuse a key after a timeout or reload. Persist only operation IDs, never guests or tokens. */
 export function getIdempotencyKey(scope: string): string {
   const storageKey = `stayline:operation:${scope}`;
+  const existing = existingIdempotencyKey(scope);
+  if (existing) return existing;
+  const created = crypto.randomUUID();
+  inMemoryKeys.set(scope, created);
   try {
-    const existing = window.localStorage.getItem(storageKey);
-    if (existing) return existing;
-    const created = crypto.randomUUID();
     window.localStorage.setItem(storageKey, created);
-    return created;
   } catch {
-    const existing = inMemoryKeys.get(scope);
-    if (existing) return existing;
-    const created = crypto.randomUUID();
-    inMemoryKeys.set(scope, created);
-    return created;
+    // The in-memory key still identifies the original checkout in this tab.
   }
+  return created;
 }
 
 export function validateCheckoutRedirect(value: string): string {

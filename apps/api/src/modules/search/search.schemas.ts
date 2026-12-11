@@ -1,8 +1,10 @@
 import {
-  hotelSchema,
   hotelSearchRequestSchema,
   hotelSearchResultSchema,
+  hotelSummarySchema,
+  hotelSupplierEnvironmentSchema,
   mockHotelSearchRequestSchema,
+  priceBreakdownSchema,
 } from '@hotel/contracts';
 import { z } from 'zod';
 
@@ -35,8 +37,10 @@ export const mockHotelSearchQuerySchema = z.preprocess(
 export const cachedRateSchema = z.object({
   supplier: z.string(),
   supplierScope: z.string().optional(),
-  hotel: hotelSchema,
+  supplierEnvironment: hotelSupplierEnvironmentSchema.optional(),
+  hotel: hotelSummarySchema,
   criteria: hotelSearchRequestSchema,
+  price: priceBreakdownSchema.optional(),
   supplierRateId: z.string().min(1),
   roomName: z.string(),
   roomNames: z.array(z.string()).min(1).optional(),

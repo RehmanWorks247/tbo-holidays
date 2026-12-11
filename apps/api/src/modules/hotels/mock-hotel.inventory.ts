@@ -6,6 +6,8 @@ export const MOCK_DESTINATIONS = [
   { id: 'london', name: 'London', countryCode: 'GB' },
   { id: 'antalya', name: 'Antalya', countryCode: 'TR' },
   { id: 'bali', name: 'Bali', countryCode: 'ID' },
+  { id: 'makkah', name: 'Makkah', countryCode: 'SA' },
+  { id: 'madinah', name: 'Madinah', countryCode: 'SA' },
 ] as const;
 
 interface InventoryRow {
@@ -219,7 +221,108 @@ const other: { destination: (typeof MOCK_DESTINATIONS)[number]; rows: Fixture[] 
       ['Kuta Courtyard Hotel', 2, 7.4, 327, 'Kuta', 32, 'boutique-courtyard', 800, 'Hotel'],
     ],
   },
+  {
+    destination: MOCK_DESTINATIONS[4],
+    rows: [
+      ['Ajyad Lantern House', 1, 6.7, 112, 'Ajyad', 32, 'hotel-lobby', undefined, 'Hotel'],
+      [
+        'Misfalah Courtyard Rooms',
+        2,
+        7.5,
+        231,
+        'Al Misfalah',
+        49,
+        'boutique-courtyard',
+        undefined,
+        'Hotel',
+      ],
+      ['Aziziyah Palm Lodge', 3, 8.2, 578, 'Al Aziziyah', 69, 'city-hotel', undefined, 'Hotel'],
+      [
+        'Ibrahim Garden Suites',
+        4,
+        8.7,
+        654,
+        'Ibrahim Al Khalil',
+        112,
+        'deluxe-room',
+        undefined,
+        'Aparthotel',
+      ],
+      [
+        'Jabal Omar Amber House',
+        5,
+        9.2,
+        1246,
+        'Jabal Omar',
+        178,
+        'luxury-suite',
+        undefined,
+        'Hotel',
+      ],
+      [
+        'Jarwal Crescent Apartments',
+        4,
+        8.5,
+        479,
+        'Jarwal',
+        95,
+        'boutique-courtyard',
+        undefined,
+        'Aparthotel',
+      ],
+    ],
+  },
+  {
+    destination: MOCK_DESTINATIONS[5],
+    rows: [
+      ['Quba Lantern Rooms', 1, 6.8, 137, 'Quba', 30, 'hotel-lobby', undefined, 'Hotel'],
+      [
+        'Taiba Courtyard Inn',
+        2,
+        7.6,
+        286,
+        'Central Madinah',
+        46,
+        'boutique-courtyard',
+        undefined,
+        'Hotel',
+      ],
+      ['Al Awali Palm House', 3, 8.1, 336, 'Al Awali', 72, 'city-hotel', undefined, 'Hotel'],
+      [
+        'Anwar Garden Suites',
+        4,
+        8.6,
+        799,
+        'Central Madinah',
+        101,
+        'deluxe-room',
+        undefined,
+        'Aparthotel',
+      ],
+      ['Uhud Amber Residence', 5, 9.1, 1130, 'Uhud', 148, 'luxury-suite', undefined, 'Hotel'],
+      [
+        'Qiblatain Crescent House',
+        3,
+        8.3,
+        491,
+        'Al Qiblatain',
+        76,
+        'boutique-courtyard',
+        undefined,
+        'Boutique hotel',
+      ],
+    ],
+  },
 ];
+
+const previewCoordinates: Record<(typeof MOCK_DESTINATIONS)[number]['id'], [number, number]> = {
+  dubai: [25.08, 55.14],
+  london: [51.5, -0.13],
+  antalya: [36.86, 30.73],
+  bali: [-8.68, 115.16],
+  makkah: [21.414, 39.82],
+  madinah: [24.47, 39.615],
+};
 
 function createInventory(
   destination: (typeof MOCK_DESTINATIONS)[number],
@@ -243,14 +346,7 @@ function createInventory(
       const offeredFacilities = facilities.includes('Adults only')
         ? facilities.filter((value) => value !== 'Family friendly' && value !== 'Kids club')
         : facilities;
-      const coordinate =
-        destination.id === 'dubai'
-          ? [25.08, 55.14]
-          : destination.id === 'london'
-            ? [51.5, -0.13]
-            : destination.id === 'antalya'
-              ? [36.86, 30.73]
-              : [-8.68, 115.16];
+      const [latitude, longitude] = previewCoordinates[destination.id];
       return {
         destination: destination.id,
         nightlyUsd,
@@ -275,8 +371,8 @@ function createInventory(
           neighbourhood: area,
           propertyType,
           ...(beachMeters !== undefined ? { beachDistanceMeters: beachMeters } : {}),
-          latitude: (coordinate[0] ?? 0) + index * 0.0012,
-          longitude: (coordinate[1] ?? 0) + index * 0.001,
+          latitude: latitude + index * 0.0012,
+          longitude: longitude + index * 0.001,
           badges:
             index === 0
               ? ['Our pick']

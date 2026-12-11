@@ -5,6 +5,19 @@ on:
 permissions:
   contents: read
 jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+      - name: Scan repository history for secrets
+        run: >-
+          docker run --rm --network none
+          -v "$GITHUB_WORKSPACE:/repo:ro"
+          zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --redact --no-banner --exit-code 1
+          --gitleaks-ignore-path /repo/.gitleaksignore
   verify:
     runs-on: ubuntu-latest
     services:
@@ -29,13 +42,14 @@ jobs:
       TEST_DATABASE_URL: postgresql://hotel_test:hotel_test@localhost:5432/hotel_platform_test
       REDIS_URL: redis://localhost:6379
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0, Node 24
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --prod --audit-level high
       - run: pnpm db:generate
       - run: pnpm db:deploy
       - run: pnpm lint
@@ -43,3 +57,9 @@ jobs:
       - run: pnpm test
       - run: pnpm test:integration
       - run: pnpm build
+      - name: Prepare isolated browser inventory
+        run: pnpm --filter @hotel/api exec node scripts/prepare-mock.mjs
+        env:
+          NODE_ENV: test
+      - run: pnpm --filter @hotel/web exec playwright install --with-deps chromium
+      - run: pnpm test:browser

@@ -61,7 +61,14 @@ describe('preview hotel HTTP boundaries', () => {
       .expect(200);
     const data = hotelDestinationsResponseSchema.parse(response.body.data);
     expect(data.source).toBe('mock');
-    expect(data.destinations.map(({ id }) => id)).toEqual(['dubai', 'london', 'antalya', 'bali']);
+    expect(data.destinations.map(({ id }) => id)).toEqual([
+      'dubai',
+      'london',
+      'antalya',
+      'bali',
+      'makkah',
+      'madinah',
+    ]);
     expect(response.body.requestId).toBe(response.headers['x-request-id']);
   });
 
@@ -69,18 +76,18 @@ describe('preview hotel HTTP boundaries', () => {
     {},
     { filters: '{}' },
     { destination: '', checkIn: ' ', checkOut: '', nationality: '', currency: '' },
-  ])('returns all preview hotels when search criteria are empty: %j', async (query) => {
+  ])('paginates the full hotel preview when search criteria are empty: %j', async (query) => {
     const response = await request(app.getHttpServer())
       .get('/api/v1/hotels/search')
       .query(query)
       .expect(200);
     const data = hotelSearchResponseSchema.parse(response.body.data);
-    expect(data.hotels).toHaveLength(45);
-    expect(new Set(data.hotels.map(({ hotel }) => hotel.city)).size).toBe(4);
+    expect(data.hotels).toHaveLength(50);
     expect(data.metadata).toMatchObject({
       source: 'mock',
       destination: 'All destinations',
-      total: 45,
+      total: 57,
+      totalPages: 2,
       pageSize: 50,
       previewStay: { currency: 'USD', nationality: 'GB', rooms: [{ adults: 2, childrenAges: [] }] },
     });
@@ -93,8 +100,8 @@ describe('preview hotel HTTP boundaries', () => {
       .expect(200);
     const data = hotelSearchResponseSchema.parse(response.body.data);
     expect(data.hotels.length).toBeGreaterThan(4);
-    expect(data.hotels.length).toBeLessThan(45);
-    expect(new Set(data.hotels.map(({ hotel }) => hotel.city)).size).toBe(4);
+    expect(data.hotels.length).toBeLessThan(57);
+    expect(new Set(data.hotels.map(({ hotel }) => hotel.city)).size).toBe(6);
     expect(data.hotels.every(({ hotel }) => [1, 2].includes(hotel.starRating!))).toBe(true);
     const totals = data.hotels.map(({ rates }) => rates[0]!.price.totalAmount);
     expect(totals).toEqual([...totals].sort((a, b) => a - b));

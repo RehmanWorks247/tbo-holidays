@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 
+import { publicEnvironment } from '@/config/env';
 import {
   type Currency,
   DEFAULT_SITE_PREFERENCES,
@@ -21,19 +22,25 @@ import {
   type SitePreferences,
 } from '@/lib/site-preferences';
 
-type PreferencesSnapshot = SitePreferences & { storageError: string | null };
+type PreferencesSnapshot = SitePreferences & {
+  storageError: string | null;
+  hotelRateCurrency?: Currency;
+};
 type PreferencesContextValue = PreferencesSnapshot & {
   setCurrency: (currency: Currency) => void;
+  acceptHotelRateCurrency: (currency: Currency) => void;
   setLocale: (locale: SiteLocale) => void;
 };
 
 const SitePreferencesContext = createContext<PreferencesContextValue | null>(null);
 
 function createPreferencesStore(initialLocale: SiteLocale) {
+  const accountCurrencyKey = `hotel-rate-currency:${publicEnvironment.apiUrl}:${publicEnvironment.hotelRateCurrency ?? ''}`;
   const serverSnapshot: PreferencesSnapshot = {
     ...DEFAULT_SITE_PREFERENCES,
     locale: initialLocale,
     storageError: null,
+    hotelRateCurrency: publicEnvironment.hotelRateCurrency,
   };
   let snapshot = serverSnapshot;
   let initialized = false;
@@ -43,6 +50,7 @@ function createPreferencesStore(initialLocale: SiteLocale) {
     if (
       next.currency === snapshot.currency &&
       next.locale === snapshot.locale &&
+      next.hotelRateCurrency === snapshot.hotelRateCurrency &&
       next.storageError === snapshot.storageError
     ) {
       return;
@@ -53,7 +61,7 @@ function createPreferencesStore(initialLocale: SiteLocale) {
 
   function readStored(value: string | null) {
     const { preferences, storageError } = parseStoredSitePreferences(value);
-    publish({ ...preferences, storageError });
+    publish({ ...snapshot, ...preferences, storageError });
   }
 
   function handleStorage(event: StorageEvent) {
@@ -78,7 +86,7 @@ function createPreferencesStore(initialLocale: SiteLocale) {
     } catch {
       storageError = 'Your browser could not save your preferences. They apply for this visit.';
     }
-    publish({ ...preferences, storageError });
+    publish({ ...snapshot, ...preferences, storageError });
   }
 
   return {
@@ -95,6 +103,17 @@ function createPreferencesStore(initialLocale: SiteLocale) {
       if (listeners.size === 1) window.addEventListener('storage', handleStorage);
       if (!initialized) {
         initialized = true;
+        try {
+          const confirmed = currencySchema.safeParse(
+            window.sessionStorage.getItem(accountCurrencyKey),
+          );
+          if (confirmed.success) publish({ ...snapshot, hotelRateCurrency: confirmed.data });
+        } catch {
+          publish({
+            ...snapshot,
+            storageError: 'Your browser could not load the saved hotel currency.',
+          });
+        }
         try {
           const saved = window.localStorage.getItem(SITE_PREFERENCES_STORAGE_KEY);
           if (saved !== null) readStored(saved);
@@ -113,6 +132,19 @@ function createPreferencesStore(initialLocale: SiteLocale) {
     },
     setCurrency(currency: Currency) {
       save({ currency: currencySchema.parse(currency), locale: snapshot.locale });
+    },
+    acceptHotelRateCurrency(currency: Currency) {
+      const hotelRateCurrency = currencySchema.parse(currency);
+      try {
+        window.sessionStorage.setItem(accountCurrencyKey, hotelRateCurrency);
+        publish({ ...snapshot, hotelRateCurrency });
+      } catch {
+        publish({
+          ...snapshot,
+          hotelRateCurrency,
+          storageError: 'Your hotel currency applies for this visit.',
+        });
+      }
     },
     setLocale(locale: SiteLocale) {
       save({ currency: snapshot.currency, locale: siteLocaleSchema.parse(locale) });
@@ -147,7 +179,12 @@ export function SitePreferencesProvider({
 
   return (
     <SitePreferencesContext.Provider
-      value={{ ...preferences, setCurrency: store.setCurrency, setLocale: store.setLocale }}
+      value={{
+        ...preferences,
+        setCurrency: store.setCurrency,
+        acceptHotelRateCurrency: store.acceptHotelRateCurrency,
+        setLocale: store.setLocale,
+      }}
     >
       {children}
     </SitePreferencesContext.Provider>

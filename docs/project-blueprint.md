@@ -16,7 +16,7 @@ Serve travelers who value price and convenience, especially couples, families an
 | ----------------- | ---------------------------------------------------------------------------------------------- | ------------------------ |
 | Hotels            | Destination or location, check-in and check-out, rooms, adults, children and ages, nationality | First commercial release |
 | Flight plus hotel | Departure and destination airports, travel dates, travelers, cabin and hotel occupancy         | Subsequent release       |
-| Flight only       | Reuse the future flight search and ticketing flow if commercially useful                       | Optional expansion       |
+| Flight only       | TBO Air search, fare review, test checkout and ticketing                       | Staging integration      |
 
 Hotel searches do not require a departure airport. For combined trips, confirm hotel dates against local flight arrival and departure, including overnight flights.
 
@@ -53,12 +53,12 @@ The supplied contract is **TBO Hotel JSON API v2.1**. Flight search, fare valida
 
 | Capability          | Required integration                                                   | Repository baseline                                                                                                 |
 | ------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Catalog and content | Destination discovery, city hotel mapping, content and images          | City hotel catalog and hotel-level details implemented as gated reads; autocomplete and synchronization remain work |
+| Catalog and content | Destination discovery, city hotel mapping, content and images          | Gated directory and detail reads, persisted catalogue sync and public autocomplete implemented |
 | Availability        | Search by complete stay and occupancy                                  | Search implemented as a gated read                                                                                  |
-| Final offer         | Recheck prices, availability, policies, supplements and selling floors | PreBook implemented as a gated read; customer presentation and acceptance need completion                           |
-| Reservation         | Create once and persist application and supplier references            | Supplier booking creation disabled                                                                                  |
-| Recovery            | Retrieve the original reservation and resolve uncertain outcomes       | Supplier lookup disabled                                                                                            |
-| After sales         | Obtain current penalties, cancel and follow refund outcomes            | Supplier cancellation disabled                                                                                      |
+| Final offer         | Recheck prices, availability, policies, supplements and selling floors | Gated PreBook, room conditions, customer review and explicit acceptance implemented                           |
+| Reservation         | Create once and persist application and supplier references            | Book adapter implemented behind the account certification gate                                                                                  |
+| Recovery            | Retrieve the original reservation and resolve uncertain outcomes       | Original-reference lookup and reconciliation implemented behind the read gate                                                                                            |
+| After sales         | Obtain current penalties, cancel and follow refund outcomes            | Operator-verified penalty, customer acceptance, gated Cancel, lookup and refund implemented                                                                                      |
 
 Reads are disabled by default and have synthetic fixture coverage, not account certification. Before enabling them, verify assigned HTTPS endpoints, credentials, currency, tax inclusion, room mappings, policy timezones, selling floors, token validity and supplier limits with sanitized sandbox fixtures. Confirm catalog caching and refresh permissions.
 
@@ -87,7 +87,7 @@ Extend the existing TypeScript monorepo and modular monolith.
 | Redis and BullMQ      | Expiring search references, bounded caches and delivery of work persisted in PostgreSQL                                       |
 | Shared contracts      | Public Zod schemas and inferred types in `packages/contracts`; no raw supplier objects or database records                    |
 
-Clerk verifies identity; the API enforces ownership and database-backed admin roles. Future flight services should own fare and ticketing rules through an explicit flight provider interface. A combined order must link independently tracked flight and hotel reservations.
+Clerk verifies identity; the API enforces ownership and database-backed admin roles. The flight domain owns fare and ticketing rules through a flight supplier interface. A combined order must link independently tracked flight and hotel reservations.
 
 ## Operations and trust
 

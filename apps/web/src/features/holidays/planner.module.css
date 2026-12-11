@@ -1,0 +1,262 @@
+.planner {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 1.5rem 0 4rem;
+}
+.heading {
+  max-width: 52rem;
+  margin: 0 0 2rem;
+}
+.heading h1 {
+  font-family: var(--font-editorial);
+  font-size: clamp(2.5rem, 5vw, 4.7rem);
+  line-height: 1.07;
+  letter-spacing: -0.022em;
+  font-weight: 640;
+}
+.heading p,
+.aside p,
+.note {
+  line-height: 1.65;
+  color: var(--muted-foreground);
+  margin-top: 1rem;
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+.panel,
+.aside {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  overflow: hidden;
+  min-width: 0;
+}
+.panel {
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+.panel h2,
+.aside h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 1.4rem;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.panel h2 svg,
+.route svg,
+.timeline svg,
+.preferences svg {
+  color: var(--text-link);
+  flex: none;
+}
+.panel form h2:not(:first-child) {
+  padding-top: 1.6rem;
+  border-top: 1px solid var(--border);
+  margin-top: 1.6rem;
+}
+.fields,
+.stop {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.stop {
+  grid-template-columns: minmax(0, 1fr) minmax(6rem, 9rem) 2rem;
+}
+.fields label,
+.stop label,
+.panel > label {
+  display: grid;
+  gap: 0.45rem;
+  font-weight: 600;
+  font-size: 0.93rem;
+  min-width: 0;
+}
+.fields select,
+.fields input,
+.stop input,
+.panel > label input {
+  display: block;
+  width: 100%;
+  background: var(--background);
+  color: var(--foreground);
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
+  padding: 0.65rem 0.75rem;
+  font: inherit;
+  min-height: 2.8rem;
+  min-width: 0;
+}
+.location {
+  min-width: 0;
+}
+.location > label {
+  margin-bottom: 0.45rem;
+}
+.location input {
+  padding-inline-end: 2.4rem;
+}
+.location button[aria-label='Clear destination'] {
+  position: absolute;
+  inset-inline-end: 0.6rem;
+}
+.property {
+  grid-column: 1 / -1;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+}
+.airport [data-field='airport'] {
+  border: 0;
+  padding: 0;
+  min-height: 0;
+}
+.airport label {
+  display: block;
+  margin-bottom: 0.45rem;
+}
+.airport [data-field='airport'] > div {
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
+  background: var(--background);
+  padding-inline: 0.75rem;
+  min-height: 2.8rem;
+}
+.airport [data-field='airport'] > div:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.airport [data-field='airport'] input {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  min-height: 2.6rem;
+}
+.guests {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
+  padding: 0 0.65rem;
+}
+.guests button {
+  width: 100%;
+}
+.remove {
+  height: 2.8rem;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--muted-foreground);
+}
+.checks,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 1rem 0 1.5rem;
+}
+.checks label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+.checks input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--primary);
+}
+.aside img {
+  width: 100%;
+  height: clamp(12rem, 20vw, 21rem);
+  object-fit: cover;
+}
+.aside > div {
+  padding: 1.5rem;
+}
+.aside a,
+.timeline a {
+  display: inline-block;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  margin-top: 0.65rem;
+  color: var(--text-link);
+  font-weight: 600;
+}
+.route,
+.preferences {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  margin: 1.3rem 0;
+}
+.route {
+  font-weight: 600;
+}
+.timeline {
+  padding: 0;
+  list-style: none;
+  margin: 0 0 1rem 0.6rem;
+  border-inline-start: 1px solid var(--border);
+}
+.timeline li {
+  position: relative;
+  display: flex;
+  gap: 0.85rem;
+  margin-inline-start: -0.6rem;
+  padding: 0.4rem 0 1.1rem;
+}
+.timeline svg {
+  background: var(--card);
+}
+.timeline strong {
+  font-family: var(--font-editorial);
+  font-size: 1.5rem;
+}
+.timeline p,
+.preferences p {
+  color: var(--muted-foreground);
+  line-height: 1.6;
+}
+.notice {
+  padding: 1rem;
+  border-inline-start: 3px solid var(--primary);
+  background: var(--muted);
+  margin-bottom: 1rem;
+}
+@media (max-width: 760px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+  .aside {
+    display: none;
+  }
+  .planner {
+    padding: 0.8rem 0 2rem;
+  }
+  .panel {
+    border-radius: 1rem;
+  }
+}
+@media (max-width: 480px) {
+  .fields {
+    grid-template-columns: 1fr;
+  }
+  .stop {
+    grid-template-columns: minmax(0, 1fr) 5.9rem 1.35rem;
+    gap: 0.5rem;
+  }
+  .actions {
+    gap: 0.5rem;
+  }
+  .panel h2 {
+    font-size: 1.2rem;
+  }
+}

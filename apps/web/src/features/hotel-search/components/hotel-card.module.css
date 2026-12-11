@@ -1,13 +1,12 @@
 .card {
-  --hotel-ink: #102630;
-  --hotel-secondary: #59676e;
-  --hotel-action: #0876ce;
+  --hotel-ink: var(--foreground);
+  --hotel-secondary: var(--text-secondary);
   display: grid;
   grid-template-columns: 42% minmax(0, 1fr);
   min-width: 0;
   min-height: 270px;
   overflow: hidden;
-  border: 1px solid #e4e6e7;
+  border: 1px solid var(--border);
   border-radius: 22px;
   background: var(--card);
   color: var(--hotel-ink);
@@ -71,8 +70,8 @@
   width: 36px;
   border: 0;
   border-radius: 50%;
-  background: #fff;
-  color: #102630;
+  background: var(--card);
+  color: var(--foreground);
   box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
   transition:
     color 120ms ease,
@@ -80,10 +79,10 @@
 }
 .saveButton:hover {
   transform: scale(1.07);
-  color: #0876ce;
+  color: var(--text-link);
 }
 .saved {
-  color: #0876ce;
+  color: var(--text-link);
 }
 .galleryArrow {
   position: absolute;
@@ -172,7 +171,7 @@
   display: inline-flex;
   gap: 2px;
   margin-inline-end: 3px;
-  color: #0876ce;
+  color: var(--text-link);
 }
 .reviewDots > span {
   width: 10px;
@@ -270,26 +269,33 @@
 .supplementNote {
   margin-top: 4px;
 }
-.viewButton {
-  display: flex;
-  min-width: 154px;
+.dealButton {
+  display: grid;
+  place-items: center;
   min-height: 42px;
-  margin-top: 10px;
-  padding: 10px 18px;
-  justify-content: center;
-  align-items: center;
-  gap: 16px;
-  border-radius: 24px;
-  background: var(--hotel-action);
-  color: #fff;
-  font-size: 13px;
+  margin-top: 0.75rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--holiday-deal, #087642);
+  color: white;
   font-weight: 700;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: background 150ms ease;
 }
-.viewButton:hover {
-  filter: brightness(0.9);
+.dealButton:hover {
+  background: #075d37;
+}
+.card .location,
+.card .stayDates,
+.card .boardBasis {
+  font-size: 0.9rem;
+}
+.card .priceLabel,
+.card .review small,
+.card .reviewLabel {
+  font-size: 0.8rem;
+}
+.card .priceNote,
+.card .priceDisclaimer {
+  font-size: 0.75rem;
 }
 .priceDisclaimer {
   margin: 9px 0 0;
@@ -320,11 +326,6 @@
     grid-template-columns: minmax(0, 1fr) minmax(128px, auto);
     gap: 10px;
   }
-  .viewButton {
-    min-width: 132px;
-    gap: 10px;
-    padding-inline: 14px;
-  }
   .price {
     font-size: 25px;
   }
@@ -353,12 +354,23 @@
     gap: 12px;
     grid-template-columns: minmax(0, 1fr) minmax(137px, auto);
   }
-  .viewButton {
-    min-width: 137px;
-    gap: 10px;
-    padding-inline: 14px;
-  }
   .price {
     font-size: 26px;
   }
+}
+
+.compare {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.compare input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--primary);
 }

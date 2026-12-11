@@ -43,13 +43,42 @@ export const previewTransfers = [
 
 export type PreviewTransferId = (typeof previewTransfers)[number]['id'];
 
+const holyCityTransfers = {
+  makkah: {
+    airport: 'Jeddah (JED)',
+    city: 'Makkah',
+    rates: { shuttle: 6800, express: 8900, private: 17500, accessible: 22500 },
+  },
+  madinah: {
+    airport: 'Madinah (MED)',
+    city: 'Madinah',
+    rates: { shuttle: 3200, express: 4400, private: 8500, accessible: 12800 },
+  },
+} as const;
+
+export function transfersForPreviewStay(destination: string) {
+  const route =
+    destination === 'makkah' || destination === 'madinah'
+      ? holyCityTransfers[destination]
+      : undefined;
+  const options = previewTransfers.map((option) => ({
+    ...option,
+    priceMinor: route?.rates[option.id] ?? option.priceMinor,
+  }));
+  return { route, options };
+}
+
 export function PreviewTransferOptions({
   selected,
+  route,
+  options,
   pickup,
   onSelect,
   onPickupChange,
 }: {
   selected: PreviewTransferId | null;
+  route: ReturnType<typeof transfersForPreviewStay>['route'];
+  options: ReturnType<typeof transfersForPreviewStay>['options'];
   pickup: string;
   onSelect: (value: PreviewTransferId | null) => void;
   onPickupChange: (value: string) => void;
@@ -60,7 +89,9 @@ export function PreviewTransferOptions({
         Add transfer
       </h1>
       <p className={styles.introduction}>
-        Book a return transfer between your pick-up point and hotel.
+        {route
+          ? `Choose a sample return transfer for your group between ${route.airport} airport and your hotel in ${route.city}.`
+          : 'Choose a sample return transfer for your group between the pick-up point and hotel.'}
       </p>
       <label className={styles.pickupLabel} htmlFor="preview-pickup">
         Select pick-up point
@@ -71,9 +102,11 @@ export function PreviewTransferOptions({
         value={pickup}
         onChange={(event) => onPickupChange(event.target.value)}
       >
-        <option value="airport">Destination airport</option>
-        <option value="station">Central train station</option>
-        <option value="port">Cruise port</option>
+        <option value="airport">
+          {route ? route.airport + ' airport' : 'Destination airport'}
+        </option>
+        {!route && <option value="station">Central train station</option>}
+        {!route && <option value="port">Cruise port</option>}
       </select>
       <fieldset className={styles.transferGroup}>
         <legend className={styles.srOnly}>Choose a return transfer</legend>
@@ -86,7 +119,7 @@ export function PreviewTransferOptions({
             onChange={() => onSelect(null)}
           />
         </label>
-        {previewTransfers.map((transfer) => {
+        {options.map((transfer) => {
           const Icon = transfer.icon;
           return (
             <label

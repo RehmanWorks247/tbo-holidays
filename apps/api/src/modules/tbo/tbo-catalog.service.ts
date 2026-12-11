@@ -10,9 +10,11 @@ import {
   type HotelSearchSuggestion,
   type HotelSearchSuggestionsResponse,
   hotelSearchSuggestionsResponseSchema,
+  hotelSuggestionImageSchema,
   type HotelSuggestionsQuery,
+  hotelSummarySchema,
 } from '@hotel/contracts';
-import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import type { z } from 'zod';
@@ -25,6 +27,8 @@ import {
   tboCatalogResponseSchema,
   tboDetailsResponseSchema,
   tboHotelCodeSchema,
+  tboNamedCountryDetailSchema,
+  tboUnnamedDetailsResponseSchema,
 } from './dto/tbo.schemas';
 import {
   catalogSearchPattern,
@@ -32,8 +36,10 @@ import {
   tboCitiesResponseSchema,
   tboCountriesResponseSchema,
 } from './dto/tbo-catalog.schemas';
-import { mapCatalogHotel, mapHotelDetails } from './mappers/tbo-hotel.mapper';
+import { mapCityCatalog, mapHotelDetails, mapHotelRoomTypes } from './mappers/tbo-hotel.mapper';
 import { TboClient } from './tbo.client';
+import { readMissingHotelName } from './tbo-catalog-names';
+import { hotelInCity, saveCityHotels } from './tbo-city-hotels';
 
 function parseResponse<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
@@ -49,20 +55,51 @@ function invalidResponse() {
   );
 }
 
+const suggestionHotelFields = {
+  id: true,
+  name: true,
+  content: true,
+  destination: {
+    select: { id: true, name: true, countryCode: true, country: { select: { name: true } } },
+  },
+} satisfies Prisma.TboHotelSelect;
+function hotelSuggestion(
+  hotel: Prisma.TboHotelGetPayload<{ select: typeof suggestionHotelFields }>,
+): HotelSearchSuggestion {
+  const content = hotel.content;
+  const images =
+    content && typeof content === 'object' && !Array.isArray(content) ? content.images : null;
+  const image =
+    Array.isArray(images) &&
+    images.find(
+      (value): value is string =>
+        typeof value === 'string' && hotelSuggestionImageSchema.safeParse(value).success,
+    );
+  return {
+    id: hotel.id,
+    type: 'hotel',
+    name: hotel.name,
+    destinationId: hotel.destination.id,
+    destinationName: hotel.destination.name,
+    countryCode: hotel.destination.countryCode,
+    countryName: hotel.destination.country.name,
+    ...(image ? { image } : {}),
+  };
+}
+
 function assertUnique(values: string[]): void {
   if (new Set(values).size !== values.length) throw invalidResponse();
 }
 
 function contentJson(hotel: Hotel): Prisma.InputJsonValue {
   // The public schema strips unknown fields, so raw supplier DTOs cannot be stored here.
-  return hotelSchema.parse(hotel) as Prisma.InputJsonObject;
+  return hotelSummarySchema.parse(hotel) as Prisma.InputJsonObject;
 }
 
 type CatalogTarget =
   | { type: 'country'; code: string; name: string; destinationsRefreshedAt: Date | null }
   | { type: 'destination'; id: string; name: string }
   | { type: 'hotel'; id: string; destinationId: string; name: string };
-type BrowseRefresh = { pending: boolean; failedAt?: number; error?: DomainError };
 
 function countrySearchNames(country: { code: string; name: string }): string[] {
   return [country.code, country.name, ...(country.code === 'TR' ? ['Turkey', 'Türkiye'] : [])].map(
@@ -70,8 +107,33 @@ function countrySearchNames(country: { code: string; name: string }): string[] {
   );
 }
 
+/** Alternate English names for the same Saudi cities, scoped to the supplier's country. */
+const saudiCityNames = [
+  ['makkah', 'mecca', 'makkah al mukarramah'],
+  ['madinah', 'medina', 'al madinah', 'al madinah al munawwarah'],
+];
+
+function cityNameFilter(
+  query: string,
+  textFilter: Prisma.StringFilter,
+): Prisma.TboDestinationWhereInput {
+  const aliases = saudiCityNames.find((names) => names.includes(query));
+  return aliases
+    ? { OR: [{ searchText: textFilter }, { countryCode: 'SA', searchText: { in: aliases } }] }
+    : { searchText: textFilter };
+}
+
+function exactCityName(query: string, city: { name: string; countryCode: string }): boolean {
+  const name = catalogSearchText(city.name);
+  return (
+    name === query ||
+    (city.countryCode === 'SA' &&
+      saudiCityNames.some((names) => names.includes(query) && names.includes(name)))
+  );
+}
+
 @Injectable()
-export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
+export class TboCatalogService {
   private readonly logger = new Logger(TboCatalogService.name);
   readonly scope: string;
   private readonly cityRefreshes = new Map<string, Promise<number>>();
@@ -80,10 +142,7 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
     string,
     Promise<{ countries: number; destinations: number }>
   >();
-  private readonly browseRefreshes = new Map<string, BrowseRefresh>();
   private countryDirectoryRefreshedAt: Date | null = null;
-  private allHotelsRefreshedAt: Date | null = null;
-  private refreshTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(
     private readonly database: DatabaseService,
@@ -94,46 +153,12 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
     this.scope = createHash('sha256')
       .update(
         JSON.stringify([
-          config.get('TBO_BASE_URL', { infer: true }),
+          config.get('TBO_CATALOG_BASE_URL', { infer: true }) ??
+            config.get('TBO_BASE_URL', { infer: true }),
           config.get('TBO_USERNAME', { infer: true }),
         ]),
       )
       .digest('hex');
-  }
-
-  onModuleInit(): void {
-    if (!this.config.get('TBO_READS_ENABLED', { infer: true })) return;
-    // No supplier request lies on the typeahead path or blocks application startup.
-    const refresh = () => {
-      void this.refreshConfiguredCatalog().catch((error: unknown) => {
-        this.warn('catalog-background-refresh', error);
-      });
-    };
-    refresh();
-    this.refreshTimer = setInterval(
-      refresh,
-      this.config.get('TBO_CATALOG_TTL_SECONDS', { infer: true }) * 1000,
-    );
-    this.refreshTimer.unref();
-  }
-
-  onModuleDestroy(): void {
-    if (this.refreshTimer) clearInterval(this.refreshTimer);
-  }
-
-  private async refreshConfiguredCatalog(): Promise<void> {
-    await this.syncDestinations(this.configuredCountries());
-    const cities = this.config
-      .get('TBO_CATALOG_WARM_CITIES', { infer: true })
-      .split(',')
-      .filter(Boolean);
-    for (const city of cities) {
-      try {
-        await this.syncCity(city);
-      } catch (error: unknown) {
-        this.warn('catalog-warm-city', error);
-      }
-    }
   }
 
   configuredCountries(): string[] {
@@ -154,10 +179,10 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
   }
 
   async getSuggestions(input: HotelSuggestionsQuery): Promise<HotelSearchSuggestionsResponse> {
-    this.assertEnabled();
     const query = catalogSearchText(input.query);
-    if (query.length < 2) return { source: 'live', suggestions: [] };
-    const cacheKey = `tbo:suggestions:v2:${this.scope}:${createHash('sha256').update(`${query}:${input.limit}`).digest('hex')}`;
+    const featured = !query && input.featured === 'hotels';
+    if (!featured && query.length < 2) return { source: 'live', suggestions: [] };
+    const cacheKey = `tbo:suggestions:v4:${this.scope}:${createHash('sha256').update(`${query}:${input.limit}`).digest('hex')}`;
     try {
       const cached = await this.redis.client.get(cacheKey);
       if (cached)
@@ -165,6 +190,32 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
     } catch (error: unknown) {
       this.warn('catalog-suggestion-cache-read', error);
     }
+    const suggestions = featured
+      ? (
+          await this.database.tboHotel.findMany({
+            where: { scope: this.scope, active: true, destination: { active: true } },
+            select: suggestionHotelFields,
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            take: Math.min(input.limit, 4),
+          })
+        ).map(hotelSuggestion)
+      : await this.matchSuggestions(query, input);
+    const result = hotelSearchSuggestionsResponseSchema.parse({ source: 'live', suggestions });
+    try {
+      // Do not cache a cold catalogue miss while a background import is running.
+      if (result.suggestions.length)
+        await this.redis.client.set(cacheKey, JSON.stringify(result), 'EX', 300);
+    } catch (error: unknown) {
+      this.warn('catalog-suggestion-cache-write', error);
+    }
+    return result;
+  }
+
+  /** Static content can be browsed without inventing dates, availability or prices. */
+  private async matchSuggestions(
+    query: string,
+    input: HotelSuggestionsQuery,
+  ): Promise<HotelSearchSuggestion[]> {
     const pattern = catalogSearchPattern(query);
     const numericId = /^\d{1,16}$/.test(query) ? query : undefined;
     const loadMatches = (textFilter: Prisma.StringFilter) =>
@@ -173,7 +224,7 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
           where: {
             scope: this.scope,
             active: true,
-            ...(numericId ? { id: numericId } : { searchText: textFilter }),
+            ...(numericId ? { id: numericId } : cityNameFilter(query, textFilter)),
           },
           include: { country: { select: { name: true } } },
           orderBy: [{ name: 'asc' }, { id: 'asc' }],
@@ -186,18 +237,7 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
             destination: { active: true },
             ...(numericId ? { id: numericId } : { searchText: textFilter }),
           },
-          select: {
-            id: true,
-            name: true,
-            destination: {
-              select: {
-                id: true,
-                name: true,
-                countryCode: true,
-                country: { select: { name: true } },
-              },
-            },
-          },
+          select: suggestionHotelFields,
           orderBy: [{ name: 'asc' }, { id: 'asc' }],
           take: input.limit,
         }),
@@ -210,7 +250,7 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
         ? loadMatches({ contains: pattern })
         : Promise.resolve(undefined),
       this.database.tboCountry.findMany({
-        where: { scope: this.scope },
+        where: { scope: this.scope, active: true },
         select: { code: true, name: true },
         take: 300,
       }),
@@ -250,15 +290,7 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
         countryCode: city.countryCode,
         countryName: city.country.name,
       })),
-      ...hotels.map((hotel) => ({
-        id: hotel.id,
-        type: 'hotel' as const,
-        name: hotel.name,
-        destinationId: hotel.destination.id,
-        destinationName: hotel.destination.name,
-        countryCode: hotel.destination.countryCode,
-        countryName: hotel.destination.country.name,
-      })),
+      ...hotels.map(hotelSuggestion),
     ];
     const score = (item: HotelSearchSuggestion) =>
       item.id === numericId
@@ -266,7 +298,8 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
         : item.type === 'country' &&
             countrySearchNames({ code: item.countryCode, name: item.name }).includes(query)
           ? 1
-          : catalogSearchText(item.name) === query
+          : catalogSearchText(item.name) === query ||
+              (item.type === 'destination' && exactCityName(query, item))
             ? 1
             : catalogSearchText(item.name).startsWith(query)
               ? 2
@@ -279,37 +312,37 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
         a.name.localeCompare(b.name) ||
         a.id.localeCompare(b.id),
     );
-    const result = hotelSearchSuggestionsResponseSchema.parse({
-      source: 'live',
-      suggestions: candidates.slice(0, input.limit),
-    });
-    try {
-      // Do not cache a cold catalogue miss while a background import is running.
-      if (result.suggestions.length)
-        await this.redis.client.set(cacheKey, JSON.stringify(result), 'EX', 300);
-    } catch (error: unknown) {
-      this.warn('catalog-suggestion-cache-write', error);
+    const visible = candidates.slice(0, input.limit);
+    // A long list of city prefixes can otherwise hide every matching hotel (and vice versa).
+    if (visible.length >= 2 && candidates.length > visible.length) {
+      const hotelsFirst = visible[0]!.type === 'hotel';
+      const sameGroup = (item: HotelSearchSuggestion) => (item.type === 'hotel') === hotelsFirst;
+      if (visible.every(sameGroup)) {
+        const other = candidates.find((item) => !sameGroup(item));
+        const last = visible.length - 1;
+        if (other && (score(visible[last]!) > 1 || score(other) <= score(visible[last]!))) {
+          visible[last] = other;
+        }
+      }
     }
-    return result;
+    return visible;
   }
 
-  /** Static content can be browsed without inventing dates, availability or prices. */
   async browseHotels(input: HotelCatalogQuery): Promise<HotelCatalogResponse> {
-    this.assertEnabled();
     const query = catalogSearchText(input.query);
     const countries = await this.database.tboCountry.findMany({
-      where: { scope: this.scope },
+      where: { scope: this.scope, active: true },
       select: { code: true, name: true, destinationsRefreshedAt: true },
       take: 300,
     });
-    let syncing = false;
-    if (!query) {
-      syncing = this.refreshAllHotelsForBrowse();
-    } else if (!countries.length) {
-      syncing = this.refreshForBrowse('directory', async () => {
-        await this.syncDestinations(this.configuredCountries());
-      });
-    }
+    // Visitors never schedule supplier imports. PostgreSQL is the durable source
+    // for both content and progress, including after restarts or supplier outages.
+    const run = await this.database.tboCatalogSyncRun.findFirst({
+      where: { scope: this.scope },
+      select: { status: true },
+      orderBy: { scheduledFor: 'desc' },
+    });
+    const syncing = run?.status === 'RUNNING';
     const country = countries.find((item) =>
       query.startsWith('country:')
         ? query === `country:${item.code.toLowerCase()}`
@@ -323,66 +356,40 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
       scope: this.scope,
       active: true,
       destination: { active: true, ...(country ? { countryCode: country.code } : {}) },
+      ...(input.name ? { searchText: { contains: catalogSearchPattern(input.name) } } : {}),
+      ...(input.stars
+        ? {
+            AND: [
+              {
+                OR: input.stars
+                  .split(',')
+                  .map((star) => ({ content: { path: ['starRating'], equals: Number(star) } })),
+              },
+            ],
+          }
+        : {}),
       ...(country || !query
         ? {}
         : numeric
-          ? { OR: [{ id: query }, { destinationId: query }] }
+          ? { OR: [{ id: query }, hotelInCity(query)] }
           : {
               OR: [
                 { searchText: { contains: pattern } },
-                { destination: { searchText: { contains: pattern } } },
+                { destination: cityNameFilter(query, { contains: pattern }) },
+                {
+                  memberships: {
+                    some: {
+                      active: true,
+                      destination: {
+                        active: true,
+                        ...cityNameFilter(query, { contains: pattern }),
+                      },
+                    },
+                  },
+                },
               ],
             }),
     };
-    if (countries.length && query) {
-      const cities = await this.database.tboDestination.findMany({
-        where: {
-          scope: this.scope,
-          active: true,
-          ...(country
-            ? { countryCode: country.code }
-            : numeric
-              ? { id: query }
-              : { searchText: { contains: pattern } }),
-        },
-        select: { id: true, hotelsRefreshedAt: true },
-        orderBy: { id: 'asc' },
-      });
-      const stale = cities.filter((city) => !this.fresh(city.hotelsRefreshedAt));
-      if (stale.length || (country && !this.fresh(country.destinationsRefreshedAt))) {
-        syncing =
-          this.refreshForBrowse(`browse:${country?.code ?? query}`, async () => {
-            if (country && !this.fresh(country.destinationsRefreshedAt)) {
-              await this.syncDestinations([country.code]);
-              const imported = await this.database.tboDestination.findMany({
-                where: { scope: this.scope, active: true, countryCode: country.code },
-                select: { id: true, hotelsRefreshedAt: true },
-                orderBy: { id: 'asc' },
-              });
-              await this.forEachCity(
-                imported
-                  .filter((city) => !this.fresh(city.hotelsRefreshedAt))
-                  .map((city) => city.id),
-                (id) => this.syncCity(id),
-              );
-              return;
-            }
-            await this.forEachCity(
-              stale.map((city) => city.id),
-              (id) => this.syncCity(id),
-            );
-          }) || syncing;
-      } else {
-        syncing = this.browseState(`browse:${country?.code ?? query}`) || syncing;
-      }
-      // A hotel name or an undiscovered city cannot be declared absent from a
-      // partially imported catalogue. Share the worldwide import, including its
-      // pending/error state, so direct name searches keep polling as matches arrive.
-      // Known cities, countries and explicit identifiers retain their scoped reads.
-      if (!country && !numeric && cities.length === 0)
-        syncing = this.refreshAllHotelsForBrowse() || syncing;
-      syncing = this.browseState('directory') || syncing;
-    }
     const [rows, total] = await Promise.all([
       this.database.tboHotel.findMany({
         where,
@@ -404,71 +411,6 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private refreshAllHotelsForBrowse(): boolean {
-    return this.fresh(this.allHotelsRefreshedAt)
-      ? this.browseState('all-hotels')
-      : this.refreshForBrowse('all-hotels', () => this.warmAllHotels());
-  }
-
-  private async warmAllHotels(): Promise<void> {
-    const startedAt = new Date();
-    await this.syncDestinations(this.configuredCountries());
-    const countries = await this.database.tboCountry.findMany({
-      where: { scope: this.scope },
-      select: { code: true, destinationsRefreshedAt: true },
-      orderBy: { code: 'asc' },
-    });
-    // One coalesced worldwide import. Country directories are loaded in sequence;
-    // city content uses at most three concurrent reads and becomes browsable as
-    // it commits. Configured startup markets never restrict an unfiltered browse.
-    for (const country of countries) {
-      if (!this.fresh(country.destinationsRefreshedAt)) await this.syncDestinations([country.code]);
-      const cities = await this.database.tboDestination.findMany({
-        where: { scope: this.scope, active: true, countryCode: country.code },
-        select: { id: true, hotelsRefreshedAt: true },
-        orderBy: { id: 'asc' },
-      });
-      await this.forEachCity(
-        cities.filter((city) => !this.fresh(city.hotelsRefreshedAt)).map((city) => city.id),
-        (id) => this.syncCity(id),
-      );
-    }
-    // Anchor freshness before the import; a long run cannot extend old content's TTL.
-    this.allHotelsRefreshedAt = startedAt;
-  }
-
-  private browseState(key: string): boolean {
-    const state = this.browseRefreshes.get(key);
-    if (state?.error && Date.now() - (state.failedAt ?? 0) < 30_000) throw state.error;
-    return state?.pending ?? false;
-  }
-
-  private refreshForBrowse(key: string, refresh: () => Promise<void>): boolean {
-    if (this.browseState(key)) return true;
-    const state: BrowseRefresh = { pending: true };
-    this.browseRefreshes.set(key, state);
-    void refresh().then(
-      () => {
-        state.pending = false;
-        if (this.browseRefreshes.get(key) === state) this.browseRefreshes.delete(key);
-      },
-      (error: unknown) => {
-        state.pending = false;
-        state.failedAt = Date.now();
-        state.error =
-          error instanceof DomainError
-            ? error
-            : new DomainError(
-                'CATALOG_UNAVAILABLE',
-                'Hotel discovery is temporarily unavailable. Please try again.',
-                503,
-              );
-        this.warn('catalog-browse-refresh', error);
-      },
-    );
-    return true;
-  }
-
   /** Resolve display names at the backend; selections are never trusted supplier identities. */
   async getSearchHotels(
     destination: string,
@@ -477,14 +419,41 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
   ): Promise<Hotel[]> {
     this.assertEnabled();
     this.assertDeadline(deadline);
+    // A direct property page uses its hotel ID while the city label is loading.
+    // City and hotel codes are separate supplier namespaces.
+    if (hotelId && destination === hotelId) {
+      const hotel = await this.database.tboHotel.findFirst({
+        where: { scope: this.scope, id: hotelId, active: true, destination: { active: true } },
+        select: { destinationId: true },
+      });
+      if (hotel) return this.getCityHotels(hotel.destinationId, hotelId, deadline);
+    }
     const target = await this.resolveDestination(destination, deadline);
     if (target.type === 'hotel') {
       if (hotelId && hotelId !== target.id) throw this.unknownDestination();
       return this.getCityHotels(target.destinationId, target.id, deadline);
     }
     if (target.type === 'destination') return this.getCityHotels(target.id, hotelId, deadline);
-    if (!this.fresh(target.destinationsRefreshedAt))
+    if (
+      !this.config.get('TBO_CATALOG_SYNC_ENABLED', { infer: true }) &&
+      !this.fresh(target.destinationsRefreshedAt)
+    )
       await this.syncDestinations([target.code], false, deadline);
+    if (this.config.get('TBO_CATALOG_SYNC_ENABLED', { infer: true })) {
+      // Every membership is in the property's canonical country. One indexed
+      // query avoids loading every city and repeating shared hotel identities.
+      const rows = await this.database.tboHotel.findMany({
+        where: {
+          scope: this.scope,
+          active: true,
+          destination: { active: true, countryCode: target.code },
+          ...(hotelId ? { id: hotelId } : {}),
+        },
+        select: { content: true },
+        orderBy: { id: 'asc' },
+      });
+      return rows.map((row) => parseResponse(hotelSchema, row.content));
+    }
     const cities = await this.database.tboDestination.findMany({
       where: { scope: this.scope, active: true, countryCode: target.code },
       select: { id: true },
@@ -498,23 +467,23 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
       },
       deadline,
     );
-    result.sort((a, b) => a.id.localeCompare(b.id));
-    assertUnique(result.map((hotel) => hotel.id));
-    return result;
+    return [...new Map(result.map((hotel) => [hotel.id, hotel])).values()].sort((a, b) =>
+      a.id.localeCompare(b.id),
+    );
   }
 
   private async resolveDestination(value: string, deadline?: number): Promise<CatalogTarget> {
     const query = catalogSearchText(value);
     if (!query) throw this.unknownDestination();
     let countries = await this.database.tboCountry.findMany({
-      where: { scope: this.scope },
+      where: { scope: this.scope, active: true },
       select: { code: true, name: true, destinationsRefreshedAt: true },
       take: 300,
     });
-    if (!countries.length) {
+    if (!countries.length && !this.config.get('TBO_CATALOG_SYNC_ENABLED', { infer: true })) {
       await this.syncDestinations(this.configuredCountries(), false, deadline);
       countries = await this.database.tboCountry.findMany({
-        where: { scope: this.scope },
+        where: { scope: this.scope, active: true },
         select: { code: true, name: true, destinationsRefreshedAt: true },
         take: 300,
       });
@@ -536,11 +505,11 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
       where: {
         scope: this.scope,
         active: true,
-        searchText: { startsWith: catalogSearchPattern(query) },
+        ...cityNameFilter(query, { startsWith: catalogSearchPattern(query) }),
       },
-      select: { id: true, name: true },
+      select: { id: true, name: true, countryCode: true },
     });
-    const exact = cities.filter((city) => catalogSearchText(city.name) === query);
+    const exact = cities.filter((city) => exactCityName(query, city));
     if (exact.length > 1) throw this.ambiguousDestination();
     if (exact[0]) return { type: 'destination', ...exact[0] };
     const hotelWhere: Prisma.TboHotelWhereInput = {
@@ -659,11 +628,12 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
     const code = parseResponse(tboHotelCodeSchema, cityCode);
     const hotelCode =
       hotelId === undefined ? undefined : parseResponse(tboHotelCodeSchema, hotelId);
-    await this.syncCity(code, false, deadline);
+    if (!this.config.get('TBO_CATALOG_SYNC_ENABLED', { infer: true }))
+      await this.syncCity(code, false, deadline);
     const hotels = await this.database.tboHotel.findMany({
       where: {
         scope: this.scope,
-        destinationId: code,
+        ...hotelInCity(code),
         active: true,
         ...(hotelCode ? { id: hotelCode } : {}),
       },
@@ -688,11 +658,13 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
   private async refreshCity(code: string, force: boolean, deadline?: number): Promise<number> {
     let destination = await this.database.tboDestination.findUnique({
       where: { scope_id: { scope: this.scope, id: code } },
+      include: { country: { select: { name: true } } },
     });
     if (!destination) {
       await this.syncDestinations(this.configuredCountries(), false, deadline);
       destination = await this.database.tboDestination.findUnique({
         where: { scope_id: { scope: this.scope, id: code } },
+        include: { country: { select: { name: true } } },
       });
     }
     if (!destination?.active)
@@ -703,33 +675,60 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
       );
     if (!force && this.fresh(destination.hotelsRefreshedAt)) {
       return this.database.tboHotel.count({
-        where: { scope: this.scope, destinationId: code, active: true },
+        where: { scope: this.scope, ...hotelInCity(code), active: true },
       });
     }
     let hotels: Hotel[];
+    let unnamedHotelIds: string[];
     try {
       const payload = parseResponse(
         tboCatalogResponseSchema,
         await this.client.read(
           'TBOHotelCodeList',
-          { CityCode: code, IsDetailedResponse: true },
+          { CityCode: code, IsDetailedResponse: 'true' },
           ...(deadline === undefined ? [] : [deadline]),
         ),
       );
-      assertUnique(payload.Hotels.map((hotel) => hotel.HotelCode));
-      hotels = payload.Hotels.map((hotel) => {
-        if (hotel.CountryCode && hotel.CountryCode !== destination.countryCode)
-          throw invalidResponse();
-        if (hotel.CityId && hotel.CityId !== code) throw invalidResponse();
-        const mapped = hotelSchema.parse({
-          ...mapCatalogHotel(hotel),
-          city: destination.name,
-          countryCode: destination.countryCode,
-          source: 'live',
+      const catalog = mapCityCatalog(payload.Hotels, destination, true);
+      hotels = catalog.hotels;
+      unnamedHotelIds = catalog.unnamedHotelIds;
+      let unverified = 0;
+      for (const id of catalog.disputedHotelIds) {
+        this.assertDeadline(deadline);
+        try {
+          const result = readMissingHotelName(id, await this.readScopedDetails(id, deadline));
+          if (result.cityId === destination.id && result.countryCode === destination.countryCode) {
+            if (result.hotel)
+              hotels.push(
+                hotelSchema.parse({
+                  ...result.hotel,
+                  city: destination.name,
+                  countryCode: destination.countryCode,
+                  source: 'live',
+                }),
+              );
+            else unnamedHotelIds.push(id);
+          } else unverified++;
+        } catch (error: unknown) {
+          if (!(error instanceof DomainError && error.code === 'INVALID_SUPPLIER_RESPONSE'))
+            throw error;
+          unverified++;
+        }
+      }
+      if (unverified) {
+        this.logger.warn({
+          supplier: 'TBO',
+          operation: 'catalog-city-unverified-locations',
+          count: unverified,
         });
-        if (mapped.name.length > 500) throw invalidResponse();
-        return mapped;
-      });
+        if (!hotels.length && !unnamedHotelIds.length) throw invalidResponse();
+      }
+      if (catalog.unnamedHotelIds.length)
+        this.logger.warn({
+          supplier: 'TBO',
+          operation: 'catalog-city-unnamed-hotels',
+          count: catalog.unnamedHotelIds.length,
+        });
     } catch (error: unknown) {
       if (
         !force &&
@@ -739,39 +738,36 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
       ) {
         this.warn('catalog-city-stale', error);
         return this.database.tboHotel.count({
-          where: { scope: this.scope, destinationId: code, active: true },
+          where: { scope: this.scope, ...hotelInCity(code), active: true },
         });
       }
       throw error;
     }
     const refreshedAt = new Date();
-    // One replacement transaction: partial supplier responses or failed writes cannot
-    // hide the previous city catalogue. Financial tables are never touched.
+    let withheldNames = 0;
+    // An individual city response can be partial. Only a verified, complete
+    // account-wide sync run has authority to deactivate unseen hotels.
     await this.database.$transaction(
       async (tx) => {
-        await tx.tboHotel.updateMany({
-          where: { scope: this.scope, destinationId: code, active: true },
-          data: { active: false },
-        });
-        for (let offset = 0; offset < hotels.length; offset += 200) {
-          const batch = hotels.slice(offset, offset + 200).map((hotel) => ({
-            id: hotel.id,
-            name: hotel.name,
-            searchText: catalogSearchText(hotel.name),
-            content: contentJson(hotel),
-          }));
-          // Parameterized bulk upsert avoids one database round-trip per hotel.
-          const written = await tx.$executeRaw`
-          INSERT INTO "TboHotel" ("scope", "id", "destinationId", "name", "searchText", "content", "active", "refreshedAt", "updatedAt")
-          SELECT ${this.scope}, h.id, ${code}, h.name, h."searchText", h.content, true, ${refreshedAt}, ${refreshedAt}
-          FROM jsonb_to_recordset(${JSON.stringify(batch)}::jsonb) AS h(id text, name text, "searchText" text, content jsonb)
-          ON CONFLICT ("scope", "id") DO UPDATE SET
-            "destinationId" = EXCLUDED."destinationId", "name" = EXCLUDED."name", "searchText" = EXCLUDED."searchText",
-            "content" = EXCLUDED."content", "active" = true, "refreshedAt" = EXCLUDED."refreshedAt",
-            "detailsRefreshedAt" = NULL, "updatedAt" = EXCLUDED."updatedAt"
-          WHERE "TboHotel"."destinationId" = EXCLUDED."destinationId"
-        `;
-          if (written !== batch.length) throw invalidResponse();
+        const conflicts = await saveCityHotels(
+          tx,
+          this.scope,
+          destination,
+          hotels,
+          unnamedHotelIds,
+          refreshedAt,
+          null,
+          true,
+        );
+        if (conflicts.length) {
+          this.logger.warn({
+            supplier: 'TBO',
+            operation: 'catalog-city-existing-location-conflicts',
+            count: conflicts.length,
+          });
+          if (conflicts.length === hotels.length + unnamedHotelIds.length) throw invalidResponse();
+          const withheld = new Set(conflicts);
+          withheldNames = hotels.filter((hotel) => withheld.has(hotel.id)).length;
         }
         await tx.tboDestination.update({
           where: { scope_id: { scope: this.scope, id: code } },
@@ -780,59 +776,164 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
       },
       { timeout: 60_000 },
     );
-    return hotels.length;
+    return hotels.length - withheldNames;
   }
 
-  async getHotelDetails(hotelId: string): Promise<Hotel> {
+  async readScopedDetails(
+    code: string,
+    deadline?: number,
+    options?: { retry?: false; roomTypes?: boolean },
+  ): Promise<unknown> {
+    const body = {
+      Hotelcodes: code,
+      Language: 'EN',
+      ...(options?.roomTypes ? { IsRoomDetailRequired: true } : {}),
+    };
+    const args: [number?, { retry: false }?] =
+      options?.retry === false
+        ? [deadline, { retry: false }]
+        : deadline === undefined
+          ? []
+          : [deadline];
+    const payload = await this.client.read('HotelDetails', body, ...args);
+    const named = tboNamedCountryDetailSchema.safeParse(payload);
+    if (!named.success) return payload;
+    const [detail] = named.data.HotelDetails;
+    if (detail.HotelCode !== code) return payload;
+    const city = await this.database.tboDestination.findUnique({
+      where: { scope_id: { scope: this.scope, id: detail.CityId } },
+      select: { country: { select: { name: true, code: true } } },
+    });
+    if (!city || city.country.name.trim().toUpperCase() !== detail.CountryCode.toUpperCase())
+      return payload;
+    return { ...named.data, HotelDetails: [{ ...detail, CountryCode: city.country.code }] };
+  }
+
+  async getHotelDetails(hotelId: string, includeRoomTypes = false): Promise<Hotel> {
     const code = parseResponse(tboHotelCodeSchema, hotelId);
     const row = await this.database.tboHotel.findUnique({
       where: { scope_id: { scope: this.scope, id: code } },
     });
-    if (row && this.fresh(row.detailsRefreshedAt)) return parseResponse(hotelSchema, row.content);
-    const existing = this.detailRefreshes.get(code);
+    if (row?.active === false)
+      throw new DomainError('HOTEL_NOT_AVAILABLE', 'This hotel is not available.', 404);
+    // Room content is a detail-only opt-in. Previously saved catalogue rows contain
+    // no evidence that the optional supplier room catalogue was fetched.
+    const roomCacheKey = includeRoomTypes
+      ? `tbo:hotel-rooms:v1:${this.scope}:${this.config.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true })}:${code}`
+      : undefined;
+    if (roomCacheKey) {
+      try {
+        const cached = await this.redis.client.get(roomCacheKey);
+        if (cached) {
+          const hotel = parseResponse(hotelSchema, JSON.parse(cached) as unknown);
+          if (hotel.id !== code || !hotel.roomTypes) throw invalidResponse();
+          return hotel;
+        }
+      } catch (error: unknown) {
+        this.warn('catalog-room-cache-read', error);
+      }
+    }
+    if (
+      row &&
+      ((!roomCacheKey && this.fresh(row.detailsRefreshedAt)) ||
+        !this.config.get('TBO_READS_ENABLED', { infer: true }))
+    )
+      return parseResponse(hotelSummarySchema, row.content);
+    const refreshKey = roomCacheKey ?? code;
+    const existing = this.detailRefreshes.get(refreshKey);
     if (existing) return existing;
-    const pending = this.refreshDetails(code);
-    this.detailRefreshes.set(code, pending);
+    const pending = this.refreshDetails(code, roomCacheKey);
+    this.detailRefreshes.set(refreshKey, pending);
     try {
       return await pending;
     } finally {
-      this.detailRefreshes.delete(code);
+      this.detailRefreshes.delete(refreshKey);
     }
   }
 
-  private async refreshDetails(code: string): Promise<Hotel> {
-    const result = parseResponse(
-      tboDetailsResponseSchema,
-      await this.client.read('HotelDetails', { Hotelcodes: code, Language: 'EN' }),
-    );
-    const item = result.HotelDetails[0];
+  private async refreshDetails(code: string, roomCacheKey?: string): Promise<Hotel> {
+    let payload: unknown;
+    try {
+      payload = await this.readScopedDetails(
+        code,
+        undefined,
+        roomCacheKey ? { roomTypes: true } : undefined,
+      );
+    } catch (error: unknown) {
+      if (error instanceof DomainError && error.code === 'SUPPLIER_UNAVAILABLE') {
+        const saved = await this.database.tboHotel.findUnique({
+          where: { scope_id: { scope: this.scope, id: code } },
+          select: { active: true, content: true },
+        });
+        if (saved?.active) {
+          this.warn('catalog-details-stale', error);
+          return parseResponse(hotelSummarySchema, saved.content);
+        }
+      }
+      throw error;
+    }
+    const unnamed = tboUnnamedDetailsResponseSchema.safeParse(payload);
+    const details = unnamed.success ? undefined : parseResponse(tboDetailsResponseSchema, payload);
+    const item = unnamed.success ? unnamed.data.HotelDetails[0] : details?.HotelDetails[0];
     if (!item) throw new DomainError('HOTEL_NOT_AVAILABLE', 'This hotel is not available.', 404);
-    if (result.HotelDetails.length !== 1 || item.HotelCode !== code) throw invalidResponse();
-    const hotel = hotelSchema.parse({ ...mapHotelDetails(item), source: 'live' });
-    if (hotel.name.length > 500) throw invalidResponse();
+    if ((details && details.HotelDetails.length !== 1) || item.HotelCode !== code)
+      throw invalidResponse();
     const row = await this.database.tboHotel.findUnique({
       where: { scope_id: { scope: this.scope, id: code } },
     });
+    if (row?.active === false)
+      throw new DomainError('HOTEL_NOT_AVAILABLE', 'This hotel is not available.', 404);
+    const existing = row ? parseResponse(hotelSummarySchema, row.content) : undefined;
+    if (
+      row &&
+      item.CityId &&
+      item.CityId !== row.destinationId &&
+      !(await this.database.tboHotelDestination.count({
+        where: { scope: this.scope, hotelId: code, destinationId: item.CityId, active: true },
+      }))
+    )
+      throw invalidResponse();
+    if (existing?.countryCode && item.CountryCode && item.CountryCode !== existing.countryCode)
+      throw invalidResponse();
+    const named = details?.HotelDetails[0];
+    if (!named) {
+      if (!existing) throw invalidResponse();
+      return existing;
+    }
+    const hotel = hotelSchema.parse({
+      ...mapHotelDetails(named, existing),
+      ...(row && item.CityId && item.CityId !== row.destinationId && existing?.city
+        ? { city: existing.city }
+        : {}),
+      source: 'live',
+    });
+    if (hotel.name.length > 500) throw invalidResponse();
     if (row) {
-      const existing = parseResponse(hotelSchema, row.content);
-      if (item.CityId && item.CityId !== row.destinationId) throw invalidResponse();
-      if (hotel.countryCode && existing.countryCode && hotel.countryCode !== existing.countryCode)
-        throw invalidResponse();
-      const merged = hotelSchema.parse({ ...existing, ...hotel });
       await this.database.tboHotel.update({
         where: { scope_id: { scope: this.scope, id: code } },
         data: {
-          name: merged.name,
-          searchText: catalogSearchText(merged.name),
-          content: contentJson(merged),
+          name: hotel.name,
+          searchText: catalogSearchText(hotel.name),
+          content: contentJson(hotel),
           detailsRefreshedAt: new Date(),
         },
       });
-      return merged;
     }
     // Direct detail URLs can resolve real hotels outside the configured catalogue.
     // Do not invent a destination relationship when the supplier does not provide one.
-    return hotel;
+    if (!roomCacheKey) return hotel;
+    const detail = { ...hotel, roomTypes: mapHotelRoomTypes(named) };
+    try {
+      await this.redis.client.set(
+        roomCacheKey,
+        JSON.stringify(detail),
+        'EX',
+        this.config.get('TBO_CATALOG_TTL_SECONDS', { infer: true }),
+      );
+    } catch (error: unknown) {
+      this.warn('catalog-room-cache-write', error);
+    }
+    return detail;
   }
 
   async syncDestinations(
@@ -865,7 +966,7 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
     }
     const selected = [...new Set(countryCodes)];
     const stored = await this.database.tboCountry.findMany({
-      where: { scope: this.scope, code: { in: selected } },
+      where: { scope: this.scope, active: true, code: { in: selected } },
     });
     if (
       !force &&
@@ -903,7 +1004,7 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
       INSERT INTO "TboCountry" ("scope", "code", "name", "updatedAt")
       SELECT ${this.scope}, c.code, c.name, ${new Date()}
       FROM jsonb_to_recordset(${JSON.stringify(directory)}::jsonb) AS c(code text, name text)
-      ON CONFLICT ("scope", "code") DO UPDATE SET "name" = EXCLUDED."name", "updatedAt" = EXCLUDED."updatedAt"
+      ON CONFLICT ("scope", "code") DO UPDATE SET "name" = EXCLUDED."name", "active" = true, "updatedAt" = EXCLUDED."updatedAt"
     `;
       this.countryDirectoryRefreshedAt = new Date();
       countries = response.CountryList.filter((country) => selected.includes(country.Code));
@@ -941,10 +1042,6 @@ export class TboCatalogService implements OnModuleInit, OnModuleDestroy {
             where: { scope_code: { scope: this.scope, code: country.Code } },
             create: { scope: this.scope, code: country.Code, name: country.Name },
             update: { name: country.Name },
-          });
-          await tx.tboDestination.updateMany({
-            where: { scope: this.scope, countryCode: country.Code },
-            data: { active: false },
           });
           for (let offset = 0; offset < cities.CityList.length; offset += 500) {
             const batch = cities.CityList.slice(offset, offset + 500).map((city) => ({

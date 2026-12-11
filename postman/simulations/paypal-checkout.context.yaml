@@ -1,0 +1,18 @@
+purpose:
+  stands_in_for: PayPal Orders v2, Payments v2 and webhook postback verification.
+  unblocks: Testing the customer payment workflow with synthetic merchant and buyer data.
+assumptions:
+  - id: simulated-checkout
+    status: supported
+    claim: The local simulation models order approval, full capture, lookups and a completed refund.
+    reason: The integration suite checks the HTTP exchange and PostgreSQL booking transitions.
+    verification: pnpm test:providers
+    source: https://developer.paypal.com/api/orders/v2
+    updated_at: '2026-12-11'
+  - id: merchant-acceptance
+    status: unknown
+    claim: The agency can capture and settle its travel sales with its assigned PayPal Business account.
+    reason: A synthetic signature verifier and order lifecycle cannot establish merchant eligibility or actual delivery.
+    verification: Exercise the sandbox and merchant acceptance plan in docs/paypal-checkout.md.
+    source: https://developer.paypal.com/api/rest/webhooks/rest/
+    updated_at: '2026-12-11'

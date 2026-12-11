@@ -1,0 +1,6 @@
+simulation: TBO Air staging contract
+routing: path
+mocks:
+  - name: TBO Air staging contract
+    routeKey: air
+    path: ../mocks/tbo-air/config.yaml

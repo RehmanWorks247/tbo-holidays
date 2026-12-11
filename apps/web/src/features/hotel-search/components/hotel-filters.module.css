@@ -1,6 +1,6 @@
 .filters {
-  --filters-ink: #102630;
-  --filters-outline: #a3a3ad;
+  --filters-ink: var(--foreground);
+  --filters-outline: var(--input);
   color: var(--filters-ink);
 }
 :global(.dark) .filters {
@@ -139,6 +139,27 @@
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-subtle);
+}
+.budgetBasis {
+  display: flex;
+  margin-bottom: 0.65rem;
+  padding: 0.65rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+.budgetBasis button {
+  flex: 1;
+  padding: 0.45rem 0.25rem;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: inherit;
+  font-size: 0.875rem;
+}
+.budgetBasis button[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 650;
 }
 .budgetInputs {
   display: flex;

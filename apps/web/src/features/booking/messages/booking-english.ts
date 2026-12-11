@@ -10,7 +10,7 @@ export const bookingEnglish = {
     PAYMENT_SUCCEEDED: 'Payment received',
     PAYMENT_FAILED: 'Payment failed',
     REFUND_PENDING: 'Refund pending',
-    REFUNDED: 'Refunded',
+    REFUNDED: 'Refund issued',
   },
   details: {
     reference: 'Booking reference: {reference}',

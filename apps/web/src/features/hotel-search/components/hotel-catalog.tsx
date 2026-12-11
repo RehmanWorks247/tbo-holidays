@@ -1,43 +1,59 @@
 'use client';
 
-import type { MockHotelSearchRequest } from '@hotel/contracts';
+import type { HotelCatalogResponse, MockHotelSearchRequest } from '@hotel/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowRight, SearchX } from 'lucide-react';
+import Link from 'next/link';
 import { useRef } from 'react';
 
 import { RequestError } from '@/components/shared/request-error';
 import { Skeleton } from '@/components/ui/skeleton';
-import { serializeHotelSearch } from '@/features/hotel-search/utils/search-params';
+import { catalogEmptyTitle } from '@/features/hotel-search/messages/catalog-empty-title';
+import {
+  hotelCatalogRequest,
+  serializeHotelCatalog,
+  serializeHotelSearch,
+} from '@/features/hotel-search/utils/search-params';
+import { usePageMessages } from '@/providers/use-page-messages';
 import { hotelsApi } from '@/services/api/hotels.api';
 
-import { HotelCard } from './hotel-card';
+import { useSavedHotels } from '../queries/use-saved-hotels';
+import { HotelCollection } from './hotel-collection';
 import styles from './hotel-results.module.css';
+import { SelectedHotelHeading, SuggestedHotels } from './suggested-hotels';
 
-export function HotelCatalog({ search }: { search: MockHotelSearchRequest }) {
+export function HotelCatalog({
+  search,
+  initialCatalog,
+}: {
+  search: MockHotelSearchRequest;
+  initialCatalog?: { query: string; data: HotelCatalogResponse };
+}) {
+  const saved = useSavedHotels();
+  const { locale, messages } = usePageMessages();
   const resultsRef = useRef<HTMLElement>(null);
-  const request = {
-    query: search.hotelId ?? search.destination ?? '',
-    page: search.page ?? 1,
-    pageSize: search.pageSize ?? 20,
-  };
+  const request = hotelCatalogRequest(search);
   const allHotels = request.query.trim().length === 0;
   const loadingMessage = allHotels
-    ? 'Loading all hotels available in the TBO catalogue across countries and cities.'
-    : 'Loading more matching hotels from TBO.';
+    ? 'Updating the hotel catalogue.'
+    : 'Loading more matching hotels.';
   const catalog = useQuery({
     queryKey: ['hotel-catalog', request],
+    initialData:
+      initialCatalog?.query === serializeHotelCatalog(request) ? initialCatalog.data : undefined,
     queryFn: ({ signal }) => hotelsApi.catalog(request, signal),
     staleTime: 30_000,
     retry: false,
     refetchInterval: (query) => (!query.state.error && query.state.data?.syncing ? 2_500 : false),
   });
   const data = catalog.data;
+  const filtered = Boolean(request.name || request.stars);
+  const clearHref = `/hotels?${serializeHotelSearch({ ...search, filters: undefined, page: 1 })}`;
 
-  function changePage(page: number) {
-    window.history.pushState(null, '', `/hotels?${serializeHotelSearch({ ...search, page })}`);
-    resultsRef.current?.scrollIntoView({ behavior: 'instant', block: 'start' });
-  }
-
+  const cityHref =
+    search.hotelId && search.destination && search.hotelId !== search.destination
+      ? '/hotels?' + serializeHotelSearch({ ...search, hotelId: undefined, page: 1 })
+      : undefined;
   return (
     <section ref={resultsRef} className={styles.resultsArea} lang="en" aria-label="Hotel catalogue">
       <div className={styles.resultsHeading}>
@@ -45,19 +61,70 @@ export function HotelCatalog({ search }: { search: MockHotelSearchRequest }) {
       </div>
       <div className={styles.resultsContext}>
         <p>
-          {allHotels
-            ? 'Browse hotels across all countries and cities in the TBO catalogue.'
-            : 'Browse real hotel details.'}{' '}
+          {allHotels ? 'Discover places to stay around the world.' : 'Browse real hotel details.'}{' '}
           Choose dates and guests above to check room availability and prices.
         </p>
       </div>
+      <form
+        key={JSON.stringify([request.query, request.name, request.stars])}
+        className={styles.catalogFilters}
+        aria-label="Filter hotel catalogue"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const values = new FormData(event.currentTarget);
+          const name = String(values.get('name') ?? '').trim();
+          const starRatings = values.getAll('stars').map(Number);
+          const filters = {
+            ...(name ? { name } : {}),
+            ...(starRatings.length ? { starRatings } : {}),
+          };
+          window.history.pushState(
+            null,
+            '',
+            `/hotels?${serializeHotelSearch({ ...search, page: 1, filters })}`,
+          );
+        }}
+      >
+        <label className={styles.catalogName}>
+          Hotel name
+          <input
+            type="search"
+            name="name"
+            maxLength={100}
+            placeholder="Search by hotel name"
+            defaultValue={request.name ?? ''}
+          />
+        </label>
+        <fieldset>
+          <legend>Star rating</legend>
+          <div>
+            {[5, 4, 3, 2, 1].map((rating) => (
+              <label key={rating}>
+                <input
+                  type="checkbox"
+                  name="stars"
+                  value={rating}
+                  aria-label={`${rating} star${rating === 1 ? '' : 's'}`}
+                  defaultChecked={search.filters?.starRatings?.includes(rating)}
+                />
+                {rating} ★
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <button type="submit">Apply filters</button>
+        {filtered ? <Link href={clearHref}>Clear filters</Link> : null}
+      </form>
       <p className={styles.catalogStatus} role="status" aria-live="polite">
-        {data
-          ? `${new Intl.NumberFormat('en').format(data.total)} hotels${data.syncing ? (catalog.error ? ' loaded before loading was interrupted.' : ` loaded so far. ${loadingMessage}`) : ' found'}`
-          : catalog.isPending
-            ? loadingMessage
-            : ''}
+        {data ? (
+          `${new Intl.NumberFormat(locale).format(data.total)} ${data.total === 1 ? 'hotel' : 'hotels'}${data.syncing ? (catalog.error ? ' loaded before loading was interrupted.' : ` loaded so far. ${loadingMessage}`) : ' found'}`
+        ) : catalog.isPending ? (
+          <span lang={locale}>{messages.app.loading}</span>
+        ) : (
+          ''
+        )}
       </p>
+      {saved.error ? <p role="alert">{saved.error}</p> : null}
       {catalog.error ? (
         <div className={styles.error}>
           <RequestError error={catalog.error} />
@@ -73,46 +140,75 @@ export function HotelCatalog({ search }: { search: MockHotelSearchRequest }) {
           ))}
         </div>
       ) : null}
-      {data ? (
-        <div className={styles.hotelList} aria-busy={catalog.isFetching}>
-          {data.hotels.map((hotel, index) => (
-            <HotelCard
-              key={hotel.id}
-              result={{ hotel, rates: [] }}
-              search={search}
-              priority={index === 0}
-            />
-          ))}
-          {!data.syncing && !data.hotels.length ? (
-            <div className={styles.empty}>
-              <SearchX size={42} aria-hidden="true" />
-              <h2>No hotels match this search</h2>
-              <p>Try another country, city or hotel name.</p>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-      {data && data.totalPages > 1 ? (
+      <div className={styles.hotelList} aria-busy={catalog.isFetching}>
+        {cityHref && <SelectedHotelHeading removeHref={cityHref} />}
+        <HotelCollection
+          key={JSON.stringify([request.query, request.name, request.stars])}
+          results={(data?.hotels ?? [])
+            .filter((hotel) => !search.hotelId || search.hotelId === hotel.id)
+            .map((hotel) => ({ hotel, rates: [] }))}
+          search={search}
+          saved={saved}
+        />
+        {data && !catalog.error && !data.syncing && !data.hotels.length ? (
+          <div className={styles.empty}>
+            <SearchX size={42} aria-hidden="true" />
+            {data.total > 0 ? (
+              <>
+                <h2>This page has no hotels</h2>
+                <Link href={`/hotels?${serializeHotelSearch({ ...search, page: 1 })}`}>
+                  View the first page
+                </Link>
+              </>
+            ) : filtered ? (
+              <>
+                <h2>No hotels match these filters</h2>
+                <Link href={clearHref}>Clear filters</Link>
+              </>
+            ) : allHotels ? (
+              <div lang={locale}>
+                <h2>{catalogEmptyTitle[locale]}</h2>
+                <button type="button" onClick={() => void catalog.refetch()}>
+                  {messages.app.tryAgain}
+                </button>
+              </div>
+            ) : (
+              <>
+                <h2>No hotels match this search</h2>
+                <p>Try another country, city or hotel name.</p>
+              </>
+            )}
+          </div>
+        ) : null}
+      </div>
+      {cityHref && <SuggestedHotels allHref={cityHref} search={search} saved={saved} />}
+      {data && data.totalPages > 1 && data.page <= data.totalPages ? (
         <nav className={styles.pagination} aria-label="Hotel catalogue pages">
-          <button
-            type="button"
-            disabled={data.page <= 1 || catalog.isFetching}
-            onClick={() => changePage(data.page - 1)}
-            aria-label="Previous page"
-          >
-            <ArrowLeft size={17} aria-hidden="true" />
-          </button>
+          {data.page > 1 ? (
+            <Link
+              href={`/hotels?${serializeHotelSearch({ ...search, page: data.page - 1 })}`}
+              aria-label="Previous page"
+            >
+              <ArrowLeft size={17} aria-hidden="true" />
+              Previous
+            </Link>
+          ) : (
+            <span />
+          )}
           <span>
             Page {data.page} of {data.totalPages}
           </span>
-          <button
-            type="button"
-            disabled={data.page >= data.totalPages || catalog.isFetching}
-            onClick={() => changePage(data.page + 1)}
-            aria-label="Next page"
-          >
-            <ArrowRight size={17} aria-hidden="true" />
-          </button>
+          {data.page < data.totalPages ? (
+            <Link
+              href={`/hotels?${serializeHotelSearch({ ...search, page: data.page + 1 })}`}
+              aria-label="Next page"
+            >
+              Next
+              <ArrowRight size={17} aria-hidden="true" />
+            </Link>
+          ) : (
+            <span />
+          )}
         </nav>
       ) : null}
     </section>

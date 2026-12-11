@@ -1,0 +1,345 @@
+.page,
+.summary {
+  --deal-blue: #1976d2;
+  --deal-green: #087644;
+}
+.page {
+  min-height: 75vh;
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--card) 92%, #a79375);
+}
+.inner {
+  width: min(1280px, calc(100% - clamp(32px, 6vw, 84px)));
+  margin-inline: auto;
+  padding-block: 0 3rem;
+}
+.textButton,
+.summaryBlock a {
+  width: fit-content;
+  color: var(--text-link);
+  text-decoration: underline;
+  text-underline-offset: 0.17em;
+  font-weight: 650;
+}
+.fact,
+.summaryBlock h4,
+.changeFlight,
+.continue {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 294fr) minmax(0, 550fr) minmax(0, 344fr);
+  gap: clamp(1rem, 2.9vw, 2.5rem);
+  align-items: start;
+}
+
+.leftRail,
+.dateColumn {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+}
+.comparison {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  border-radius: 0.75rem;
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  padding: 1.1rem 1.3rem;
+}
+.comparison > svg {
+  color: var(--text-link);
+  flex-shrink: 0;
+}
+.comparison strong {
+  font-weight: 700;
+}
+.comparison p {
+  margin-top: 0.2rem;
+  font-size: 0.94rem;
+  color: var(--text-secondary);
+}
+.comparison button {
+  color: var(--text-link);
+  font-weight: 650;
+  text-decoration: underline;
+}
+.calendarPanel,
+.summary,
+.lengths {
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+}
+.calendarPanel,
+.summaryBody {
+  padding: clamp(1rem, 1.55vw, 1.45rem);
+}
+.calendarPanel > h2,
+.summary > h2,
+.alternatives > h2 {
+  font-size: 1.32rem;
+  line-height: 1.2;
+  font-weight: 750;
+  letter-spacing: -0.015em;
+}
+.hint {
+  color: var(--text-secondary);
+  margin: 0.4rem 0 1.2rem;
+}
+.calendarFooter,
+.nationality {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  border-top: 1px solid var(--border);
+  margin-top: 1rem;
+  padding-top: 1rem;
+}
+.calendarFooter p {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+.lowestPriceLegend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-inline-start: auto;
+  font-size: 0.85rem;
+}
+.lowestPriceLegend::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #157742;
+}
+.nationality {
+  align-items: end;
+  margin-top: 0.85rem;
+}
+.nationality label,
+.roomPicker {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 650;
+}
+.nationality input,
+.roomPicker select {
+  min-height: 2.65rem;
+  border: 1px solid var(--input);
+  border-radius: 0.45rem;
+  background: var(--card);
+  color: inherit;
+  padding: 0.45rem 0.65rem;
+  font-weight: 400;
+}
+.nationality input {
+  max-width: 10rem;
+  text-transform: uppercase;
+}
+.nationality button,
+.continue {
+  min-height: 2.65rem;
+  border-radius: 0.5rem;
+  padding: 0.6rem 1rem;
+  font-weight: 700;
+  text-align: center;
+}
+.nationality button {
+  background: var(--surface-accent);
+  color: var(--text-link);
+}
+.nationality button:hover {
+  text-decoration: underline;
+}
+.summary {
+  border: 2px solid var(--deal-blue);
+  overflow: hidden;
+}
+.summary > h2 {
+  color: white;
+  background: var(--deal-blue);
+  padding: 0.9rem 1.15rem;
+}
+.summaryBody,
+.summaryBlock {
+  display: grid;
+  align-items: start;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+.summaryBody h3 {
+  font-size: 1.13rem;
+  line-height: 1.22;
+  font-weight: 700;
+}
+.fact,
+.stayDates {
+  color: var(--text-secondary);
+  font-size: 0.94rem;
+}
+.fact svg,
+.summaryBlock h4 svg {
+  flex-shrink: 0;
+}
+.summaryBlock {
+  border-top: 1px solid var(--border);
+  padding-top: 0.85rem;
+  margin-top: 0.4rem;
+}
+.summaryBlock h4 {
+  font-size: 1.02rem;
+  font-weight: 700;
+}
+.roomPicker select {
+  min-width: 0;
+  width: 100%;
+}
+.roomPicker {
+  min-width: 0;
+  font-size: 0.94rem;
+}
+.breakdown {
+  border-top: 1px solid var(--border);
+  margin-top: 0.6rem;
+  padding-top: 0.8rem;
+}
+.breakdown h4,
+.board {
+  font-weight: 700;
+}
+.breakdown dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+  gap: 0.35rem 0.5rem;
+  margin: 0.4rem 0;
+  font-size: 0.94rem;
+}
+.breakdown dd {
+  text-align: end;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.estimateStatus {
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+.breakdown .estimate {
+  border-top: 1px solid var(--border);
+  margin-top: 0.85rem;
+  padding-top: 0.8rem;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  font-size: 1rem;
+}
+.estimate dd {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.estimate dd:last-child {
+  font-size: 1.5rem;
+}
+.breakdown dd small {
+  font-weight: 400;
+}
+.conditions summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-link);
+}
+.conditions[open] section {
+  margin-top: 0.6rem;
+  padding: 0.7rem;
+}
+.summaryBody small {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+.continue {
+  justify-content: center;
+  color: white;
+  background: var(--deal-green);
+  margin-top: 0.4rem;
+}
+.continue:hover {
+  background: #065e37;
+}
+.dateNotice {
+  border-inline-start: 3px solid var(--deal-blue);
+  background: var(--muted);
+  padding: 0.65rem 0.8rem;
+}
+.alternatives {
+  margin-top: 2rem;
+  scroll-margin-top: 1.25rem;
+}
+.alternatives > h2 {
+  font-size: 1.55rem;
+  margin-bottom: 1rem;
+}
+.lengths {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0 0.5rem;
+}
+.lengths button {
+  flex: 1 1 5rem;
+  padding: 0.85rem 0.5rem;
+  border-bottom: 3px solid transparent;
+  font-weight: 600;
+}
+.lengths button[aria-pressed='true'] {
+  color: var(--text-link);
+  border-bottom-color: currentColor;
+}
+@media (min-width: 721px) and (max-width: 1000px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  }
+  .columns > :first-child {
+    grid-row: span 2;
+  }
+  .summary {
+    grid-column: 2;
+  }
+}
+@media (max-width: 720px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.monthComparison {
+  margin-top: 0.8rem;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--text-link);
+  font-weight: 650;
+}
+.monthComparison:disabled {
+  opacity: 0.65;
+}
+
+.calendarPanel > .selectedDeparture {
+  font-size: 1.15rem;
+  margin-bottom: 1.1rem;
+}
+
+.propertyCharge {
+  margin-block: 0.25rem;
+  padding: 0.75rem;
+  background: var(--surface-subtle);
+  border-radius: 0.5rem;
+  font-size: 0.9rem;
+}

@@ -1,0 +1,11 @@
+$kind: collection
+name: Holiday flight search
+description: Check a return flight search for the Hurghada hotel deal through the local API.
+variables:
+  baseUrl: 'http://localhost:4000/api/v1'
+  origin: 'LGW'
+  destination: 'HRG'
+  departureDate: '2027-01-22'
+  returnDate: '2027-01-29'
+  currency: 'GBP'
+  expectedResult: 'inventory'

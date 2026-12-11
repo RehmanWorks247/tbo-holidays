@@ -1,0 +1,23 @@
+'use client';
+
+import { ImageOff } from 'lucide-react';
+import Image, { type ImageProps } from 'next/image';
+import { useState } from 'react';
+
+export function HotelPhoto(props: Omit<ImageProps, 'src'> & { src: string }) {
+  const [failed, setFailed] = useState<string>();
+  if (failed === props.src) {
+    return (
+      <span
+        className={
+          'flex min-h-24 h-full w-full flex-col items-center justify-center gap-2 bg-muted text-sm text-muted-foreground ' +
+          (props.className ?? '')
+        }
+      >
+        <ImageOff size={24} aria-hidden="true" />
+        Photo unavailable
+      </span>
+    );
+  }
+  return <Image {...props} alt={props.alt} onError={() => setFailed(props.src)} />;
+}

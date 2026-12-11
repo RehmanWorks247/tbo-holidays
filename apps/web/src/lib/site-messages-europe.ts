@@ -327,8 +327,8 @@ function messages(copy: Translation): SiteMessages {
 export const europeMessages = {
   'cs-CZ': messages({
     header: [
-      'Úvodní stránka Best Holiday Packages',
-      'Proč Best Holiday Packages',
+      'Úvodní stránka Best Holidays',
+      'Proč Best Holidays',
       'Ubytování pro každou cestu',
       'Přehledné ceny',
       'Celá vaše cesta na jednom místě',
@@ -427,9 +427,9 @@ export const europeMessages = {
     ],
     footer: [
       'Trocha inspirace. Místo, které si zamilujete. Váš příští pobyt začíná tady.',
-      'Objevte Best Holiday Packages',
+      'Objevte Best Holidays',
       'Najděte svou příští dovolenou',
-      'Vaše cesta s Best Holiday Packages',
+      'Vaše cesta s Best Holidays',
       'Vaše cesta',
       'Váš příští pobyt, promyšlený do detailu.',
     ],
@@ -437,8 +437,8 @@ export const europeMessages = {
   }),
   'hu-HU': messages({
     header: [
-      'Best Holiday Packages kezdőlap',
-      'Miért a Best Holiday Packages?',
+      'Best Holidays kezdőlap',
+      'Miért a Best Holidays?',
       'Szállás minden utazáshoz',
       'Átlátható árak',
       'Az egész utazás egy helyen',
@@ -537,9 +537,9 @@ export const europeMessages = {
     ],
     footer: [
       'Egy kis inspiráció. Egy szerethető hely. Következő utazása itt kezdődik.',
-      'Fedezze fel a Best Holiday Packages ajánlatát',
+      'Fedezze fel a Best Holidays ajánlatát',
       'Találja meg következő utazását',
-      'Utazása a Best Holiday Packages oldalán',
+      'Utazása a Best Holidays oldalán',
       'Az Ön utazása',
       'Következő szállása, gondosan kiválasztva.',
     ],
@@ -547,8 +547,8 @@ export const europeMessages = {
   }),
   'ro-RO': messages({
     header: [
-      'Pagina principală Best Holiday Packages',
-      'De ce Best Holiday Packages',
+      'Pagina principală Best Holidays',
+      'De ce Best Holidays',
       'Cazare pentru fiecare escapadă',
       'Prețuri clare',
       'Toată călătoria într-un singur loc',
@@ -647,9 +647,9 @@ export const europeMessages = {
     ],
     footer: [
       'Puțină inspirație. Un loc pe care îl veți iubi. Următorul sejur începe aici.',
-      'Descoperiți Best Holiday Packages',
+      'Descoperiți Best Holidays',
       'Găsiți următoarea escapadă',
-      'Călătoria dvs. cu Best Holiday Packages',
+      'Călătoria dvs. cu Best Holidays',
       'Călătoria dvs.',
       'Următorul sejur, ales cu grijă.',
     ],
@@ -657,8 +657,8 @@ export const europeMessages = {
   }),
   'pl-PL': messages({
     header: [
-      'Strona główna Best Holiday Packages',
-      'Dlaczego Best Holiday Packages',
+      'Strona główna Best Holidays',
+      'Dlaczego Best Holidays',
       'Nocleg na każdy wyjazd',
       'Przejrzyste ceny',
       'Cała podróż w jednym miejscu',
@@ -757,9 +757,9 @@ export const europeMessages = {
     ],
     footer: [
       'Odrobina inspiracji. Miejsce, które pokochasz. Twój następny pobyt zaczyna się tutaj.',
-      'Odkryj Best Holiday Packages',
+      'Odkryj Best Holidays',
       'Znajdź pomysł na kolejny wyjazd',
-      'Twoja podróż z Best Holiday Packages',
+      'Twoja podróż z Best Holidays',
       'Twoja podróż',
       'Twój następny pobyt, starannie zaplanowany.',
     ],
@@ -767,8 +767,8 @@ export const europeMessages = {
   }),
   'el-GR': messages({
     header: [
-      'Αρχική Best Holiday Packages',
-      'Γιατί Best Holiday Packages',
+      'Αρχική Best Holidays',
+      'Γιατί Best Holidays',
       'Διαμονή για κάθε ταξίδι',
       'Ξεκάθαρες τιμές',
       'Όλο το ταξίδι σας σε ένα μέρος',
@@ -867,9 +867,9 @@ export const europeMessages = {
     ],
     footer: [
       'Λίγη έμπνευση. Ένα μέρος που θα αγαπήσετε. Η επόμενη διαμονή σας ξεκινά εδώ.',
-      'Ανακαλύψτε το Best Holiday Packages',
+      'Ανακαλύψτε το Best Holidays',
       'Βρείτε την επόμενη απόδρασή σας',
-      'Το ταξίδι σας με το Best Holiday Packages',
+      'Το ταξίδι σας με το Best Holidays',
       'Το ταξίδι σας',
       'Η επόμενη διαμονή σας, με φροντίδα.',
     ],
@@ -877,8 +877,8 @@ export const europeMessages = {
   }),
   'ru-RU': messages({
     header: [
-      'Главная Best Holiday Packages',
-      'Почему Best Holiday Packages',
+      'Главная Best Holidays',
+      'Почему Best Holidays',
       'Жильё для любой поездки',
       'Понятные цены',
       'Вся поездка в одном месте',
@@ -977,9 +977,9 @@ export const europeMessages = {
     ],
     footer: [
       'Немного вдохновения. Место, которое вы полюбите. Ваша следующая поездка начинается здесь.',
-      'Откройте Best Holiday Packages',
+      'Откройте Best Holidays',
       'Найдите идею для следующей поездки',
-      'Ваша поездка с Best Holiday Packages',
+      'Ваша поездка с Best Holidays',
       'Ваша поездка',
       'Ваш следующий отдых — с заботой о деталях.',
     ],
@@ -987,8 +987,8 @@ export const europeMessages = {
   }),
   'tr-TR': messages({
     header: [
-      'Best Holiday Packages ana sayfa',
-      'Neden Best Holiday Packages?',
+      'Best Holidays ana sayfa',
+      'Neden Best Holidays?',
       'Her seyahat için konaklama',
       'Açık fiyatlar',
       'Tüm seyahatiniz tek yerde',
@@ -1087,9 +1087,9 @@ export const europeMessages = {
     ],
     footer: [
       'Biraz ilham. Seveceğiniz bir yer. Bir sonraki konaklamanız burada başlıyor.',
-      'Best Holiday Packages dünyasını keşfedin',
+      'Best Holidays dünyasını keşfedin',
       'Bir sonraki tatilinizi bulun',
-      'Best Holiday Packages ile seyahatiniz',
+      'Best Holidays ile seyahatiniz',
       'Seyahatiniz',
       'Bir sonraki konaklamanız, özenle düşünüldü.',
     ],
@@ -1097,8 +1097,8 @@ export const europeMessages = {
   }),
   'bg-BG': messages({
     header: [
-      'Начало на Best Holiday Packages',
-      'Защо Best Holiday Packages',
+      'Начало на Best Holidays',
+      'Защо Best Holidays',
       'Настаняване за всяко пътуване',
       'Ясни цени',
       'Цялото пътуване на едно място',
@@ -1197,9 +1197,9 @@ export const europeMessages = {
     ],
     footer: [
       'Малко вдъхновение. Място, което ще обикнете. Следващият ви престой започва тук.',
-      'Открийте Best Holiday Packages',
+      'Открийте Best Holidays',
       'Намерете следващата си почивка',
-      'Вашето пътуване с Best Holiday Packages',
+      'Вашето пътуване с Best Holidays',
       'Вашето пътуване',
       'Следващият ви престой, обмислен с грижа.',
     ],
@@ -1207,8 +1207,8 @@ export const europeMessages = {
   }),
   'lv-LV': messages({
     header: [
-      'Best Holiday Packages sākumlapa',
-      'Kāpēc Best Holiday Packages',
+      'Best Holidays sākumlapa',
+      'Kāpēc Best Holidays',
       'Naktsmītne katram ceļojumam',
       'Skaidras cenas',
       'Viss ceļojums vienuviet',
@@ -1307,9 +1307,9 @@ export const europeMessages = {
     ],
     footer: [
       'Nedaudz iedvesmas. Vieta, kuru iemīlēsiet. Jūsu nākamais ceļojums sākas šeit.',
-      'Atklājiet Best Holiday Packages',
+      'Atklājiet Best Holidays',
       'Atrodiet nākamo atpūtu',
-      'Jūsu ceļojums ar Best Holiday Packages',
+      'Jūsu ceļojums ar Best Holidays',
       'Jūsu ceļojums',
       'Jūsu nākamā naktsmītne, rūpīgi izvēlēta.',
     ],
@@ -1317,8 +1317,8 @@ export const europeMessages = {
   }),
   'uk-UA': messages({
     header: [
-      'Головна Best Holiday Packages',
-      'Чому Best Holiday Packages',
+      'Головна Best Holidays',
+      'Чому Best Holidays',
       'Житло для кожної подорожі',
       'Зрозумілі ціни',
       'Уся подорож в одному місці',
@@ -1417,9 +1417,9 @@ export const europeMessages = {
     ],
     footer: [
       'Трохи натхнення. Місце, яке ви полюбите. Ваша наступна подорож починається тут.',
-      'Відкрийте Best Holiday Packages',
+      'Відкрийте Best Holidays',
       'Знайдіть наступну подорож',
-      'Ваша подорож із Best Holiday Packages',
+      'Ваша подорож із Best Holidays',
       'Ваша подорож',
       'Ваш наступний відпочинок, продуманий із турботою.',
     ],
@@ -1427,8 +1427,8 @@ export const europeMessages = {
   }),
   'et-EE': messages({
     header: [
-      'Best Holiday Packages avaleht',
-      'Miks Best Holiday Packages?',
+      'Best Holidays avaleht',
+      'Miks Best Holidays?',
       'Majutus igaks reisiks',
       'Selged hinnad',
       'Kogu reis ühes kohas',
@@ -1527,9 +1527,9 @@ export const europeMessages = {
     ],
     footer: [
       'Veidi inspiratsiooni. Paik, mida armastad. Sinu järgmine reis algab siit.',
-      'Avasta Best Holiday Packages',
+      'Avasta Best Holidays',
       'Leia järgmine puhkus',
-      'Sinu reis Best Holiday Packagesiga',
+      'Sinu reis Best Holidaysiga',
       'Sinu reis',
       'Sinu järgmine peatumine, hoolikalt valitud.',
     ],
@@ -1537,8 +1537,8 @@ export const europeMessages = {
   }),
   'hr-HR': messages({
     header: [
-      'Početna stranica Best Holiday Packages',
-      'Zašto Best Holiday Packages',
+      'Početna stranica Best Holidays',
+      'Zašto Best Holidays',
       'Smještaj za svako putovanje',
       'Jasne cijene',
       'Cijelo putovanje na jednom mjestu',
@@ -1637,9 +1637,9 @@ export const europeMessages = {
     ],
     footer: [
       'Malo inspiracije. Mjesto koje ćete zavoljeti. Vaš sljedeći boravak počinje ovdje.',
-      'Istražite Best Holiday Packages',
+      'Istražite Best Holidays',
       'Pronađite svoj sljedeći odmor',
-      'Vaše putovanje uz Best Holiday Packages',
+      'Vaše putovanje uz Best Holidays',
       'Vaše putovanje',
       'Vaš sljedeći boravak, pažljivo osmišljen.',
     ],
@@ -1647,8 +1647,8 @@ export const europeMessages = {
   }),
   'lt-LT': messages({
     header: [
-      'Best Holiday Packages pradžia',
-      'Kodėl Best Holiday Packages',
+      'Best Holidays pradžia',
+      'Kodėl Best Holidays',
       'Viešnagė kiekvienai kelionei',
       'Aiškios kainos',
       'Visa kelionė vienoje vietoje',
@@ -1747,9 +1747,9 @@ export const europeMessages = {
     ],
     footer: [
       'Šiek tiek įkvėpimo. Vieta, kurią pamėgsite. Kita jūsų viešnagė prasideda čia.',
-      'Atraskite Best Holiday Packages',
+      'Atraskite Best Holidays',
       'Raskite kitą poilsio vietą',
-      'Jūsų kelionė su Best Holiday Packages',
+      'Jūsų kelionė su Best Holidays',
       'Jūsų kelionė',
       'Kita jūsų viešnagė, kruopščiai apgalvota.',
     ],
@@ -1757,8 +1757,8 @@ export const europeMessages = {
   }),
   'sk-SK': messages({
     header: [
-      'Domovská stránka Best Holiday Packages',
-      'Prečo Best Holiday Packages',
+      'Domovská stránka Best Holidays',
+      'Prečo Best Holidays',
       'Ubytovanie na každú cestu',
       'Prehľadné ceny',
       'Celá cesta na jednom mieste',
@@ -1857,9 +1857,9 @@ export const europeMessages = {
     ],
     footer: [
       'Trochu inšpirácie. Miesto, ktoré si zamilujete. Váš ďalší pobyt sa začína tu.',
-      'Objavte Best Holiday Packages',
+      'Objavte Best Holidays',
       'Nájdite svoju ďalšiu dovolenku',
-      'Vaša cesta s Best Holiday Packages',
+      'Vaša cesta s Best Holidays',
       'Vaša cesta',
       'Váš ďalší pobyt, premyslený do detailov.',
     ],
@@ -1867,8 +1867,8 @@ export const europeMessages = {
   }),
   'sr-Latn-RS': messages({
     header: [
-      'Početna stranica Best Holiday Packages',
-      'Zašto Best Holiday Packages',
+      'Početna stranica Best Holidays',
+      'Zašto Best Holidays',
       'Smeštaj za svako putovanje',
       'Jasne cene',
       'Celo putovanje na jednom mestu',
@@ -1967,9 +1967,9 @@ export const europeMessages = {
     ],
     footer: [
       'Malo inspiracije. Mesto koje ćete zavoleti. Vaš sledeći boravak počinje ovde.',
-      'Istražite Best Holiday Packages',
+      'Istražite Best Holidays',
       'Pronađite svoj sledeći odmor',
-      'Vaše putovanje uz Best Holiday Packages',
+      'Vaše putovanje uz Best Holidays',
       'Vaše putovanje',
       'Vaš sledeći boravak, pažljivo osmišljen.',
     ],
@@ -1977,8 +1977,8 @@ export const europeMessages = {
   }),
   'sl-SI': messages({
     header: [
-      'Domača stran Best Holiday Packages',
-      'Zakaj Best Holiday Packages',
+      'Domača stran Best Holidays',
+      'Zakaj Best Holidays',
       'Nastanitev za vsako potovanje',
       'Jasne cene',
       'Celotno potovanje na enem mestu',
@@ -2077,9 +2077,9 @@ export const europeMessages = {
     ],
     footer: [
       'Malo navdiha. Kraj, ki ga boste vzljubili. Vaše naslednje bivanje se začne tukaj.',
-      'Raziščite Best Holiday Packages',
+      'Raziščite Best Holidays',
       'Poiščite naslednji oddih',
-      'Vaše potovanje z Best Holiday Packages',
+      'Vaše potovanje z Best Holidays',
       'Vaše potovanje',
       'Vaše naslednje bivanje, skrbno premišljeno.',
     ],

@@ -9,25 +9,22 @@ import {
   quoteResponseSchema,
 } from '@hotel/contracts';
 
-import { serializeHotelSearch } from '@/features/hotel-search/utils/search-params';
+import {
+  serializeHotelCatalog,
+  serializeHotelSearch,
+} from '@/features/hotel-search/utils/search-params';
 import { apiRequest } from '@/services/api/api-client';
 
 export const hotelsApi = {
   catalog: (request: HotelCatalogQuery, signal?: AbortSignal) =>
-    apiRequest(
-      `/hotels/catalog?${new URLSearchParams({
-        query: request.query,
-        page: String(request.page),
-        pageSize: String(request.pageSize),
-      })}`,
-      hotelCatalogResponseSchema,
-      { signal },
-    ),
+    apiRequest(`/hotels/catalog?${serializeHotelCatalog(request)}`, hotelCatalogResponseSchema, {
+      signal,
+    }),
   destinations: (signal?: AbortSignal) =>
     apiRequest('/hotels/destinations', hotelDestinationsResponseSchema, { signal }),
-  suggestions: (query: string, signal?: AbortSignal) =>
+  suggestions: (query: string, signal?: AbortSignal, featured = false) =>
     apiRequest(
-      `/hotels/suggestions?${new URLSearchParams({ query, limit: '10' })}`,
+      `/hotels/suggestions?${new URLSearchParams({ query, limit: featured ? '3' : '10', ...(featured ? { featured: 'hotels' } : {}) })}`,
       hotelSearchSuggestionsResponseSchema,
       { signal },
     ),

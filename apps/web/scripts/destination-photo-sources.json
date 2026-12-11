@@ -1,0 +1,696 @@
+{
+  "cities": [
+    {
+      "id": "1850147",
+      "country": "JP",
+      "name": "Tokyo",
+      "title": "File:Skyscrapers of Shinjuku 2009 January (revised).jpg",
+      "aliases": [
+        "Tōkyō"
+      ]
+    },
+    {
+      "id": "1880252",
+      "country": "SG",
+      "name": "Singapore",
+      "title": "File:Raffles Place.jpg",
+      "aliases": []
+    },
+    {
+      "id": "5128581",
+      "country": "US",
+      "name": "New York City",
+      "title": "File:NYC Downtown Manhattan Skyline seen from Paulus Hook 2019-12-20 IMG 7347 FRD (cropped).jpg",
+      "aliases": [
+        "New York",
+        "NYC"
+      ]
+    },
+    {
+      "id": "1735161",
+      "country": "MY",
+      "name": "Kuala Lumpur",
+      "title": "File:Kuala Lumpur with Petronas Towers.jpg",
+      "aliases": []
+    },
+    {
+      "id": "1609350",
+      "country": "TH",
+      "name": "Bangkok",
+      "title": "File:Temple of the Emerald of buddha or Wat Phra Kaew (cropped).jpg",
+      "aliases": [
+        "Krung Thep Maha Nakhon"
+      ]
+    },
+    {
+      "id": "1819729",
+      "country": "HK",
+      "name": "Hong Kong",
+      "title": "File:Hong Kong from Victoria Peak1.jpg",
+      "aliases": [
+        "Hong Kong Island"
+      ]
+    },
+    {
+      "id": "1835848",
+      "country": "KR",
+      "name": "Seoul",
+      "title": "File:덕수궁의 가을.jpg",
+      "aliases": [
+        "Seoul City"
+      ]
+    },
+    {
+      "id": "1816670",
+      "country": "CN",
+      "name": "Beijing",
+      "title": "File:Skyline of Beijing CBD with B-5906 approaching (20211016171955).jpg",
+      "aliases": [
+        "Peking"
+      ]
+    },
+    {
+      "id": "1796236",
+      "country": "CN",
+      "name": "Shanghai",
+      "title": "File:Huangpu Park 20124-Shanghai (32208802494).jpg",
+      "aliases": []
+    },
+    {
+      "id": "1853909",
+      "country": "JP",
+      "name": "Osaka",
+      "title": "File:Osaka Castle 02bs3200.jpg",
+      "aliases": []
+    },
+    {
+      "id": "1857910",
+      "country": "JP",
+      "name": "Kyoto",
+      "title": "File:Pedestrian road with pavements, paper umbrellas and people in yukata, Higashiyama-ku, Kyoto, Japan.jpg",
+      "aliases": []
+    },
+    {
+      "id": "1668341",
+      "country": "TW",
+      "name": "Taipei",
+      "title": "File:20260204 Taipei, Taiwan Skyline.jpg",
+      "aliases": []
+    },
+    {
+      "id": "1642911",
+      "country": "ID",
+      "name": "Jakarta",
+      "title": "File:Bundaran Hotel Indonesia (2025) (cropped).jpg",
+      "aliases": []
+    },
+    {
+      "id": "1701668",
+      "country": "PH",
+      "name": "Manila",
+      "title": "File:Big Manila.jpg",
+      "aliases": []
+    },
+    {
+      "id": "1581130",
+      "country": "VN",
+      "name": "Hanoi",
+      "title": "File:Hanoi Skyline - NKS.jpg",
+      "aliases": []
+    },
+    {
+      "id": "1566083",
+      "country": "VN",
+      "name": "Ho Chi Minh City",
+      "title": "File:Independence Palace or Reunification Palace (12110625233).jpg",
+      "aliases": [
+        "Saigon"
+      ]
+    },
+    {
+      "id": "1275339",
+      "country": "IN",
+      "name": "Mumbai",
+      "title": "File:Panoramic view of Taj Palace Hotel and Taj Tower with the iconic Gateway of India in the background (cropped).jpg",
+      "aliases": [
+        "Bombay"
+      ]
+    },
+    {
+      "id": "1261481",
+      "country": "IN",
+      "name": "New Delhi",
+      "title": "File:India Gate Legendary Saga Of Supreme Sacrifice.jpg",
+      "aliases": []
+    },
+    {
+      "id": "1174872",
+      "country": "PK",
+      "name": "Karachi",
+      "title": "File:Karachi from above.jpg",
+      "aliases": []
+    },
+    {
+      "id": "1172451",
+      "country": "PK",
+      "name": "Lahore",
+      "title": "File:Eye Of Lahore (Minar e Pakistan) evening.jpg",
+      "aliases": []
+    },
+    {
+      "id": "1176615",
+      "country": "PK",
+      "name": "Islamabad",
+      "title": "File:King Faisal Mosque.jpg",
+      "aliases": []
+    },
+    {
+      "id": "1185241",
+      "country": "BD",
+      "name": "Dhaka",
+      "title": "File:Dhaka skyline1.jpg",
+      "aliases": []
+    },
+    {
+      "id": "1283240",
+      "country": "NP",
+      "name": "Kathmandu",
+      "title": "File:Kathmandu Avion 01.JPG",
+      "aliases": []
+    },
+    {
+      "id": "1248991",
+      "country": "LK",
+      "name": "Colombo",
+      "title": "File:Colombo skyline 2024.jpg",
+      "aliases": []
+    },
+    {
+      "id": "108410",
+      "country": "SA",
+      "name": "Riyadh",
+      "title": "File:Riyadh Skyline.jpg",
+      "aliases": [
+        "Ar Riyadh"
+      ]
+    },
+    {
+      "id": "290030",
+      "country": "QA",
+      "name": "Doha",
+      "title": "File:Doha skyline in the morning (12544910974).jpg",
+      "aliases": []
+    },
+    {
+      "id": "292968",
+      "country": "AE",
+      "name": "Abu Dhabi",
+      "title": "File:Абу-Даби (Abu Dhabi) - panoramio (1).jpg",
+      "aliases": []
+    },
+    {
+      "id": "287286",
+      "country": "OM",
+      "name": "Muscat",
+      "title": "File:Old city of Maskat.jpg",
+      "aliases": []
+    },
+    {
+      "id": "250441",
+      "country": "JO",
+      "name": "Amman",
+      "title": "File:Amman.jpg",
+      "aliases": []
+    },
+    {
+      "id": "360630",
+      "country": "EG",
+      "name": "Cairo",
+      "title": "File:Cairo Skyline (2020).jpg",
+      "aliases": [
+        "Al Qahirah"
+      ]
+    },
+    {
+      "id": "3369157",
+      "country": "ZA",
+      "name": "Cape Town",
+      "title": "File:Ciudad del Cabo desde Cabeza de León, Sudáfrica, 2018-07-22, DD 34.jpg",
+      "aliases": []
+    },
+    {
+      "id": "184745",
+      "country": "KE",
+      "name": "Nairobi",
+      "title": "File:Nairobi, view from KICC.JPG",
+      "aliases": []
+    },
+    {
+      "id": "2553604",
+      "country": "MA",
+      "name": "Casablanca",
+      "title": "File:Au centre de Casablanca (8177200639).jpg",
+      "aliases": []
+    },
+    {
+      "id": "264371",
+      "country": "GR",
+      "name": "Athens",
+      "title": "File:Akropolis 2015.jpg",
+      "aliases": []
+    },
+    {
+      "id": "2950159",
+      "country": "DE",
+      "name": "Berlin",
+      "title": "File:Cityscape Berlin.jpg",
+      "aliases": []
+    },
+    {
+      "id": "2761369",
+      "country": "AT",
+      "name": "Vienna",
+      "title": "File:Wien katedra sw Szczepana widok z wiezy 6.jpg",
+      "aliases": [
+        "Wien"
+      ]
+    },
+    {
+      "id": "3067696",
+      "country": "CZ",
+      "name": "Prague",
+      "title": "File:Petřín Tower View IMG 3020.JPG",
+      "aliases": [
+        "Praha"
+      ]
+    },
+    {
+      "id": "3054643",
+      "country": "HU",
+      "name": "Budapest",
+      "title": "File:Budapest, Hungary (explored) (14995308504).jpg",
+      "aliases": []
+    },
+    {
+      "id": "2800866",
+      "country": "BE",
+      "name": "Brussels",
+      "title": "File:Atomium, Brüssel 2.jpg",
+      "aliases": [
+        "Bruxelles",
+        "Brussel"
+      ]
+    },
+    {
+      "id": "2618425",
+      "country": "DK",
+      "name": "Copenhagen",
+      "title": "File:Copenhagen - view from Christiansborg castle.jpg",
+      "aliases": [
+        "København"
+      ]
+    },
+    {
+      "id": "2673730",
+      "country": "SE",
+      "name": "Stockholm",
+      "title": "File:Stockholm gamlastan etc.jpg",
+      "aliases": []
+    },
+    {
+      "id": "3143244",
+      "country": "NO",
+      "name": "Oslo",
+      "title": "File:View from siloen.jpg",
+      "aliases": []
+    },
+    {
+      "id": "658225",
+      "country": "FI",
+      "name": "Helsinki",
+      "title": "File:Helsinki Lutheran Cathedral (panoraamanäköala)-2 (säätö).jpg",
+      "aliases": []
+    },
+    {
+      "id": "756135",
+      "country": "PL",
+      "name": "Warsaw",
+      "title": "File:Castle Square (22346p).jpg",
+      "aliases": []
+    },
+    {
+      "id": "2650225",
+      "country": "GB",
+      "name": "Edinburgh",
+      "title": "File:Edinburgh cityscapes - aerial - 2025-04-19 20.jpg",
+      "aliases": []
+    },
+    {
+      "id": "2643123",
+      "country": "GB",
+      "name": "Manchester",
+      "title": "File:Manchester from the Sky, 2008.jpg",
+      "aliases": []
+    },
+    {
+      "id": "2655603",
+      "country": "GB",
+      "name": "Birmingham",
+      "title": "File:Birmingham-Skyline-from-Edgbaston-crop.jpg",
+      "aliases": []
+    },
+    {
+      "id": "3173435",
+      "country": "IT",
+      "name": "Milan",
+      "title": "File:Milano, Duomo with Milan Cathedral and Galleria Vittorio Emanuele II, 2016.jpg",
+      "aliases": [
+        "Milano"
+      ]
+    },
+    {
+      "id": "3164603",
+      "country": "IT",
+      "name": "Venice",
+      "title": "File:Venizi - lanscape from San Giorgio Maggiore.jpg",
+      "aliases": [
+        "Venezia"
+      ]
+    },
+    {
+      "id": "3176959",
+      "country": "IT",
+      "name": "Florence",
+      "title": "File:Panoramica Firenze.jpg",
+      "aliases": [
+        "Firenze"
+      ]
+    },
+    {
+      "id": "2735943",
+      "country": "PT",
+      "name": "Porto",
+      "title": "File:O Porto (visto da Ponte Dom Luis I).jpg",
+      "aliases": []
+    },
+    {
+      "id": "3435910",
+      "country": "AR",
+      "name": "Buenos Aires",
+      "title": "File:Vista aérea de la Plaza del Congreso 10.jpg",
+      "aliases": []
+    },
+    {
+      "id": "3451190",
+      "country": "BR",
+      "name": "Rio de Janeiro",
+      "title": "File:Cidade Maravilhosa.jpg",
+      "aliases": []
+    },
+    {
+      "id": "3448439",
+      "country": "BR",
+      "name": "São Paulo",
+      "title": "File:Sao Paulo Skyline in Brazil.jpg",
+      "aliases": []
+    },
+    {
+      "id": "3530597",
+      "country": "MX",
+      "name": "Mexico City",
+      "title": "File:Sobrevuelos CDMX HJ2A5091 (40386338731).jpg",
+      "aliases": [
+        "Ciudad de México"
+      ]
+    },
+    {
+      "id": "3936456",
+      "country": "PE",
+      "name": "Lima",
+      "title": "File:Plaza Mayor de Lima-1.jpg",
+      "aliases": []
+    },
+    {
+      "id": "6167865",
+      "country": "CA",
+      "name": "Toronto",
+      "title": "File:Sunset Toronto Skyline Panorama Crop from Snake Island.jpg",
+      "aliases": []
+    },
+    {
+      "id": "6173331",
+      "country": "CA",
+      "name": "Vancouver",
+      "title": "File:Skyline of Vancouver, Canada.jpg",
+      "aliases": []
+    },
+    {
+      "id": "5368361",
+      "country": "US",
+      "name": "Los Angeles",
+      "title": "File:Los Angeles with Mount Baldy.jpg",
+      "aliases": [
+        "Los Angeles City"
+      ]
+    },
+    {
+      "id": "5391959",
+      "country": "US",
+      "name": "San Francisco",
+      "title": "File:San Francisco from the Marin Headlands in March 2019.jpg",
+      "aliases": [
+        "San Francisco City"
+      ]
+    },
+    {
+      "id": "4164138",
+      "country": "US",
+      "name": "Miami",
+      "title": "File:Downtown Miami aerial 2008.jpg",
+      "aliases": []
+    },
+    {
+      "id": "2147714",
+      "country": "AU",
+      "name": "Sydney",
+      "title": "File:00 3178 Sydney, Australia.jpg",
+      "aliases": []
+    },
+    {
+      "id": "2158177",
+      "country": "AU",
+      "name": "Melbourne",
+      "title": "File:Melbourne CBD and Ceremonial Avenue (in 2024) as seen from the rooftop of Shrine of Remembrance.jpg",
+      "aliases": []
+    },
+    {
+      "id": "2193733",
+      "country": "NZ",
+      "name": "Auckland",
+      "title": "File:Auckland CBD.jpg",
+      "aliases": []
+    },
+    {
+      "id": "1151254",
+      "country": "TH",
+      "name": "Phuket",
+      "title": "File:Музей Thai Hua.JPG",
+      "aliases": [
+        "Phuket City",
+        "Phuket Town"
+      ]
+    },
+    {
+      "id": "3531673",
+      "country": "MX",
+      "name": "Cancún",
+      "title": "File:Cancun_Strand_Luftbild_(22143397586).jpg",
+      "aliases": []
+    },
+    {
+      "id": "1070940",
+      "country": "MG",
+      "name": "Antananarivo",
+      "title": "File:Lake Anosy, Central Antananarivo, Capital of Madagascar, Photo by Sascha Grabow.jpg",
+      "aliases": []
+    },
+    {
+      "id": "2306104",
+      "country": "GH",
+      "name": "Accra",
+      "title": "File:Accra town.jpg",
+      "aliases": []
+    },
+    {
+      "id": "344979",
+      "country": "ET",
+      "name": "Addis Ababa",
+      "title": "File:AddisView.jpg",
+      "aliases": []
+    }
+  ],
+  "hotels": [
+    {
+      "key": "makkah-clock-royal-tower",
+      "name": "Makkah Clock Royal Tower, Makkah",
+      "title": "File:Makkah Clock tower.jpg"
+    },
+    {
+      "key": "burj-al-arab",
+      "name": "Burj Al Arab, Dubai",
+      "title": "File:Burj Al Arab 4.jpg"
+    }
+  ],
+  "editorial": [
+    {
+      "name": "Dublin",
+      "photographer": "JustPhotof Photo & Video",
+      "source": "https://www.pexels.com/photo/beautiful-ha-penny-bridge-in-dublin-city-5459745/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Amsterdam",
+      "photographer": "Benni Fish",
+      "source": "https://www.pexels.com/photo/picturesque-canal-view-in-amsterdam-city-37873965/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Antalya",
+      "photographer": "iam hogir",
+      "source": "https://www.pexels.com/photo/the-old-harbor-of-antalya-turkey-8198585/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Jeddah",
+      "photographer": "Mohammed Hassan",
+      "source": "https://www.pexels.com/photo/traditional-architecture-in-jeddah-s-al-balad-district-36230503/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Benidorm",
+      "photographer": "Emilio Sánchez Hernández",
+      "source": "https://www.pexels.com/photo/benidorm-skyline-with-intempo-building-33739349/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "London",
+      "photographer": "Pixabay",
+      "source": "https://www.pexels.com/photo/london-cityscape-460672/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Istanbul",
+      "photographer": "Abdullah Al Mallah",
+      "source": "https://www.pexels.com/photo/ortakoy-mosque-in-istanbul-with-the-bosphorus-bridge-on-background-6825002/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Paris",
+      "photographer": "Chris Molloy",
+      "source": "https://www.pexels.com/photo/aerial-view-of-eiffel-tower-1308940/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Rome",
+      "photographer": "Nikolay Atanasov",
+      "source": "https://www.pexels.com/photo/a-monumental-colosseum-in-rome-4100192/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Bali",
+      "photographer": "GO HOME TOMORROW",
+      "source": "https://www.pexels.com/photo/balinese-temple-in-lush-landscape-of-bali-32166375/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Barcelona",
+      "photographer": "Norbert Bálint",
+      "source": "https://www.pexels.com/photo/barcelona-skyline-featuring-la-sagrada-familia-38768223/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Tenerife",
+      "photographer": "Cristobal Garcia",
+      "source": "https://www.pexels.com/photo/santa-cruz-de-tenerife-auditorium-at-twilight-36680782/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Palma",
+      "photographer": "Alihan Akcam",
+      "source": "https://www.pexels.com/photo/stunning-view-of-palma-cathedral-in-mallorca-36260483/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Lisbon",
+      "photographer": "Nuno Magalhães",
+      "source": "https://www.pexels.com/photo/panorama-of-lisbon-with-houses-and-orange-roofs-in-portugal-26447919/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Marrakech",
+      "photographer": "Sukran",
+      "source": "https://www.pexels.com/photo/koutoubia-mosque-minaret-in-marrakech-morocco-36338948/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Sharm El Sheikh",
+      "photographer": "Ivars",
+      "source": "https://www.pexels.com/photo/sunny-beach-in-sharm-el-sheikh-egypt-33640687/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Male",
+      "photographer": "Mikhail Nilov",
+      "source": "https://www.pexels.com/photo/aerial-view-of-city-buildings-8356112/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Makkah",
+      "photographer": "Yasir Gürbüz",
+      "source": "https://www.pexels.com/photo/a-great-mosque-surrounded-with-people-11259831/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Makkah city skyline",
+      "photographer": "Rushdi Fatani",
+      "source": "https://www.pexels.com/photo/illuminated-clock-tower-and-cityscape-at-dusk-19174886/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Madinah",
+      "photographer": "Md Amir Umar",
+      "source": "https://www.pexels.com/photo/green-dome-of-al-masjid-an-nabawi-in-madinah-34731471/",
+      "licence": "https://www.pexels.com/license/"
+    },
+    {
+      "name": "Santorini",
+      "photographer": "Unsplash contributor",
+      "source": "https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff",
+      "licence": "https://unsplash.com/license"
+    },
+    {
+      "name": "Madrid",
+      "photographer": "Unsplash contributor",
+      "source": "https://images.unsplash.com/photo-1539037116277-4db20889f2d4",
+      "licence": "https://unsplash.com/license"
+    },
+    {
+      "name": "Dubai skyline",
+      "photographer": "Unsplash contributor",
+      "source": "https://images.unsplash.com/photo-1512453979798-5ea266f8880c",
+      "licence": "https://unsplash.com/license"
+    },
+    {
+      "name": "Ölüdeniz",
+      "photographer": "Hilmi Can Taskiran",
+      "source": "https://unsplash.com/photos/k4bSibOhR74",
+      "licence": "https://unsplash.com/license"
+    },
+    {
+      "name": "Positano",
+      "photographer": "Khachik Simonian",
+      "source": "https://unsplash.com/photos/TtDa6GZBIYI",
+      "licence": "https://unsplash.com/license"
+    }
+  ]
+}

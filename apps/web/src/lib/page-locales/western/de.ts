@@ -45,7 +45,7 @@ export const germanPage: PageMessages = {
       farawayAction: 'Ferne Lieblingsziele entdecken',
     },
     benefits: {
-      label: 'Warum Best Holiday Packages',
+      label: 'Warum Best Holidays',
       title: 'Noch mehr zum Lieben',
       getawayTitle: 'Finden Sie Ihre Art von Auszeit',
       getawayDescription: 'Von Strandtagen bis zu Städtereisen',
@@ -322,9 +322,9 @@ export const germanPage: PageMessages = {
   },
   app: {
     skipContent: 'Zum Inhalt springen',
-    pageTitle: 'Best Holiday Packages · Finden Sie Ihre nächste Unterkunft',
+    pageTitle: 'Best Holidays · Finden Sie Ihre nächste Unterkunft',
     pageDescription:
-      'Entdecken Sie Ihr nächstes Reiseziel und finden Sie ein Hotel mit Best Holiday Packages.',
+      'Entdecken Sie Ihr nächstes Reiseziel und finden Sie ein Hotel mit Best Holidays.',
     languageDescription:
       'Wählen Sie die Sprache für die Website einschließlich Suche und Buchungsseiten.',
     accountTitle: 'Mein Konto',

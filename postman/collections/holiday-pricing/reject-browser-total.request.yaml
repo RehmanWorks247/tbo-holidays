@@ -1,0 +1,17 @@
+$kind: http-request
+name: Reject a browser-supplied holiday price
+order: 2000
+method: POST
+url: '{{baseUrl}}/holidays/estimate'
+body:
+  type: json
+  content: |
+    {"rateId":"{{rateId}}","offerId":"{{offerId}}","totalAmount":1}
+scripts:
+  - type: afterResponse
+    language: text/javascript
+    code: |
+      pm.test("Only opaque search references are accepted", () => {
+        pm.response.to.have.status(400);
+        pm.expect(pm.response.json().code).to.equal("VALIDATION_ERROR");
+      });

@@ -10,11 +10,15 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:e2e": "node e2e/live-hotels.mjs"
+    "test:e2e": "node e2e/live-hotels.mjs",
+    "test:smoke": "node e2e/ui-smoke.mjs",
+    "test:browser": "playwright test",
+    "test:staging-hotel": "playwright test --config playwright.staging.config.ts",
+    "test:staging-room-review": "node --env-file=.env.local e2e/staging-room-review.mjs"
   },
   "dependencies": {
     "@clerk/localizations": "4.23.0",
-    "@clerk/nextjs": "7.9.10",
+    "@clerk/nextjs": "7.9.13",
     "@hookform/resolvers": "5.9.1",
     "@hotel/contracts": "workspace:*",
     "@radix-ui/react-dialog": "1.1.15",
@@ -26,24 +30,25 @@
     "clsx": "2.1.1",
     "date-fns": "4.4.0",
     "lucide-react": "1.52.0",
-    "next": "16.3.8",
+    "next": "16.4.5",
     "next-themes": "0.4.6",
     "react": "19.3.0",
     "react-day-picker": "10.0.2",
     "react-dom": "19.3.0",
     "react-hook-form": "7.89.0",
     "tailwind-merge": "3.7.0",
-    "zod": "4.6.5"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@hotel/eslint-config": "workspace:*",
     "@hotel/typescript-config": "workspace:*",
+    "@playwright/test": "1.65.1",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "^24.0.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "eslint": "^9.39.0",
-    "eslint-config-next": "16.3.8",
+    "eslint-config-next": "16.4.5",
     "tailwindcss": "4.3.3",
     "typescript": "^5.9.3",
     "vitest": "^4.0.0"

@@ -55,8 +55,8 @@ describe('PostgreSQL preview inventory', () => {
     const first = await seedMockHotelInventory(database, options);
     const second = await seedMockHotelInventory(database, options);
     expect(first).toEqual(second);
-    expect(await database.mockDestination.count({ where: { id: { startsWith: prefix } } })).toBe(4);
-    expect(await database.mockHotel.count({ where: { id: { startsWith: prefix } } })).toBe(45);
+    expect(await database.mockDestination.count({ where: { id: { startsWith: prefix } } })).toBe(6);
+    expect(await database.mockHotel.count({ where: { id: { startsWith: prefix } } })).toBe(57);
     expect(await database.mockRate.count({ where: { hotelId: { startsWith: prefix } } })).toBe(
       records.rates.length,
     );
@@ -131,8 +131,8 @@ describe('PostgreSQL preview inventory', () => {
       );
     }
     const ownHotels = results.filter(({ hotel }) => hotel.id.startsWith(prefix));
-    expect(ownHotels).toHaveLength(45);
-    expect(new Set(ownHotels.map(({ hotel }) => hotel.city)).size).toBe(4);
+    expect(ownHotels).toHaveLength(57);
+    expect(new Set(ownHotels.map(({ hotel }) => hotel.city)).size).toBe(6);
     expect(new Set(results.map(({ hotel }) => hotel.id)).size).toBe(results.length);
     const totals = results.map(({ rates }) => rates[0]!.price.totalAmount);
     expect(totals).toEqual([...totals].sort((a, b) => a - b));

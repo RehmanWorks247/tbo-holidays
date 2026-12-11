@@ -1,0 +1,13 @@
+# Simulation scaffold. Add fault-injection scenarios under each mock, e.g.:
+#   scenarios:
+#     - overrides:
+#         conditions:
+#           latency: { delay_ms: 500 }
+# Then serve it with: postman simulation run <this file>
+
+simulation: Stripe checkout
+routing: header
+mocks:
+  - name: Stripe checkout
+    routeKey: stripe
+    path: ../mocks/stripe-checkout/config.yaml

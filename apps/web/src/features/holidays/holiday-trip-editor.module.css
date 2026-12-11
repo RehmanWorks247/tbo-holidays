@@ -1,0 +1,111 @@
+.editor {
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.editor > label,
+.editor > button,
+.editor > [data-field='airport'] {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  align-items: center;
+  justify-content: flex-start;
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  background: var(--card);
+  color: var(--foreground);
+  text-align: start;
+  font-size: 1rem;
+  font-weight: 500;
+}
+.editor > :is(button, label, [data-field='airport']):is(:hover, :focus-within) {
+  border-color: var(--foreground);
+  background: var(--card);
+}
+.editor > [data-field='airport'] {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+}
+.editor > button > span:first-child,
+.editor [data-field='airport'] > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.editor > button > span:last-child,
+.editor [data-field='airport'] > div {
+  width: 100%;
+  gap: 0.65rem;
+  font-size: inherit;
+  font-weight: inherit;
+}
+.editor [data-field='airport'] input {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.editor .select {
+  position: relative;
+  padding: 0;
+}
+.select > svg {
+  position: absolute;
+  inset-inline-start: 0.75rem;
+  pointer-events: none;
+}
+.select > select {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  align-self: stretch;
+  padding-block: 0.6rem;
+  padding-inline: 2.6rem 2rem;
+  border-radius: 0.5rem;
+  text-overflow: ellipsis;
+  background: transparent;
+  cursor: pointer;
+}
+.select > svg:last-child {
+  inset-inline-start: auto;
+  inset-inline-end: 0.75rem;
+}
+.select option {
+  background: var(--card);
+  color: var(--foreground);
+}
+.editor .duration {
+  flex-direction: row;
+  gap: 0.65rem;
+}
+.duration > svg:last-child {
+  margin-inline-start: auto;
+}
+.lengthPanel h3 {
+  margin-bottom: 0.75rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.lengthGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.lengthGrid > button {
+  min-height: 2.6rem;
+  border: 1px solid var(--input);
+  border-radius: 0.45rem;
+  color: var(--foreground);
+}
+.lengthGrid > button:is(:focus-visible, :hover) {
+  background: var(--muted);
+}
+.lengthGrid > button[aria-pressed='true'] {
+  background: #087642;
+  color: white;
+  border-color: #087642;
+}

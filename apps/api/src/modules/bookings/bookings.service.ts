@@ -1,22 +1,33 @@
 import { createHash } from 'node:crypto';
 
 import type {
+  BookingListQuery,
+  BookingListResponse,
   BookingResponse,
+  CancellationRequest,
   CreateBookingRequest,
   UpdateBookingGuestsRequest,
 } from '@hotel/contracts';
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 
 import { DomainError } from '../../common/errors/domain-error';
+import type { Environment } from '../../config/environment';
 import { DatabaseService } from '../../database/database.service';
 import { CustomersService } from '../customers/customers.service';
-import { occupancySnapshotSchema } from './booking-snapshots';
+import { BookingCancellationService } from './booking-cancellation.service';
+import { acceptedRoomSnapshotSchema, occupancySnapshotSchema } from './booking-snapshots';
 import { toBookingResponse } from './mappers/booking.mapper';
 
 const details = {
   rooms: { orderBy: { roomIndex: 'asc' as const } },
   guests: { orderBy: { roomIndex: 'asc' as const } },
+  quote: true,
+  payments: true,
+  refunds: true,
+  cancellation: true,
+  auditLogs: { orderBy: { createdAt: 'asc' as const }, take: 100 },
 };
 
 @Injectable()
@@ -24,7 +35,16 @@ export class BookingsService {
   constructor(
     private readonly database: DatabaseService,
     private readonly customers: CustomersService,
+    private readonly cancellations?: BookingCancellationService,
+    private readonly config?: ConfigService<Environment, true>,
   ) {}
+
+  private asResponse(booking: Parameters<typeof toBookingResponse>[0]) {
+    return toBookingResponse(
+      booking,
+      this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+    );
+  }
 
   async createIntent(userId: string, request: CreateBookingRequest): Promise<BookingResponse> {
     const requestHash = createHash('sha256').update(request.quoteId).digest('hex');
@@ -49,6 +69,7 @@ export class BookingsService {
             409,
           );
         const occupancy = occupancySnapshotSchema.parse(quote.occupancy);
+        const roomNames = acceptedRoomSnapshotSchema.parse(quote.policySnapshot).terms?.roomNames;
         const created = await tx.booking.create({
           data: {
             userId,
@@ -56,6 +77,7 @@ export class BookingsService {
             idempotencyKey: request.idempotencyKey,
             requestHash,
             supplier: quote.supplier,
+            supplierReferenceId: crypto.randomUUID(),
             hotelCode: quote.hotelId,
             hotelName: quote.hotelName,
             checkIn: quote.checkIn,
@@ -74,7 +96,7 @@ export class BookingsService {
               create: occupancy.rooms.map((room, roomIndex) => ({
                 roomIndex,
                 roomCode: quote.roomId,
-                roomName: quote.roomName,
+                roomName: roomNames?.[roomIndex] ?? quote.roomName,
                 adults: room.adults,
                 childrenAges: room.childrenAges,
               })),
@@ -87,7 +109,7 @@ export class BookingsService {
         });
         return created;
       });
-      return toBookingResponse(booking);
+      return this.asResponse(booking);
     } catch (error) {
       // Resolve competing requests by the persisted key after rollback. No supplier
       // request is ever inside this transaction or replayed by this recovery path.
@@ -102,14 +124,34 @@ export class BookingsService {
     }
   }
 
-  async list(userId: string): Promise<BookingResponse[]> {
-    const bookings = await this.database.booking.findMany({
-      where: { userId },
-      include: details,
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
-    return bookings.map(toBookingResponse);
+  async list(userId: string, query: BookingListQuery): Promise<BookingListResponse> {
+    const today = new Date(new Date().toISOString().slice(0, 10));
+    const where: Prisma.BookingWhereInput = {
+      userId,
+      ...(query.view === 'cancelled' ? { bookingStatus: 'BOOKING_CANCELLED' as const } : {}),
+      ...(['upcoming', 'current', 'past'].includes(query.view)
+        ? { bookingStatus: 'BOOKING_CONFIRMED' as const }
+        : {}),
+      ...(query.view === 'upcoming' ? { checkIn: { gt: today } } : {}),
+      ...(query.view === 'current' ? { checkIn: { lte: today }, checkOut: { gt: today } } : {}),
+      ...(query.view === 'past' ? { checkOut: { lte: today } } : {}),
+    };
+    const [bookings, total] = await this.database.$transaction([
+      this.database.booking.findMany({
+        where,
+        include: details,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: query.pageSize,
+        skip: (query.page - 1) * query.pageSize,
+      }),
+      this.database.booking.count({ where }),
+    ]);
+    return {
+      items: bookings.map((booking) => this.asResponse(booking)),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   async get(userId: string, bookingId: string): Promise<BookingResponse> {
@@ -118,7 +160,7 @@ export class BookingsService {
       include: details,
     });
     if (!booking) throw new DomainError('BOOKING_NOT_FOUND', 'Booking not found.', 404);
-    return toBookingResponse(booking);
+    return this.asResponse(booking);
   }
 
   async updateGuests(
@@ -160,17 +202,19 @@ export class BookingsService {
         where: { id: bookingId },
         include: details,
       });
-      return toBookingResponse(result);
+      return this.asResponse(result);
     });
   }
 
-  async cancel(userId: string, bookingId: string): Promise<never> {
-    await this.get(userId, bookingId);
-    throw new DomainError(
-      'CANCELLATION_NOT_CONFIGURED',
-      'Cancellation requires a certified supplier cancellation integration. Contact support.',
-      503,
-    );
+  async cancel(userId: string, bookingId: string, input: CancellationRequest = {}) {
+    if (!this.cancellations)
+      throw new DomainError(
+        'CANCELLATION_NOT_CONFIGURED',
+        'Cancellation is currently unavailable.',
+        503,
+      );
+    await this.cancellations.request(userId, bookingId, input);
+    return this.get(userId, bookingId);
   }
 
   private async findIntent(
@@ -189,6 +233,6 @@ export class BookingsService {
         'This idempotency key was used for another request.',
         409,
       );
-    return toBookingResponse(booking);
+    return this.asResponse(booking);
   }
 }

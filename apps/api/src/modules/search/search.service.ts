@@ -5,6 +5,7 @@ import {
   type HotelSearchRequest,
   type HotelSearchResponse,
   type HotelSearchResult,
+  hotelSummarySchema,
   type QuoteResponse,
   validateStay,
 } from '@hotel/contracts';
@@ -60,11 +61,12 @@ export class SearchService {
       rooms: input.rooms,
       currency: input.currency,
     };
-    const key = `hotel-inventory:v3:${createHash('sha256')
+    const key = `hotel-inventory:v5:${createHash('sha256')
       .update(
         JSON.stringify({
           supplier: this.supplier.name,
           scope: this.supplier.cacheScope,
+          environment: this.config.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
           markup: this.config.get('MARKUP_BASIS_POINTS', { infer: true }),
           criteria: { ...criteria, destination: searchText(criteria.destination) },
         }),
@@ -155,13 +157,15 @@ export class SearchService {
       pipeline = this.redis.client.pipeline();
       pendingWrites = 0;
     };
+    const supplierEnvironment = this.config.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true });
     const hotels = results.map(({ hotel, rates }) => ({
-      hotel,
+      hotel: hotelSummarySchema.parse(hotel),
       rates: rates.map((rate) => {
         const rateId = randomUUID();
         return {
           rateId,
           roomName: rate.roomName,
+          ...(rate.roomTypeKeys ? { roomTypeKeys: rate.roomTypeKeys } : {}),
           ...(rate.mealType ? { mealType: rate.mealType } : {}),
           refundable: rate.refundable,
           cancellationPolicies: rate.cancellationPolicies,
@@ -175,16 +179,18 @@ export class SearchService {
       const result = results[hotelIndex]!;
       for (let rateIndex = 0; rateIndex < result.rates.length; rateIndex++) {
         const rate = result.rates[rateIndex]!;
-        const rateId = hotels[hotelIndex]!.rates[rateIndex]!.rateId;
+        const { rateId, price } = hotels[hotelIndex]!.rates[rateIndex]!;
         // Only the opaque UUID crosses the API boundary; supplier references remain server-side.
         pipeline.set(
           `hotel-rate:${rateId}`,
           JSON.stringify({
             supplier: this.supplier.name,
+            supplierEnvironment,
             ...(this.supplier.cacheScope ? { supplierScope: this.supplier.cacheScope } : {}),
-            hotel: result.hotel,
+            hotel: hotels[hotelIndex]!.hotel,
             criteria: input,
             supplierRateId: rate.supplierRateId,
+            price,
             roomName: rate.roomName,
             ...(rate.terms ? { roomNames: rate.terms.roomNames } : {}),
             currency: rate.price.currency,
@@ -226,14 +232,19 @@ export class SearchService {
     return hotels;
   }
 
-  async recheckHotelRate(rateId: string, userId: string): Promise<QuoteResponse> {
+  private async cachedRate(rateId: string) {
     if (rateId.startsWith('mock:'))
       throw new DomainError(
         'MOCK_BOOKING_DISABLED',
         'Preview hotels cannot be booked or paid for.',
         409,
       );
-    const raw = await this.redis.client.get(`hotel-rate:${rateId}`);
+    let raw: string | null;
+    try {
+      raw = await this.redis.client.get(`hotel-rate:${rateId}`);
+    } catch {
+      throw new DomainError('SEARCH_UNAVAILABLE', 'Hotel search is temporarily unavailable.', 503);
+    }
     if (!raw)
       throw new DomainError('RATE_EXPIRED', 'Please search again to refresh this room.', 409);
     let payload: unknown;
@@ -247,12 +258,39 @@ export class SearchService {
       !parsed.success ||
       parsed.data.supplier !== this.supplier.name ||
       parsed.data.supplierScope !== this.supplier.cacheScope ||
+      (parsed.data.supplierEnvironment !== undefined &&
+        parsed.data.supplierEnvironment !==
+          this.config.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true })) ||
       Date.parse(parsed.data.expiresAt) <= Date.now()
     ) {
       throw new DomainError('RATE_EXPIRED', 'Please search again to refresh this room.', 409);
     }
-    const cached = parsed.data;
-    this.assertStay(cached.criteria);
+    this.assertStay(parsed.data.criteria);
+    return parsed.data;
+  }
+
+  async hotelPriceForEstimate(rateId: string) {
+    const { price, currency, hotel, criteria, expiresAt, supplierEnvironment } =
+      await this.cachedRate(rateId);
+    if (
+      !supplierEnvironment ||
+      !price ||
+      price.currency !== currency ||
+      price.currency !== criteria.currency
+    )
+      throw new DomainError('RATE_EXPIRED', 'Please search again to refresh this room.', 409);
+    return {
+      hotel,
+      checkIn: criteria.checkIn,
+      checkOut: criteria.checkOut,
+      rooms: criteria.rooms,
+      price,
+      expiresAt,
+    };
+  }
+
+  async recheckHotelRate(rateId: string, userId: string): Promise<QuoteResponse> {
+    const cached = await this.cachedRate(rateId);
     const rate = await this.supplier.recheckPrice(cached.supplierRateId);
     if (
       rate.hotelId !== cached.hotel.id ||
@@ -280,6 +318,7 @@ export class SearchService {
     });
     return {
       id: quote.id,
+      roomName: rate.roomName,
       hotel: cached.hotel,
       checkIn: cached.criteria.checkIn,
       checkOut: cached.criteria.checkOut,

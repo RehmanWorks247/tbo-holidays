@@ -17,3 +17,6 @@ playwright-report/
 tmp/node-compile-cache/
 .local/postgres/
 .codex/
+
+# Private, per-attempt TBO Air staging diagnostics.
+.local/tbo-air-certification/

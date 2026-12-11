@@ -163,10 +163,10 @@
   min-height: 45px;
   align-items: center;
   justify-content: center;
-  border: 1px solid #eac73d;
+  border: 1px solid var(--primary);
   border-radius: 5px;
-  background: #ffdc53;
-  color: #172b36;
+  background: var(--primary);
+  color: var(--primary-foreground);
   font-size: 15px;
   font-weight: 700;
   text-decoration: none;
@@ -174,7 +174,8 @@
 }
 
 .continue:hover {
-  background: #f6ce39;
+  background: var(--primary);
+  filter: brightness(0.92);
 }
 
 .priceNote {

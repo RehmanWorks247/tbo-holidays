@@ -7,26 +7,32 @@ import { DayPicker } from 'react-day-picker';
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
+  changePreviewDestination,
   DEFAULT_PREVIEW_STAY,
+  previewHotels,
   previewHref,
   type PreviewStay,
 } from '@/features/hotel-search/data/preview-hotels';
+import { useHydrated } from '@/lib/use-hydrated';
 
-import { PreviewAirportPicker } from './preview-airport-picker';
+import { PreviewAirportPicker, stayForSampleDestination } from './preview-airport-picker';
 import { PreviewDestinationPicker } from './preview-destination-picker';
 import { PreviewGuestsPicker } from './preview-guests-picker';
 import styles from './preview-search-form.module.css';
 
 export function PreviewSearchForm({
   initialStay = DEFAULT_PREVIEW_STAY,
+  onSearch,
   compact = false,
   product,
 }: {
   initialStay?: PreviewStay;
+  onSearch: (stay: PreviewStay) => void;
   compact?: boolean;
   product?: PreviewStay['product'];
 }) {
   const router = useRouter();
+  const hydrated = useHydrated();
   const [stay, setStay] = useState(initialStay);
   const [datesOpen, setDatesOpen] = useState(false);
   const effectiveStay = { ...stay, product: product ?? stay.product };
@@ -35,22 +41,36 @@ export function PreviewSearchForm({
 
   return (
     <form
+      inert={!hydrated}
       className={`${styles.form} ${includesFlights ? styles.flightForm : ''} ${compact ? styles.compact : ''}`}
       lang="en"
       dir="ltr"
       aria-label={includesFlights ? 'Preview hotel and flights search' : 'Preview hotel search'}
       onSubmit={(event) => {
         event.preventDefault();
-        router.push(previewHref('/preview/hotels', effectiveStay));
+        onSearch(effectiveStay);
       }}
     >
       <PreviewDestinationPicker
         value={stay.destination}
-        onChange={(destination) => setStay({ ...stay, destination })}
-        onHotelSelect={(hotelId) => router.push(previewHref(`/preview/hotels/${hotelId}`, effectiveStay))}
+        departureDate={stay.exampleDeparture ? undefined : stay.checkIn}
+        onChange={(destination) => setStay(changePreviewDestination(stay, destination))}
+        onHotelSelect={(hotelId) => {
+          const hotel = previewHotels.find((item) => item.id === hotelId);
+          if (hotel)
+            router.push(
+              previewHref(
+                `/preview/hotels/${hotelId}`,
+                stayForSampleDestination(effectiveStay, hotel.destination),
+              ),
+            );
+        }}
       />
       {includesFlights ? (
-        <PreviewAirportPicker value={stay.departureAirport} onChange={(departureAirport) => setStay({ ...stay, departureAirport })} />
+        <PreviewAirportPicker
+          stay={effectiveStay}
+          onChange={(airports) => setStay((previous) => ({ ...previous, ...airports }))}
+        />
       ) : null}
       <label className={styles.nightsField}>
         <span className={styles.fieldLabel}>How long</span>
@@ -73,7 +93,9 @@ export function PreviewSearchForm({
       <Popover open={datesOpen} onOpenChange={setDatesOpen}>
         <PopoverTrigger asChild>
           <button type="button" className={styles.dateField}>
-            <span className={styles.fieldLabel}>{includesFlights ? 'Departure date' : 'Check-in date'}</span>
+            <span className={styles.fieldLabel}>
+              {includesFlights ? 'Departure date' : 'Check-in date'}
+            </span>
             <span className={styles.fieldValue}>
               <CalendarDays size={20} aria-hidden="true" />
               <span>
@@ -102,7 +124,12 @@ export function PreviewSearchForm({
             onSelect={(date) => {
               if (!date) return;
               const checkIn = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-              setStay({ ...stay, checkIn });
+              setStay({
+                ...stay,
+                checkIn,
+                preferredDeparture: stay.flexibility ? checkIn : undefined,
+                exampleDeparture: undefined,
+              });
               setDatesOpen(false);
             }}
           />
@@ -110,7 +137,11 @@ export function PreviewSearchForm({
         </PopoverContent>
       </Popover>
       <PreviewGuestsPicker rooms={stay.rooms} onChange={(rooms) => setStay({ ...stay, rooms })} />
-      <button type="submit" className={styles.searchButton} aria-label={includesFlights ? 'Search hotel and flights' : 'Search hotels'}>
+      <button
+        type="submit"
+        className={styles.searchButton}
+        aria-label={includesFlights ? 'Search hotel and flights' : 'Search hotels'}
+      >
         <Search size={23} aria-hidden="true" />
         <span>Search</span>
       </button>

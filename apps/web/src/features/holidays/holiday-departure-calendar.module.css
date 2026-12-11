@@ -1,0 +1,146 @@
+.calendar {
+  min-width: 0;
+}
+.navigation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.navigation button,
+.monthPicker {
+  height: 2.85rem;
+  border: 1px solid var(--input);
+  background: var(--card);
+  color: var(--foreground);
+}
+.navigation button {
+  display: grid;
+  place-items: center;
+  width: 2.85rem;
+  border-radius: 50%;
+}
+.navigation button:disabled {
+  opacity: 0.35;
+}
+.monthPicker {
+  min-width: 0;
+  width: 100%;
+  padding-inline: 0.8rem;
+  border-radius: 0.5rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  text-align: start;
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 0.3rem;
+}
+.weekday {
+  color: var(--text-secondary);
+  text-align: center;
+  font-size: 0.85rem;
+  padding-bottom: 0.4rem;
+}
+.days button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 4.55rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  color: var(--foreground);
+  line-height: 1.2;
+}
+.days button strong {
+  font-size: 1.1rem;
+}
+.days button small {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.days button[data-in-stay] {
+  background: var(--muted);
+  border-radius: 0;
+}
+.days button[data-checkout] {
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+.days button[data-cheapest]::after {
+  content: '';
+  position: absolute;
+  bottom: 0.15rem;
+  width: 0.38rem;
+  height: 0.38rem;
+  border-radius: 50%;
+  background: #157742;
+}
+.days button[data-cheapest][aria-pressed='true']::after {
+  background: white;
+}
+.priceToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+.priceToggle button {
+  min-height: 2.25rem;
+}
+.priceToggle button[aria-pressed='true'] {
+  color: var(--foreground);
+}
+.priceToggle .track {
+  display: inline-flex;
+  align-items: center;
+  width: 2.5rem;
+  min-height: 1.5rem;
+  padding: 0.15rem;
+  background: var(--text-secondary);
+  border-radius: 1rem;
+}
+.track span {
+  display: block;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background: white;
+}
+.track[aria-checked='true'] {
+  justify-content: flex-end;
+}
+.days button:disabled {
+  opacity: 0.38;
+}
+.days button:not(:disabled):hover {
+  border-color: var(--input);
+  background: var(--muted);
+}
+.days button[aria-pressed='true'],
+.days button[aria-pressed='true']:hover {
+  background: #087747;
+  color: white;
+  border-color: #062f22;
+  box-shadow: inset 0 0 0 1px #062f22;
+}
+.days button[aria-pressed='true'] small {
+  color: white;
+}
+@media (max-width: 420px) {
+  .navigation {
+    gap: 0.5rem;
+  }
+  .days button {
+    min-height: 3rem;
+  }
+  .days button small {
+    font-size: 0.68rem;
+  }
+}

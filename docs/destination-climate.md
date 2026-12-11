@@ -1,0 +1,40 @@
+# Destination climate and photo metadata
+
+The destination picker uses named reference locations for typical daytime highs. Each calendar month has its own value. A country or an island with varied climates displays a representative place, identified in the metadata. Locations without a curated match can use the global directory’s twelve monthly highs. The lookup omits climate when neither source has a valid series, and omits editorial photography for unmatched locations. Supplied country and administrative-region identifiers must match the curated location. City photography illustrates a location. Hotel photos come from the property catalogue.
+
+The global directory uses the same 1991–2020 period and NASA POWER source. It combines the 360 individual monthly means of daily highs, weighted by the number of days in each month. See [global location data and attribution](location-data.md) and [NASA POWER on AWS](https://power.larc.nasa.gov/docs/services/aws/).
+
+## Temperature source
+
+The 24 reference points below use the NASA POWER daily point service, requesting `T2M_MAX` (MERRA-2 daily maximum air temperature at 2 metres) for 1 January 1991 through 31 December 2020. The data were obtained from the NASA Langley Research Center POWER Project funded through the NASA Earth Science Division. MERRA-2 is a gridded reanalysis. Local elevations and coastal weather can differ from the grid-cell estimate. [NASA POWER daily API](https://power.larc.nasa.gov/docs/services/api/temporal/daily/) · [NASA meteorological data sources](https://power.larc.nasa.gov/docs/methodology/data/sources_meteorology/) · [NASA POWER citation](https://power.larc.nasa.gov/docs/referencing/)
+
+For each point, all 10,958 daily values were present. Each calendar month is the average of the 30 corresponding monthly means, giving every year equal weight. The data file retains one decimal place in degrees Celsius. The picker rounds to whole degrees and uses the departure month, or the current UTC month when a departure is open. Historical monthly averages describe the typical daytime high. A traveller’s actual weather will vary.
+
+To reproduce any row, use the link in its location column. Group the returned `properties.parameter.T2M_MAX` records by year and month, take each group’s arithmetic mean, then average the 30 means for each calendar month. See [local data and aliases](../apps/web/src/features/hotel-search/data/destination-presentation.ts) and [photograph credits](image-sources.md#destination-picker-photography).
+
+| Reference location and source data                                                                                                                                                         | Latitude | Longitude |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------: | --------: |
+| [Makkah](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=21.4225&longitude=39.8262&start=19910101&end=20201231&format=JSON)                  |  21.4225 |   39.8262 |
+| [Madinah](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=24.47&longitude=39.61&start=19910101&end=20201231&format=JSON)                     |    24.47 |     39.61 |
+| [Jeddah](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=21.4864&longitude=39.1878&start=19910101&end=20201231&format=JSON)                  |  21.4864 |   39.1878 |
+| [Dubai](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=25.2048&longitude=55.2708&start=19910101&end=20201231&format=JSON)                   |  25.2048 |   55.2708 |
+| [London](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=51.5072&longitude=-0.1276&start=19910101&end=20201231&format=JSON)                  |  51.5072 |   -0.1276 |
+| [Madrid](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=40.4168&longitude=-3.7038&start=19910101&end=20201231&format=JSON)                  |  40.4168 |   -3.7038 |
+| [Benidorm](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=38.5411&longitude=-0.1225&start=19910101&end=20201231&format=JSON)                |  38.5411 |   -0.1225 |
+| [Istanbul](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=41.0082&longitude=28.9784&start=19910101&end=20201231&format=JSON)                |  41.0082 |   28.9784 |
+| [Antalya](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=36.8841&longitude=30.7056&start=19910101&end=20201231&format=JSON)                 |  36.8841 |   30.7056 |
+| [Denpasar](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=-8.65&longitude=115.2167&start=19910101&end=20201231&format=JSON)                 |    -8.65 |  115.2167 |
+| [Dublin](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=53.3498&longitude=-6.2603&start=19910101&end=20201231&format=JSON)                  |  53.3498 |   -6.2603 |
+| [Amsterdam](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=52.3676&longitude=4.9041&start=19910101&end=20201231&format=JSON)                |  52.3676 |    4.9041 |
+| [Paris](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=48.8566&longitude=2.3522&start=19910101&end=20201231&format=JSON)                    |  48.8566 |    2.3522 |
+| [Rome](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=41.9028&longitude=12.4964&start=19910101&end=20201231&format=JSON)                    |  41.9028 |   12.4964 |
+| [Fira, Santorini](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=36.4167&longitude=25.4333&start=19910101&end=20201231&format=JSON)         |  36.4167 |   25.4333 |
+| [Ölüdeniz](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=36.5494&longitude=29.1167&start=19910101&end=20201231&format=JSON)                |  36.5494 |   29.1167 |
+| [Positano](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=40.6281&longitude=14.485&start=19910101&end=20201231&format=JSON)                 |  40.6281 |    14.485 |
+| [Barcelona](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=41.3874&longitude=2.1686&start=19910101&end=20201231&format=JSON)                |  41.3874 |    2.1686 |
+| [Santa Cruz de Tenerife](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=28.4636&longitude=-16.2518&start=19910101&end=20201231&format=JSON) |  28.4636 |  -16.2518 |
+| [Palma](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=39.5696&longitude=2.6502&start=19910101&end=20201231&format=JSON)                    |  39.5696 |    2.6502 |
+| [Lisbon](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=38.7223&longitude=-9.1393&start=19910101&end=20201231&format=JSON)                  |  38.7223 |   -9.1393 |
+| [Marrakech](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=31.6295&longitude=-7.9811&start=19910101&end=20201231&format=JSON)               |  31.6295 |   -7.9811 |
+| [Sharm El Sheikh](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=27.9158&longitude=34.3299&start=19910101&end=20201231&format=JSON)         |  27.9158 |   34.3299 |
+| [Malé](https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX&community=AG&latitude=4.1755&longitude=73.5093&start=19910101&end=20201231&format=JSON)                     |   4.1755 |   73.5093 |

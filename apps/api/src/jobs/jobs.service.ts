@@ -10,8 +10,12 @@ import { DomainError } from '../common/errors/domain-error';
 import type { Environment } from '../config/environment';
 import { DatabaseService } from '../database/database.service';
 import { RedisService } from '../infrastructure/redis/redis.service';
+import { BookingCancellationService } from '../modules/bookings/booking-cancellation.service';
 import { BookingFulfillmentService } from '../modules/bookings/booking-fulfillment.service';
+import { FlightCancellationsService } from '../modules/flights/flight-cancellations.service';
+import { FlightFulfillmentService } from '../modules/flights/flight-fulfillment.service';
 import { NotificationsService } from '../modules/notifications/notifications.service';
+import { PaymentsService } from '../modules/payments/payments.service';
 
 interface OutboxJob {
   eventId: string;
@@ -30,7 +34,11 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     private readonly database: DatabaseService,
     private readonly redis: RedisService,
     private readonly fulfillment: BookingFulfillmentService,
+    private readonly flightCancellations: FlightCancellationsService,
+    private readonly flightFulfillment: FlightFulfillmentService,
+    private readonly cancellation: BookingCancellationService,
     private readonly notifications: NotificationsService,
+    private readonly payments: PaymentsService,
     private readonly logger: PinoLogger,
   ) {}
 
@@ -103,34 +111,99 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     if (event.completedAt) return;
     try {
       switch (event.kind) {
+        case 'FLIGHT_FULFILLMENT':
+          await this.flightFulfillment.fulfill(event.aggregateId);
+          break;
+        case 'FLIGHT_TICKET_REFUND':
+          await this.flightCancellations.submitRefund(event.aggregateId);
+          break;
+        case 'FLIGHT_RELEASE':
+          await this.flightCancellations.release(event.aggregateId);
+          break;
+        case 'FLIGHT_RELEASE_CHECK':
+          await this.flightCancellations.reconcileRelease(event.aggregateId);
+          break;
+        case 'FLIGHT_STATUS_CHECK':
+          await this.flightFulfillment.reconcile(event.aggregateId);
+          break;
         case 'BOOKING_FULFILLMENT':
           await this.fulfillment.fulfill(event.aggregateId);
           break;
         case 'BOOKING_STATUS_CHECK':
           await this.fulfillment.reconcile(event.aggregateId);
           break;
+        case 'PACKAGE_PAYMENT_EMAIL':
+          await this.notifications.sendPackage(event.aggregateId);
+          break;
+        case 'PACKAGE_REFUND_EMAIL':
+          await this.notifications.sendPackage(
+            event.aggregateId,
+            event.dedupeKey.slice('package-refund-email:'.length),
+          );
+          break;
+        case 'FLIGHT_PAYMENT_EMAIL':
+          await this.notifications.sendFlight(event.aggregateId, 'receipt');
+          break;
+        case 'FLIGHT_CANCELLATION_EMAIL':
+          await this.notifications.sendFlight(event.aggregateId, 'cancellation');
+          break;
+        case 'FLIGHT_TICKET_EMAIL':
+          await this.notifications.sendFlight(event.aggregateId, 'ticket');
+          break;
+        case 'FLIGHT_REFUND_EMAIL':
+          await this.notifications.sendFlight(
+            event.aggregateId,
+            'refund',
+            event.dedupeKey.slice('flight-refund-email:'.length),
+          );
+          break;
         case 'BOOKING_CONFIRMATION_EMAIL':
           await this.notifications.sendBookingConfirmation(event.aggregateId);
           break;
-        case 'PAYMENT_RECONCILIATION': {
-          const payment = await this.database.payment.findUniqueOrThrow({
-            where: { id: event.aggregateId },
-          });
-          if (payment.status !== 'PAYMENT_PENDING' && !payment.requiresReconciliation) break;
-          // Gateway reconciliation needs provider-specific metadata lookup and
-          // authoritative amount/currency verification before emitting an event.
-          throw new DomainError(
-            'PAYMENT_RECONCILIATION_NOT_CONFIGURED',
-            'Payment reconciliation requires a configured gateway adapter.',
-            503,
+        case 'PACKAGE_DOCUMENT_EMAIL':
+          await this.notifications.sendPackageDocument(event.aggregateId);
+          break;
+        case 'PACKAGE_OFFER_EMAIL':
+          await this.notifications.sendPackageUpdate(event.aggregateId, 'offer');
+          break;
+        case 'PACKAGE_REQUEST_EMAIL':
+          await this.notifications.sendPackageUpdate(event.aggregateId, 'request');
+          break;
+        case 'PACKAGE_OUTCOME_EMAIL':
+          await this.notifications.sendPackageUpdate(event.aggregateId, 'outcome');
+          break;
+        case 'BOOKING_REQUEST_REPLY_EMAIL':
+          await this.notifications.sendBookingRequestReply(event.aggregateId);
+          break;
+        case 'PAYMENT_RECEIPT_EMAIL':
+          await this.notifications.sendPaymentReceipt(event.aggregateId);
+          break;
+        case 'REFUND_STATUS_EMAIL':
+          await this.notifications.sendRefundStatus(
+            event.aggregateId,
+            event.dedupeKey.startsWith('refund-status:')
+              ? event.dedupeKey.slice('refund-status:'.length)
+              : undefined,
           );
-        }
+          break;
+        case 'BOOKING_CANCELLATION_EMAIL':
+          await this.notifications.sendCancellation(event.aggregateId);
+          break;
+        case 'BOOKING_CANCELLATION':
+          await this.cancellation.process(event.aggregateId);
+          break;
+        case 'FLIGHT_CHECKOUT_EXPIRY':
+          await this.payments.expireFlightCheckout(event.aggregateId);
+          break;
+        case 'PAYMENT_RECONCILIATION':
+          await this.payments.reconcile(
+            event.aggregateId,
+            event.dedupeKey.startsWith('payment-notification:'),
+          );
+          break;
         case 'REFUND_PROCESSING':
-          throw new DomainError(
-            'REFUNDS_NOT_CONFIGURED',
-            'Refund requires a configured gateway adapter and confirmed provider outcome.',
-            503,
-          );
+          await this.payments.processRefund(event.aggregateId);
+          break;
       }
       await this.database.outboxEvent.update({
         where: { id: event.id },

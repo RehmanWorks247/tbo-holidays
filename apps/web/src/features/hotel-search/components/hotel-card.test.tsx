@@ -67,6 +67,23 @@ describe('hotel card sample stays', () => {
     expect(html).not.toContain('rooms=');
   });
 
+  it('shows the returned average alongside the whole stay and falls back to the total on an older response', () => {
+    const search: MockHotelSearchRequest = {
+      currency: 'GBP',
+      filters: { priceBasis: 'per-traveller' },
+    };
+    const html = render(search, previewStay, {
+      ...result,
+      rates: [{ ...result.rates[0]!, averagePerTraveller: 2750 }],
+    });
+    expect(html).toContain('Sample average per traveller from');
+    expect(html).toContain('£27.50');
+    expect(html).toContain('£110.00 for the whole stay');
+    const older = render(search, previewStay);
+    expect(older).toContain('£110.00');
+    expect(older).not.toContain('average per traveller from');
+  });
+
   it('does not invent dates or guests while sample stay metadata is absent', () => {
     const html = render({ currency: 'GBP' });
     expect(html).toContain('£110.00');

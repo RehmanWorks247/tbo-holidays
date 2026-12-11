@@ -1,0 +1,461 @@
+{
+  "1850147": {
+    "name": "Tokyo",
+    "country": "JP",
+    "region": "Tokyo",
+    "aliases": [
+      "Tōkyō"
+    ]
+  },
+  "1880252": {
+    "name": "Singapore",
+    "country": "SG",
+    "region": "",
+    "aliases": []
+  },
+  "5128581": {
+    "name": "New York City",
+    "country": "US",
+    "region": "New York",
+    "aliases": [
+      "New York",
+      "NYC"
+    ]
+  },
+  "1735161": {
+    "name": "Kuala Lumpur",
+    "country": "MY",
+    "region": "Kuala Lumpur",
+    "aliases": []
+  },
+  "1609350": {
+    "name": "Bangkok",
+    "country": "TH",
+    "region": "Bangkok",
+    "aliases": [
+      "Krung Thep Maha Nakhon"
+    ]
+  },
+  "1819729": {
+    "name": "Hong Kong",
+    "country": "HK",
+    "region": "",
+    "aliases": [
+      "Hong Kong Island"
+    ]
+  },
+  "1835848": {
+    "name": "Seoul",
+    "country": "KR",
+    "region": "Seoul",
+    "aliases": [
+      "Seoul City"
+    ]
+  },
+  "1816670": {
+    "name": "Beijing",
+    "country": "CN",
+    "region": "Beijing",
+    "aliases": [
+      "Peking"
+    ]
+  },
+  "1796236": {
+    "name": "Shanghai",
+    "country": "CN",
+    "region": "Shanghai",
+    "aliases": []
+  },
+  "1853909": {
+    "name": "Osaka",
+    "country": "JP",
+    "region": "Osaka",
+    "aliases": []
+  },
+  "1857910": {
+    "name": "Kyoto",
+    "country": "JP",
+    "region": "Kyoto",
+    "aliases": []
+  },
+  "1668341": {
+    "name": "Taipei",
+    "country": "TW",
+    "region": "Taiwan",
+    "aliases": []
+  },
+  "1642911": {
+    "name": "Jakarta",
+    "country": "ID",
+    "region": "Jakarta",
+    "aliases": []
+  },
+  "1701668": {
+    "name": "Manila",
+    "country": "PH",
+    "region": "National Capital Region",
+    "aliases": []
+  },
+  "1581130": {
+    "name": "Hanoi",
+    "country": "VN",
+    "region": "Hanoi",
+    "aliases": []
+  },
+  "1566083": {
+    "name": "Ho Chi Minh City",
+    "country": "VN",
+    "region": "Ho Chi Minh City (HCMC)",
+    "aliases": [
+      "Saigon"
+    ]
+  },
+  "1275339": {
+    "name": "Mumbai",
+    "country": "IN",
+    "region": "Maharashtra",
+    "aliases": [
+      "Bombay"
+    ]
+  },
+  "1261481": {
+    "name": "New Delhi",
+    "country": "IN",
+    "region": "Delhi",
+    "aliases": []
+  },
+  "1174872": {
+    "name": "Karachi",
+    "country": "PK",
+    "region": "Sindh",
+    "aliases": []
+  },
+  "1172451": {
+    "name": "Lahore",
+    "country": "PK",
+    "region": "Punjab",
+    "aliases": []
+  },
+  "1176615": {
+    "name": "Islamabad",
+    "country": "PK",
+    "region": "Islamabad",
+    "aliases": []
+  },
+  "1185241": {
+    "name": "Dhaka",
+    "country": "BD",
+    "region": "Dhaka Division",
+    "aliases": []
+  },
+  "1283240": {
+    "name": "Kathmandu",
+    "country": "NP",
+    "region": "Bagmati Province",
+    "aliases": []
+  },
+  "1248991": {
+    "name": "Colombo",
+    "country": "LK",
+    "region": "Western Province",
+    "aliases": []
+  },
+  "108410": {
+    "name": "Riyadh",
+    "country": "SA",
+    "region": "Riyadh Region",
+    "aliases": [
+      "Ar Riyadh"
+    ]
+  },
+  "290030": {
+    "name": "Doha",
+    "country": "QA",
+    "region": "Baladiyat ad Dawhah",
+    "aliases": []
+  },
+  "292968": {
+    "name": "Abu Dhabi",
+    "country": "AE",
+    "region": "Abu Dhabi",
+    "aliases": []
+  },
+  "287286": {
+    "name": "Muscat",
+    "country": "OM",
+    "region": "Muscat",
+    "aliases": []
+  },
+  "250441": {
+    "name": "Amman",
+    "country": "JO",
+    "region": "Amman",
+    "aliases": []
+  },
+  "360630": {
+    "name": "Cairo",
+    "country": "EG",
+    "region": "Cairo",
+    "aliases": [
+      "Al Qahirah"
+    ]
+  },
+  "3369157": {
+    "name": "Cape Town",
+    "country": "ZA",
+    "region": "Western Cape",
+    "aliases": []
+  },
+  "184745": {
+    "name": "Nairobi",
+    "country": "KE",
+    "region": "Nairobi County",
+    "aliases": []
+  },
+  "2553604": {
+    "name": "Casablanca",
+    "country": "MA",
+    "region": "Casablanca-Settat",
+    "aliases": []
+  },
+  "264371": {
+    "name": "Athens",
+    "country": "GR",
+    "region": "Attica",
+    "aliases": []
+  },
+  "2950159": {
+    "name": "Berlin",
+    "country": "DE",
+    "region": "State of Berlin",
+    "aliases": []
+  },
+  "2761369": {
+    "name": "Vienna",
+    "country": "AT",
+    "region": "Vienna",
+    "aliases": [
+      "Wien"
+    ]
+  },
+  "3067696": {
+    "name": "Prague",
+    "country": "CZ",
+    "region": "Prague",
+    "aliases": [
+      "Praha"
+    ]
+  },
+  "3054643": {
+    "name": "Budapest",
+    "country": "HU",
+    "region": "Budapest",
+    "aliases": []
+  },
+  "2800866": {
+    "name": "Brussels",
+    "country": "BE",
+    "region": "Brussels Capital",
+    "aliases": [
+      "Bruxelles",
+      "Brussel"
+    ]
+  },
+  "2618425": {
+    "name": "Copenhagen",
+    "country": "DK",
+    "region": "Capital Region",
+    "aliases": [
+      "København"
+    ]
+  },
+  "2673730": {
+    "name": "Stockholm",
+    "country": "SE",
+    "region": "Stockholm",
+    "aliases": []
+  },
+  "3143244": {
+    "name": "Oslo",
+    "country": "NO",
+    "region": "Oslo",
+    "aliases": []
+  },
+  "658225": {
+    "name": "Helsinki",
+    "country": "FI",
+    "region": "Uusimaa",
+    "aliases": []
+  },
+  "756135": {
+    "name": "Warsaw",
+    "country": "PL",
+    "region": "Mazovia",
+    "aliases": []
+  },
+  "2650225": {
+    "name": "Edinburgh",
+    "country": "GB",
+    "region": "Scotland",
+    "aliases": []
+  },
+  "2643123": {
+    "name": "Manchester",
+    "country": "GB",
+    "region": "England",
+    "aliases": []
+  },
+  "2655603": {
+    "name": "Birmingham",
+    "country": "GB",
+    "region": "England",
+    "aliases": []
+  },
+  "3173435": {
+    "name": "Milan",
+    "country": "IT",
+    "region": "Lombardy",
+    "aliases": [
+      "Milano"
+    ]
+  },
+  "3164603": {
+    "name": "Venice",
+    "country": "IT",
+    "region": "Veneto",
+    "aliases": [
+      "Venezia"
+    ]
+  },
+  "3176959": {
+    "name": "Florence",
+    "country": "IT",
+    "region": "Tuscany",
+    "aliases": [
+      "Firenze"
+    ]
+  },
+  "2735943": {
+    "name": "Porto",
+    "country": "PT",
+    "region": "Porto",
+    "aliases": []
+  },
+  "3435910": {
+    "name": "Buenos Aires",
+    "country": "AR",
+    "region": "Buenos Aires F.D.",
+    "aliases": []
+  },
+  "3451190": {
+    "name": "Rio de Janeiro",
+    "country": "BR",
+    "region": "Rio de Janeiro",
+    "aliases": []
+  },
+  "3448439": {
+    "name": "São Paulo",
+    "country": "BR",
+    "region": "São Paulo",
+    "aliases": []
+  },
+  "3530597": {
+    "name": "Mexico City",
+    "country": "MX",
+    "region": "Mexico City",
+    "aliases": [
+      "Ciudad de México"
+    ]
+  },
+  "3936456": {
+    "name": "Lima",
+    "country": "PE",
+    "region": "Lima Province",
+    "aliases": []
+  },
+  "6167865": {
+    "name": "Toronto",
+    "country": "CA",
+    "region": "Ontario",
+    "aliases": []
+  },
+  "6173331": {
+    "name": "Vancouver",
+    "country": "CA",
+    "region": "British Columbia",
+    "aliases": []
+  },
+  "5368361": {
+    "name": "Los Angeles",
+    "country": "US",
+    "region": "California",
+    "aliases": [
+      "Los Angeles City"
+    ]
+  },
+  "5391959": {
+    "name": "San Francisco",
+    "country": "US",
+    "region": "California",
+    "aliases": [
+      "San Francisco City"
+    ]
+  },
+  "4164138": {
+    "name": "Miami",
+    "country": "US",
+    "region": "Florida",
+    "aliases": []
+  },
+  "2147714": {
+    "name": "Sydney",
+    "country": "AU",
+    "region": "New South Wales",
+    "aliases": []
+  },
+  "2158177": {
+    "name": "Melbourne",
+    "country": "AU",
+    "region": "Victoria",
+    "aliases": []
+  },
+  "2193733": {
+    "name": "Auckland",
+    "country": "NZ",
+    "region": "Auckland",
+    "aliases": []
+  },
+  "1151254": {
+    "name": "Phuket",
+    "country": "TH",
+    "region": "Phuket",
+    "aliases": [
+      "Phuket City",
+      "Phuket Town"
+    ]
+  },
+  "3531673": {
+    "name": "Cancún",
+    "country": "MX",
+    "region": "Quintana Roo",
+    "aliases": []
+  },
+  "1070940": {
+    "name": "Antananarivo",
+    "country": "MG",
+    "region": "Analamanga",
+    "aliases": []
+  },
+  "2306104": {
+    "name": "Accra",
+    "country": "GH",
+    "region": "Greater Accra",
+    "aliases": []
+  },
+  "344979": {
+    "name": "Addis Ababa",
+    "country": "ET",
+    "region": "Addis Ababa",
+    "aliases": []
+  }
+}

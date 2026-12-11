@@ -1,7 +1,7 @@
 # Frontend design and theming
 
 The web application uses local shadcn-style components built on Radix primitives,
-Tailwind 4, and feature-owned CSS Modules. The travel homepage presents Best Holiday Packages
+Tailwind 4, and feature-owned CSS Modules. The travel homepage presents Best Holidays
 branding, destination photography, and the existing hotel-search flow. Route
 files compose features; presentation does not move booking rules into the browser.
 
@@ -37,10 +37,20 @@ The provider applies a class to the document root. The root layout uses
 hydration before reading the active theme. Transitions are disabled during theme
 changes, and global styles honor reduced-motion preferences.
 
-## Customizing colors
+## Typography
 
-Set `--font-family` in the same global stylesheet to change typography across the
-page and controls. The default system font stack needs no remote font service.
+The storefront uses Bricolage Grotesque for editorial headings and Source Sans 3 for body copy,
+navigation and controls. `--font-editorial` and `--font-family` in
+`apps/web/src/styles/globals.css` control those roles. The hero uses an upright blue second line. The heading’s variable optical size follows the rendered type size.
+
+The application serves the unmodified Google Fonts WOFF2 subsets from
+`apps/web/public/fonts`. The font-face declarations in `src/styles/typography.css`
+select matching Unicode ranges and use `font-display: swap`. Operating-system
+fallbacks render scripts outside the fonts’ supported ranges. Both upstream
+SIL Open Font License 1.1 notices accompany the files. [Bricolage Grotesque](https://github.com/ateliertriay/bricolage)
+and [Source Sans 3](https://github.com/adobe-fonts/source-sans).
+
+## Customizing colors
 
 Edit `apps/web/src/styles/globals.css`. The `:root` block defines the light palette
 and `.dark` defines the dark palette. Tailwind's `@theme inline` mappings expose
@@ -61,16 +71,11 @@ these values to utilities such as `bg-background`, `text-foreground`, and
 Use an existing semantic token when it describes the purpose. To add a new color,
 define its light and dark values together, add an `@theme inline` mapping if a
 Tailwind utility is needed, and check its foreground/background contrast in both
-modes. The brand accent is exactly `#00A7E1` in both themes, paired with charcoal
-panels and blue-tinted secondary surfaces. Blue actions use white foregrounds,
-while text links use a darker blue in light mode and a lighter blue in dark mode
-to maintain contrast. The shared `components/shared/site-logo.tsx` renders the
-supplied transparent `public/images/best-holiday-packages-logo.png` in both the
-header and footer. The original artwork is used in both themes without a backing
-box, border, recoloring, or cropping. Responsive sizing preserves its 1044 × 653
-aspect ratio, with a 180-pixel desktop width and a 128-pixel mobile width. Next.js
-optimizes image delivery for the displayed size. Page metadata and accessible
-navigation labels use the company name, Best Holiday Packages.
+modes. The original Best Holidays palette pairs charcoal (`#25241f`) with blue
+(`#00a7e1`). Links use a darker blue on light surfaces and a lighter blue on dark
+surfaces. The shared `SiteLogo` displays the original 1044 × 653 transparent
+blue travel logo in both themes. The homepage uses a locally served Makkah skyline photograph
+and a bold, two-line display headline. The booking controls use the same Source Sans 3 face as the navigation. The homepage and both results pages use an accessible tab list for Flights + Hotel and Hotels. The search strip groups labelled controls on a warm neutral background with a green search button. On small screens, results show a compact summary with an Edit search button. Each product retains its own controls, and shared travel details carry across. The header activates the search in place, and the footer links to the two-city planner. The Holiday types directory links to eight editorial collections. Budget stays sort dated hotel searches by the available backend price. Solo plans start with one adult, and last-minute plans start a week ahead. Five-star hotel links carry the catalogue rating filter through date entry. All-inclusive and family collections open an editable planner with their displayed board or room preferences.
 
 Popover, dropdown, and dialog content renders in a portal under the document
 body. Style it with global semantic tokens so it inherits the active theme even
@@ -83,18 +88,14 @@ and disabled controls in both themes as well as mobile layouts.
 Destination cards and photographs provide inspiration; they are not supplier
 inventory, hotel listings, availability, or price claims. Photography is served
 locally from `apps/web/public/images`; see [image sources](image-sources.md).
-Hearts keep saved inspiration in a feature provider above the routes. Internal
-navigation preserves the selection, including trips to the hotel search and back.
-The selection stays in memory only: a full page reload clears it, and it is not
-persisted to browser storage or an account.
+The home destination guide hearts use tab-scoped session storage. A reload preserves the selection. If storage fails, a visible status explains that selections are held in memory. Logged-in hotel favourites are saved separately to the customer’s account.
 
-The visual design and Best Holiday Packages branding do not imply membership, certification,
+The visual design and Best Holidays branding do not imply membership, certification,
 financial protection, customer-review ratings, or a relationship with another
 travel business. Only display such claims after they are independently verified
 for the operating business.
 
-Search continues to use the supplier's city code. Destination inspiration does
-not invent a city-code catalogue. Availability, prices, taxes, fees, quotes,
+Home destination guides open a hotel search by name and preferred currency. The catalogue resolves the search against its own data. Availability, prices, taxes, fees, quotes,
 payments, and booking states remain authoritative API concerns. Existing disabled
 supplier and payment adapters remain explicit integration boundaries. See
 [architecture](architecture.md) and [booking flow](booking-flow.md).
@@ -107,15 +108,13 @@ The shared header includes a currency code and circular language flag, opening
 wide, responsive Radix dialogs with suggested choices, full lists and selected
 checkmarks. Escape, outside click and the close button dismiss them; focus returns
 to the trigger. On phones the dialogs fill the viewport and scroll. The controls
-remain visible below the account actions in the mobile header.
+are in the navigation menu on phones. The appearance button stays in the header.
 
 `SitePreferencesProvider` stores validated currency and locale choices in browser
-storage under `tbo-site-preferences` and synchronizes them across tabs. Defaults
-are USD and English (US). If storage is unavailable, choices still work for the
+storage under `tbo-site-preferences` and synchronizes them across tabs. New visitors start with GBP and English (UK). If storage is unavailable, choices still work for the
 visit and the selector reports the persistence problem. The public `tbo-locale`
 cookie (one year, SameSite=Lax, Secure on HTTPS) also supplies the locale to server
-rendering, avoiding an English first render on subsequent visits. Invalid cookie
-values fall back to English. It contains only a validated locale, never user data.
+rendering, avoiding an English first render on subsequent visits. Invalid cookie values fall back to English (UK). It contains only a validated locale, never user data.
 
 The currency choices are the API's supported USD, EUR, GBP, AED, PKR and INR.
 New searches use the saved preference. A valid search URL takes precedence when
@@ -153,14 +152,12 @@ Guest names, references, supplier hotel/room names, descriptions, facilities and
 policies remain original data. No content or personal data is sent to a translation
 service. The hotel details screen identifies supplier content in its original language.
 
-Clerk's own screens load `@clerk/localizations` on demand without remounting the
-authentication or query providers. Its catalogue currently has no Estonian,
-Latvian, Lithuanian, Slovenian or Filipino translation, so that external widget
-uses Clerk's English fallback for those choices. Argentine Spanish uses the
-available Rioplatense Spanish translation; Serbian follows Clerk's supplied
-Serbian script. Other missing provider strings can also fall back to English.
-Hosted authentication/payment pages are controlled by their providers. All
-TBO-owned account and booking pages have complete translations independently.
+The app owns the sign-in, registration and account menu layouts. Authentication
+labels reuse available translations from `@clerk/localizations`. The English
+fallback applies to unavailable strings and to Estonian, Latvian, Lithuanian,
+Slovenian and Filipino. Argentine Spanish uses the available Rioplatense
+translation. Google controls its consent screen and the payment provider
+controls its hosted checkout.
 See [Clerk localization](https://clerk.com/docs/guides/customizing-clerk/localization).
 
 Flags identify the language/region and never set the guest nationality. No

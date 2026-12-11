@@ -59,30 +59,47 @@ function GuestCounter({
 export function PreviewGuestsPicker({
   rooms,
   onChange,
+  packagePicker,
+  compact = false,
 }: {
   rooms: PreviewStay['rooms'];
   onChange: (rooms: PreviewStay['rooms']) => void;
+  packagePicker?: { open: boolean; onOpenChange: (open: boolean) => void };
+  compact?: boolean;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
   const adults = rooms.reduce((total, room) => total + room.adults, 0);
   const children = rooms.reduce((total, room) => total + room.childrenAges.length, 0);
+  const roomLabel = rooms.length + (rooms.length === 1 ? ' Room' : ' Rooms');
+  const adultLabel = adults + (adults === 1 ? ' Adult' : ' Adults');
+  const childLabel = children ? ' / ' + children + (children === 1 ? ' Child' : ' Children') : '';
+  const guestLabel =
+    packagePicker && children ? adults + children + ' Guests' : adultLabel + childLabel;
+  const missingAge = rooms.some((room) => room.childrenAges.some((age) => !Number.isFinite(age)));
 
   function changeRoom(index: number, change: Partial<Room>) {
     onChange(rooms.map((room, roomIndex) => (roomIndex === index ? { ...room, ...change } : room)));
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={packagePicker?.open ?? localOpen}
+      onOpenChange={packagePicker?.onOpenChange ?? setLocalOpen}
+    >
       <PopoverTrigger asChild>
-        <button type="button" className={styles.guestField}>
+        <button
+          type="button"
+          className={styles.guestField}
+          aria-label={'Rooms, ' + roomLabel + ' / ' + adultLabel + childLabel}
+        >
           <span className={styles.fieldLabel}>Rooms</span>
           <span className={styles.fieldValue}>
             <Users size={20} aria-hidden="true" />
             <span>
-              {rooms.length} {rooms.length === 1 ? 'Room' : 'Rooms'} / {adults}{' '}
-              {adults === 1 ? 'Adult' : 'Adults'}
-              {children ? ` / ${children} ${children === 1 ? 'Child' : 'Children'}` : ''}
+              {roomLabel}
+              {compact ? ', ' : ' / '}
+              {guestLabel}
             </span>
             <ChevronDown size={15} aria-hidden="true" />
           </span>
@@ -138,7 +155,7 @@ export function PreviewGuestsPicker({
                   changeRoom(index, {
                     childrenAges:
                       count > room.childrenAges.length
-                        ? [...room.childrenAges, 8]
+                        ? [...room.childrenAges, packagePicker ? Number.NaN : 8]
                         : room.childrenAges.slice(0, count),
                   })
                 }
@@ -147,10 +164,10 @@ export function PreviewGuestsPicker({
                 <div className={styles.childAges}>
                   {room.childrenAges.map((age, childIndex) => (
                     <label key={`${id}-${index}-${childIndex}`}>
-                      Child {childIndex + 1} age
+                      Child {childIndex + 1} age at departure
                       <select
                         aria-label={`Age of child ${childIndex + 1} in room ${index + 1}`}
-                        value={age}
+                        value={Number.isFinite(age) ? age : ''}
                         onChange={(event) =>
                           changeRoom(index, {
                             childrenAges: room.childrenAges.map((current, ageIndex) =>
@@ -159,6 +176,9 @@ export function PreviewGuestsPicker({
                           })
                         }
                       >
+                        <option value="" disabled>
+                          Choose age
+                        </option>
                         {Array.from({ length: 18 }, (_, ageValue) => (
                           <option value={ageValue} key={ageValue}>
                             {ageValue === 0 ? 'Under 1' : ageValue}
@@ -182,7 +202,7 @@ export function PreviewGuestsPicker({
           Add another room
         </button>
         <PopoverClose asChild>
-          <button type="button" className={styles.doneButton}>
+          <button type="button" className={styles.doneButton} disabled={missingAge}>
             Done
           </button>
         </PopoverClose>

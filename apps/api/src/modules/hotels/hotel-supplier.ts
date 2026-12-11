@@ -21,6 +21,7 @@ export interface SupplierRate {
   hotelId: string;
   supplierRateId: string;
   roomName: string;
+  roomTypeKeys?: string[];
   mealType?: string;
   refundable: boolean;
   price: SupplierPrice;
@@ -46,6 +47,7 @@ export interface SupplierSearchResult {
 export interface SupplierBookingRequest {
   /** Persist once before dispatch. A timeout must be reconciled with this reference. */
   clientReference: string;
+  bookingReference?: string;
   supplierRateId: string;
   hotelId: string;
   checkIn: string;
@@ -53,6 +55,7 @@ export interface SupplierBookingRequest {
   nationality: string;
   rooms: HotelSearchRequest['rooms'];
   guests: {
+    title?: string;
     firstName: string;
     lastName: string;
     type: 'ADULT' | 'CHILD';
@@ -65,9 +68,29 @@ export interface SupplierBookingRequest {
 
 export interface SupplierBookingResult {
   /** "failed" means definitive rejection. Absence/unknown/eventual consistency means "pending". */
-  status: 'confirmed' | 'pending' | 'failed';
+  status: 'confirmed' | 'pending' | 'failed' | 'cancelled';
   supplierBookingId?: string;
   confirmationNumber?: string;
+  hotelConfirmationNumber?: string;
+  /** The supplier acknowledged Book, but detailed itinerary and settlement still need lookup. */
+  requiresVerification?: boolean;
+  /** Confirmed itinerary with a different observed net settlement, in its own minor units. */
+  settlementReview?: { currency: string; amount: number };
+}
+
+export interface SupplierBookingLookup {
+  clientReference: string;
+  bookingReference?: string;
+  supplierBookingId?: string;
+  verification?: {
+    bookedOn: string;
+    hotelId: string;
+    checkIn: string;
+    checkOut: string;
+    roomNames: string[];
+    currency: string;
+    netAmount: number;
+  };
 }
 
 export interface HotelSupplier {
@@ -83,10 +106,9 @@ export interface HotelSupplier {
    * Resolve by the original persisted client reference. A temporary "not found"
    * must return pending; it does not prove rejection or authorize a refund/retry.
    */
-  getBooking(reference: {
-    clientReference: string;
-    supplierBookingId?: string;
-  }): Promise<SupplierBookingResult>;
+  getBooking(reference: SupplierBookingLookup): Promise<SupplierBookingResult>;
+  /** Local preflight only. Disabled adapters must fail before a durable dispatch claim. */
+  assertCancellationAvailable?(): void;
   cancelBooking(input: {
     clientReference: string;
     supplierBookingId: string;

@@ -11,7 +11,7 @@ export const hotelSearchFormSchema = hotelSearchRequestSchema.superRefine((value
   if (error) context.addIssue({ code: 'custom', path: ['checkOut'], message: error });
 });
 
-export function createHotelSearchFormSchema(mode: 'live' | 'mock') {
+export function createHotelSearchFormSchema(mode: 'live' | 'mock' | 'browse') {
   return mockHotelSearchRequestSchema.superRefine((value, context) => {
     if (mode === 'live') {
       // Static supplier content can be browsed without inventing a stay or rates.

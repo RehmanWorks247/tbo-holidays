@@ -1,0 +1,303 @@
+.list {
+  min-width: 0;
+  container-type: inline-size;
+  color: var(--foreground);
+}
+.layout,
+.filters,
+.results {
+  display: grid;
+  align-items: start;
+  min-width: 0;
+  gap: 1rem;
+}
+.layout[data-has-offers] {
+  grid-template-columns: minmax(10.5rem, 22%) minmax(0, 1fr);
+  gap: clamp(1rem, 2.1cqw, 2.25rem);
+}
+.group,
+.card,
+.notice {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+.group {
+  padding-inline: clamp(0.85rem, 1.5cqw, 1.3rem);
+}
+.group summary,
+.group label,
+.textAction,
+.selected,
+.filterToggle,
+.toolbar {
+  display: flex;
+  align-items: center;
+}
+.group summary {
+  gap: 0.45rem;
+  min-height: 3.25rem;
+  cursor: pointer;
+  font-weight: 700;
+}
+.group summary::-webkit-details-marker {
+  display: none;
+}
+.chevron {
+  margin-inline-start: auto;
+}
+.group[open] .chevron {
+  transform: rotate(180deg);
+}
+.group fieldset {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0 0 0.8rem;
+}
+.group label {
+  gap: 0.65rem;
+  min-height: 2.15rem;
+  cursor: pointer;
+  line-height: 1.25;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.group input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+}
+.group label:has(input:disabled) {
+  opacity: 0.6;
+}
+.group small,
+.caption {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+.group small {
+  display: block;
+}
+.durationFilter {
+  display: grid;
+  gap: 0.45rem;
+  margin-bottom: 0.85rem;
+}
+.group .durationFilter input {
+  width: 100%;
+  min-height: 1.6rem;
+}
+.durationLimits {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.filterPrice {
+  margin-inline-start: auto;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.filterToggle {
+  display: none;
+}
+.toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.toolbar p {
+  font-weight: 650;
+}
+.textAction,
+.select {
+  color: var(--text-link);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  font-weight: 650;
+}
+.textAction {
+  gap: 0.35rem;
+  width: fit-content;
+}
+.textAction:disabled {
+  opacity: 0.55;
+}
+.caption {
+  margin-top: -0.75rem;
+}
+.card {
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, 23%);
+  align-items: stretch;
+}
+.itinerary {
+  min-width: 0;
+  padding: clamp(0.85rem, 1.55cqw, 1.45rem);
+}
+.action {
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  justify-content: end;
+  min-width: 0;
+  gap: 0.65rem;
+  padding: clamp(0.85rem, 1.45cqw, 1.35rem);
+  border-inline-start: 1px solid var(--border);
+  text-align: end;
+}
+.fareTerm {
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: var(--surface-subtle);
+  padding: 0.2rem 0.65rem;
+  align-self: flex-start;
+  margin-bottom: auto;
+  font-size: 0.8rem;
+}
+.price {
+  display: grid;
+  justify-items: end;
+  gap: 0.2rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.price strong {
+  font-size: clamp(1.25rem, 2cqw, 1.9rem);
+  font-weight: 750;
+}
+.price span {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+.selected {
+  gap: 0.25rem;
+}
+.continue,
+.filterToggle {
+  padding: 0.55rem 0.85rem;
+  border-radius: 0.5rem;
+  font-weight: 700;
+  text-align: center;
+}
+.continue {
+  display: block;
+  min-height: 2.5rem;
+  background: #08764a;
+  color: white;
+}
+.continue:hover {
+  background: #065b3a;
+}
+.select {
+  align-self: center;
+  font-size: 0.85rem;
+}
+.filterToggle {
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+.pages,
+.pages > span {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pages {
+  flex-wrap: wrap;
+  justify-content: center;
+  padding-block: 1rem;
+}
+.pages button {
+  display: grid;
+  place-items: center;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--input);
+  border-radius: 50%;
+  padding-inline: 0.5rem;
+  background: var(--card);
+}
+.pages button[aria-current] {
+  background: var(--foreground);
+  color: var(--background);
+}
+.pages button:disabled {
+  opacity: 0.45;
+}
+.notice {
+  padding: 1rem;
+}
+.searchedAirports {
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+.searchedAirports summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.searchedAirports ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+}
+.searchedAirports li {
+  padding: 0.15rem 0.5rem;
+  background: var(--muted);
+  border-radius: 0.3rem;
+  font-size: 0.9rem;
+}
+.notice .textAction {
+  margin-top: 0.45rem;
+}
+@container (max-width: 49rem) {
+  .layout[data-has-offers] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .filters {
+    display: none;
+  }
+  .filters[data-open] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+  .filterToggle {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+}
+@container (max-width: 32rem) {
+  .card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .action {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(7rem, 0.65fr);
+    align-items: center;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--border);
+  }
+  .price {
+    justify-items: start;
+    text-align: start;
+  }
+  .fareTerm {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .select {
+    grid-column: 2;
+  }
+  .filters[data-open] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

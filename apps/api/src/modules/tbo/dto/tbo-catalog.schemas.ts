@@ -10,10 +10,21 @@ export const tboCountriesResponseSchema = z.object({
     .array(z.object({ Code: z.string().regex(/^[A-Z]{2}$/), Name: name.max(150) }))
     .max(300),
 });
-export const tboCitiesResponseSchema = z.object({
-  Status: successStatus,
-  CityList: z.array(z.object({ Code: tboHotelCodeSchema, Name: name })).max(100_000),
+// The staging account uses this application status for a country with no cities.
+export const tboEmptyCitiesResponseSchema = z.object({
+  Status: z.object({
+    Code: z.literal(500),
+    Description: z.literal('No Destination City List found.'),
+  }),
+  CityList: z.array(z.never()).max(0).default([]),
 });
+export const tboCitiesResponseSchema = z.union([
+  z.object({
+    Status: successStatus,
+    CityList: z.array(z.object({ Code: tboHotelCodeSchema, Name: name })).max(100_000),
+  }),
+  tboEmptyCitiesResponseSchema,
+]);
 
 /** Shared by indexing and queries so accents/casing never depend on DB collation. */
 export function catalogSearchText(value: string): string {

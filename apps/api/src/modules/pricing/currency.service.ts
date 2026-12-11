@@ -1,24 +1,7 @@
+import { currencyMinorDigits } from '@hotel/contracts';
 import { Injectable } from '@nestjs/common';
 
 import { DomainError } from '../../common/errors/domain-error';
-
-const CURRENCY_DIGITS: Readonly<Record<string, number>> = {
-  USD: 2,
-  EUR: 2,
-  GBP: 2,
-  AED: 2,
-  PKR: 2,
-  INR: 2,
-  SAR: 2,
-  AUD: 2,
-  CAD: 2,
-  SGD: 2,
-  QAR: 2,
-  JPY: 0,
-  KWD: 3,
-  BHD: 3,
-  OMR: 3,
-};
 
 /** Aligned with PostgreSQL Int columns; prevents overflows before persistence. */
 export const MAX_AMOUNT = 2_000_000_000;
@@ -33,7 +16,7 @@ export function assertMinorAmount(value: number): void {
 export class CurrencyService {
   /** No implicit conversion. An FX integration must supply a separately stored rate. */
   digits(currency: string): number {
-    const digits = CURRENCY_DIGITS[currency];
+    const digits = currencyMinorDigits(currency);
     if (digits === undefined) {
       throw new DomainError('UNSUPPORTED_CURRENCY', 'The currency is not supported.', 422);
     }

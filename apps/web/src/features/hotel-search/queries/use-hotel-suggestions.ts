@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 
 import { hotelsApi } from '@/services/api/hotels.api';
 
-export function useHotelSuggestions(text: string, enabled: boolean) {
+export function useHotelSuggestions(text: string, enabled: boolean, featured = false) {
   const query = text.trim().slice(0, 80);
   const [debounced, setDebounced] = useState(query);
   useEffect(() => {
@@ -11,10 +11,11 @@ export function useHotelSuggestions(text: string, enabled: boolean) {
     return () => clearTimeout(timeout);
   }, [query]);
   const result = useQuery({
-    queryKey: ['hotel-suggestions', debounced],
-    queryFn: ({ signal }) => hotelsApi.suggestions(debounced, signal),
-    enabled: enabled && debounced.length >= 2 && query === debounced,
-    staleTime: 5 * 60_000,
+    queryKey: ['hotel-suggestions', debounced, featured],
+    queryFn: ({ signal }) => hotelsApi.suggestions(debounced, signal, featured),
+    enabled: enabled && (featured || debounced.length >= 2) && query === debounced,
+    // Newly imported destinations can match a previously empty search on the next visit.
+    staleTime: (entry) => (entry.state.data?.suggestions.length ? 5 * 60_000 : 0),
     gcTime: 10 * 60_000,
     retry: false,
   });
@@ -23,6 +24,7 @@ export function useHotelSuggestions(text: string, enabled: boolean) {
     ...result,
     data: query === debounced ? result.data : undefined,
     error: query === debounced ? result.error : null,
-    loading: enabled && query.length >= 2 && (query !== debounced || result.isFetching),
+    loading:
+      enabled && (featured || query.length >= 2) && (query !== debounced || result.isFetching),
   };
 }

@@ -1,6 +1,12 @@
 'use client';
 
-import type { HotelResultsFilters, HotelSort, MockHotelSearchRequest } from '@hotel/contracts';
+import type {
+  HotelCatalogResponse,
+  HotelDestinationsResponse,
+  HotelResultsFilters,
+  HotelSort,
+  MockHotelSearchRequest,
+} from '@hotel/contracts';
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,7 +18,6 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -25,6 +30,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
+import { publicEnvironment } from '@/config/env';
 import { useDebouncedSearch } from '@/features/hotel-search/queries/use-debounced-search';
 import { useHotelDestinations } from '@/features/hotel-search/queries/use-hotel-destinations';
 import { useHotelSearch } from '@/features/hotel-search/queries/use-hotel-search';
@@ -32,39 +38,45 @@ import { useSavedHotels } from '@/features/hotel-search/queries/use-saved-hotels
 import { activeFilterChips, removeFilterChip } from '@/features/hotel-search/utils/filter-chips';
 import {
   parseHotelSearch,
+  parseSupplierHotelSearch,
   searchStayOnly,
   serializeHotelSearch,
 } from '@/features/hotel-search/utils/search-params';
 import { useSitePreferences } from '@/providers/site-preferences-provider';
 import { usePageMessages } from '@/providers/use-page-messages';
 
-import { HotelCard } from './hotel-card';
 import { HotelCatalog } from './hotel-catalog';
+import { HotelCollection } from './hotel-collection';
 import { HotelFilters } from './hotel-filters';
 import styles from './hotel-results.module.css';
-import { HotelSearchForm } from './hotel-search-form';
+import { HotelSearchError } from './hotel-search-error';
+import { HotelStagingNotice } from './hotel-staging-notice';
+import { SelectedHotelHeading, SuggestedHotels } from './suggested-hotels';
+import { TravelSearch } from './travel-search';
 
-export function HotelResults() {
+export function HotelResults({
+  initialCatalog,
+  initialDestinations,
+}: {
+  initialCatalog?: { query: string; data: HotelCatalogResponse };
+  initialDestinations?: HotelDestinationsResponse;
+} = {}) {
   const {
     messages: { results: copy },
     locale,
     dir,
   } = usePageMessages();
-  const { currency } = useSitePreferences();
+  const { currency, hotelRateCurrency } = useSitePreferences();
   const params = useSearchParams();
-  const destinations = useHotelDestinations();
+  const destinations = useHotelDestinations(initialDestinations);
   const mode = destinations.data?.source ?? 'live';
+  const draftSearch = useMemo(() => parseHotelSearch(params, 'mock', currency), [params, currency]);
   const request = useMemo(
-    () => (mode === 'mock' ? parseHotelSearch(params, 'mock', currency) : parseHotelSearch(params)),
-    [params, mode, currency],
+    () => (mode === 'mock' ? draftSearch : parseSupplierHotelSearch(params, hotelRateCurrency)),
+    [params, mode, draftSearch, hotelRateCurrency],
   );
-  const catalogRequest = useMemo(
-    () =>
-      mode === 'live' && !params.get('checkIn') && !params.get('checkOut')
-        ? parseHotelSearch(params, 'mock', currency)
-        : null,
-    [params, mode, currency],
-  );
+  const catalogRequest =
+    mode === 'live' && !params.get('checkIn') && !params.get('checkOut') ? draftSearch : null;
   const requestRef = useRef(request);
   useEffect(() => {
     requestRef.current = request;
@@ -93,11 +105,20 @@ export function HotelResults() {
     metadata?.destination ??
     destinations.data?.destinations.find((item) => item.id === request?.destination)?.name ??
     request?.destination;
-  const formSearch = request ?? catalogRequest;
+  const formSearch = request ?? draftSearch;
+  const needsNationality =
+    formSearch?.destination && formSearch.checkIn && formSearch.checkOut && !formSearch.nationality;
   const formKey = formSearch
     ? JSON.stringify({ ...searchStayOnly(formSearch), currency: undefined })
     : 'new';
 
+  const cityHref =
+    request?.hotelId &&
+    mode === 'live' &&
+    request.destination &&
+    request.destination !== request.hotelId
+      ? '/hotels?' + serializeHotelSearch({ ...request, hotelId: undefined, page: 1 })
+      : undefined;
   function update(next: MockHotelSearchRequest, replace = false) {
     requestRef.current = next;
     window.history[replace ? 'replaceState' : 'pushState'](
@@ -126,27 +147,25 @@ export function HotelResults() {
   return (
     <div className={styles.page} dir={dir} data-hotel-results>
       <section className={styles.searchBand} aria-label="Your hotel search" lang="en">
-        <div className={styles.searchTabs}>
-          <Link href="/#holiday-inspiration">Holidays</Link>
-          <span className={styles.activeTab}>Hotels</span>
-          <Link href="/#destinations">
-            Inspire me <span className={styles.newBadge}>Explore</span>
-          </Link>
-        </div>
-        <p className={styles.mobileSearchLabel}>Refine your stay</p>
-        <HotelSearchForm key={formKey} initialSearch={formSearch} variant="results" />
+        <TravelSearch key={formKey} initialProduct="hotels-only" initialSearch={formSearch} />
+        {destinations.data?.source === 'live' &&
+        publicEnvironment.hotelSupplierEnvironment === 'staging' ? (
+          <HotelStagingNotice />
+        ) : null}
       </section>
 
       {catalogRequest ? (
-        <HotelCatalog search={catalogRequest} />
+        <HotelCatalog search={catalogRequest} initialCatalog={initialCatalog} />
       ) : !request ? (
         <div className={styles.intro}>
           <BedDouble size={40} aria-hidden="true" />
           <h1 lang="en">Find your next favourite hotel</h1>
           <p>
-            {params.size
-              ? 'This search link is incomplete or invalid. Choose your destination and dates above.'
-              : copy.chooseSearch}
+            {needsNationality
+              ? 'Your dates and rooms are ready. Add your nationality under Rooms and guests, then search for available hotels.'
+              : params.size
+                ? 'This search link is incomplete or invalid. Choose your destination and dates above.'
+                : copy.chooseSearch}
           </p>
           {mode === 'live' ? (
             <p lang="en">
@@ -161,27 +180,27 @@ export function HotelResults() {
         <section className={styles.resultsArea}>
           <div className={styles.resultsHeader}>
             <div className={styles.resultsHeading} lang="en">
-              <h1>Hotel Results</h1>
+              <h1>
+                {cityHref
+                  ? 'Hotel results'
+                  : data
+                    ? new Intl.NumberFormat(locale).format(total) +
+                      (total === 1 ? ' hotel found' : ' hotels found')
+                    : 'Hotel results'}
+              </h1>
               <button className={styles.resetLink} onClick={() => changeFilters({})}>
                 <CircleX size={15} aria-hidden="true" /> Reset filters
               </button>
             </div>
             <div className={styles.toolbar} lang="en">
               <p role="status" aria-live="polite">
-                {data ? (
-                  <>
-                    <strong>{new Intl.NumberFormat(locale).format(total)} hotels</strong>{' '}
-                    {updating
-                      ? '· Updating…'
-                      : sampleStay
-                        ? 'available to explore'
-                        : 'found for your stay'}
-                  </>
-                ) : currentError ? (
-                  'We couldn’t load your hotels. Please try again.'
-                ) : (
-                  'Finding your hotel…'
-                )}
+                {data
+                  ? updating
+                    ? 'Updating…'
+                    : ''
+                  : currentError
+                    ? 'We couldn’t load your hotels. Please try again.'
+                    : 'Finding your hotel…'}
               </p>
               <div className={styles.toolbarActions}>
                 <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
@@ -208,7 +227,8 @@ export function HotelResults() {
                       idPrefix="mobile"
                     />
                     <button className={styles.applyFilters} onClick={() => setFiltersOpen(false)}>
-                      Show {total} hotels
+                      Show {new Intl.NumberFormat(locale).format(total)}{' '}
+                      {total === 1 ? 'hotel' : 'hotels'}
                     </button>
                   </DialogContent>
                 </Dialog>
@@ -226,6 +246,11 @@ export function HotelResults() {
                     <option value="price-desc">Price: high to low</option>
                     <option value="rating">Guest rating</option>
                     <option value="stars">Star rating</option>
+                    <option value="name">Hotel name A–Z</option>
+                    {request.sort === 'beach-distance' ||
+                    metadata?.facets.beachDistances?.some(({ count }) => count > 0) ? (
+                      <option value="beach-distance">Nearest beach</option>
+                    ) : null}
                   </select>
                   <ChevronDown size={14} />
                 </label>
@@ -279,6 +304,7 @@ export function HotelResults() {
                   </button>
                 </div>
               ) : null}
+              {cityHref && <SelectedHotelHeading removeHref={cityHref} />}
               {saved.error ? (
                 <p className={styles.storageMessage} role="status">
                   {saved.error}
@@ -286,10 +312,11 @@ export function HotelResults() {
               ) : null}
               {currentError ? (
                 <div className={styles.error}>
-                  <RequestError error={currentError} />
-                  <button onClick={() => void search.refetch()} lang="en">
-                    Try again
-                  </button>
+                  <HotelSearchError
+                    error={currentError}
+                    request={request}
+                    retry={() => void search.refetch()}
+                  />
                 </div>
               ) : null}
               {!data && !currentError ? (
@@ -310,17 +337,13 @@ export function HotelResults() {
                   inert={updating}
                   data-updating={updating || undefined}
                 >
-                  {data.hotels.map((result, index) => (
-                    <HotelCard
-                      key={result.hotel.id}
-                      result={result}
-                      search={request}
-                      previewStay={metadata?.previewStay}
-                      priority={index === 0}
-                      saved={saved.ids.includes(result.hotel.id)}
-                      onToggleSave={() => saved.toggle(result.hotel.id)}
-                    />
-                  ))}
+                  <HotelCollection
+                    key={serializeHotelSearch({ ...request, sort: undefined, page: undefined })}
+                    results={data.hotels}
+                    search={request}
+                    previewStay={metadata?.previewStay}
+                    saved={saved}
+                  />
                   {!data.hotels.length ? (
                     <div className={styles.empty} lang="en">
                       <SearchX size={42} />
@@ -337,6 +360,9 @@ export function HotelResults() {
                   ) : null}
                 </div>
               ) : null}
+              {cityHref && !updating && (
+                <SuggestedHotels search={request} allHref={cityHref} saved={saved} />
+              )}
               {totalPages > 1 ? (
                 <nav className={styles.pagination} aria-label="Hotel results pages" lang="en">
                   <button

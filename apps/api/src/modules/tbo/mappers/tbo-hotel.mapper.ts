@@ -1,49 +1,18 @@
-import type { CancellationPolicy, Hotel } from '@hotel/contracts';
+import { createHash } from 'node:crypto';
+
+import {
+  type CancellationPolicy,
+  type Hotel,
+  type HotelRoomType,
+  hotelSchema,
+} from '@hotel/contracts';
 
 import { DomainError } from '../../../common/errors/domain-error';
 import type { SupplierRate } from '../../hotels/hotel-supplier';
 import type { CurrencyService } from '../../pricing/currency.service';
 import type { TboCatalogHotel, TboDetails, TboRoom } from '../dto/tbo.schemas';
 import { tboPolicyLocalDate, tboRoomSchema } from '../dto/tbo.schemas';
-
-const NAMED_ENTITIES: Readonly<Record<string, string>> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-  ndash: '–',
-  mdash: '—',
-  hellip: '…',
-  copy: '©',
-  reg: '®',
-  trade: '™',
-};
-
-/** Public fields remain plain text; never return supplier markup for HTML rendering. */
-function plainText(value: string): string {
-  let decoded = value;
-  for (let pass = 0; pass < 3; pass += 1) {
-    decoded = decoded.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity: string, code: string) => {
-      if (!code.startsWith('#')) return NAMED_ENTITIES[code.toLowerCase()] ?? entity;
-      const point =
-        code[1]?.toLowerCase() === 'x'
-          ? Number.parseInt(code.slice(2), 16)
-          : Number.parseInt(code.slice(1), 10);
-      return point > 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)
-        ? String.fromCodePoint(point)
-        : '';
-    });
-  }
-  return decoded
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
-    .replace(/<(script|style)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
-    .replace(/<[^>]*(?:>|$)/g, ' ')
-    .replace(/\p{Cc}/gu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+import { plainText } from '../tbo-text';
 
 function imageUrls(images: string[]): string[] {
   return images.flatMap((value) => {
@@ -58,7 +27,7 @@ function imageUrls(images: string[]): string[] {
   });
 }
 
-function requiredText(value: string): string {
+export function requiredText(value: string): string {
   const normalized = plainText(value);
   if (!normalized) throw invalidResponse();
   return normalized;
@@ -74,11 +43,26 @@ function invalidResponse(): DomainError {
 
 const STAR_RATINGS = { OneStar: 1, TwoStar: 2, ThreeStar: 3, FourStar: 4, FiveStar: 5 } as const;
 
+function mapCoordinates(hotel: TboCatalogHotel): Pick<Hotel, 'latitude' | 'longitude'> {
+  const pairs = [hotel.Map, `${hotel.Latitude ?? ''}|${hotel.Longitude ?? ''}`];
+  for (const value of pairs) {
+    const coordinates = /^\s*([+-]?\d+(?:\.\d+)?)\s*\|\s*([+-]?\d+(?:\.\d+)?)\s*$/.exec(
+      value ?? '',
+    );
+    if (!coordinates) continue;
+    const latitude = Number(coordinates[1]);
+    const longitude = Number(coordinates[2]);
+    if (Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) return { latitude, longitude };
+  }
+  return {};
+}
+
 export function mapCatalogHotel(hotel: TboCatalogHotel): Hotel {
   const rating = hotel.HotelRating;
   return {
     id: hotel.HotelCode,
-    name: requiredText(hotel.HotelName),
+    name: requiredText(hotel.HotelName ?? ''),
+    ...mapCoordinates(hotel),
     ...(hotel.Description ? { description: plainText(hotel.Description) } : {}),
     ...(hotel.Address ? { address: plainText(hotel.Address) } : {}),
     ...(hotel.CityName ? { city: plainText(hotel.CityName) } : {}),
@@ -91,8 +75,86 @@ export function mapCatalogHotel(hotel: TboCatalogHotel): Hotel {
   };
 }
 
-export function mapHotelDetails(hotel: TboDetails): Hotel {
-  return mapCatalogHotel(hotel);
+export function mapCityCatalog(
+  rows: TboCatalogHotel[],
+  destination: { id: string; name: string; countryCode: string; country?: { name: string } },
+  deferLocationChecks = false,
+): { hotels: Hotel[]; unnamedHotelIds: string[]; disputedHotelIds: string[] } {
+  const countryName = destination.country?.name.trim().toUpperCase();
+  const seen = new Set<string>();
+  const hotels: Hotel[] = [];
+  const unnamedHotelIds: string[] = [];
+  const disputedHotelIds: string[] = [];
+  for (const row of rows) {
+    if (seen.has(row.HotelCode)) throw invalidResponse();
+    seen.add(row.HotelCode);
+    if (
+      (row.CountryCode &&
+        row.CountryCode !== destination.countryCode &&
+        row.CountryCode !== countryName) ||
+      (row.CityId && row.CityId !== destination.id)
+    ) {
+      if (!deferLocationChecks) throw invalidResponse();
+      disputedHotelIds.push(row.HotelCode);
+      continue;
+    }
+    if (!row.HotelName) {
+      unnamedHotelIds.push(row.HotelCode);
+      continue;
+    }
+    const hotel = hotelSchema.parse({
+      ...mapCatalogHotel(row),
+      city: destination.name,
+      countryCode: destination.countryCode,
+      source: 'live',
+    });
+    if (hotel.name.length > 500) throw invalidResponse();
+    hotels.push(hotel);
+  }
+  return { hotels, unnamedHotelIds, disputedHotelIds };
+}
+
+function roomTypeKey(hotelId: string, roomId: string): string {
+  return createHash('sha256')
+    .update(JSON.stringify(['hotel-room', hotelId, roomId]))
+    .digest('hex')
+    .slice(0, 32);
+}
+
+export function mapHotelRoomTypes(hotel: TboDetails): HotelRoomType[] {
+  const rooms = new Map<string, HotelRoomType | null>();
+  for (const row of hotel.RoomDetails ?? []) {
+    if (!row || row.RoomId === '0') continue;
+    const name = plainText(row.RoomName);
+    if (!name) continue;
+    const key = roomTypeKey(hotel.HotelCode, row.RoomId);
+    if (rooms.has(key)) {
+      // Repeated identifiers cannot unambiguously identify a single room.
+      rooms.set(key, null);
+      continue;
+    }
+    const description = plainText(row.RoomDescription ?? '');
+    const size = plainText(row.RoomSize ?? '');
+    rooms.set(key, {
+      key,
+      name,
+      images: [...new Set(imageUrls(row.imageURL ?? []))],
+      ...(description ? { description } : {}),
+      ...(size && !/^0+(?:[.,]0+)?(?:\s|$)/.test(size) ? { size } : {}),
+    });
+  }
+  return [...rooms.values()].filter((room): room is HotelRoomType => room !== null);
+}
+
+export function mapHotelDetails(hotel: TboDetails, existing?: Hotel): Hotel {
+  const mapped = mapCatalogHotel(hotel);
+  if (!existing) return mapped;
+  return {
+    ...existing,
+    ...mapped,
+    images: hotel.Images === undefined ? existing.images : mapped.images,
+    facilities: hotel.HotelFacilities === undefined ? existing.facilities : mapped.facilities,
+  };
 }
 
 export function mapHotelRate(
@@ -150,6 +212,9 @@ export function mapHotelRate(
     hotelId,
     supplierRateId: source.BookingCode,
     roomName: roomNames.join(' + '),
+    ...(source.RoomID?.length && source.RoomID.every((id) => id !== '0')
+      ? { roomTypeKeys: source.RoomID.map((id) => roomTypeKey(hotelId, id)) }
+      : {}),
     ...(source.MealType ? { mealType: plainText(source.MealType) } : {}),
     refundable: source.IsRefundable ?? false,
     // Candidate account contract: the combination fare already includes tax and extra guests.

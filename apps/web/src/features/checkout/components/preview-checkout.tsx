@@ -1,11 +1,15 @@
 'use client';
 
 import { ArrowLeft, ArrowRight, Check, CreditCard, LockKeyhole } from 'lucide-react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 
+import { getPreviewFlight, previewStayPrice } from '@/features/hotel-search/data/preview-flights';
 import {
+  previewDealContext,
   type PreviewHotel,
+  previewHref,
   previewMoney,
   type PreviewRoom,
   readPreviewStay,
@@ -16,7 +20,7 @@ import { PreviewCheckoutSummary } from './preview-checkout-summary';
 import {
   type PreviewTransferId,
   PreviewTransferOptions,
-  previewTransfers,
+  transfersForPreviewStay,
 } from './preview-transfer-options';
 
 type CheckoutStep = 0 | 1 | 2;
@@ -38,8 +42,19 @@ export function PreviewCheckout({ hotel, room }: { hotel: PreviewHotel; room: Pr
   });
   const [paymentMethod, setPaymentMethod] = useState('card');
   const panelRef = useRef<HTMLDivElement>(null);
-  const transfer = previewTransfers.find((item) => item.id === transferId);
-  const sampleTotal = room.totalMinor + (transfer?.priceMinor ?? 0);
+  const transfers = transfersForPreviewStay(hotel.destination);
+  const transfer = transfers.options.find((item) => item.id === transferId);
+  const flight = getPreviewFlight(hotel, stay);
+  if (stay.product === 'hotel-flights' && !flight) {
+    return (
+      <div className={styles.page}>
+        <h1>No sample flights match this stay</h1>
+        <Link href={previewHref('/preview/hotels', stay)}>Change sample flights</Link>
+      </div>
+    );
+  }
+  const price = previewStayPrice(hotel, room, stay);
+  const sampleTotal = price.total + (transfer?.priceMinor ?? 0);
 
   function goToStep(next: CheckoutStep) {
     setStep(next);
@@ -88,6 +103,8 @@ export function PreviewCheckout({ hotel, room }: { hotel: PreviewHotel; room: Pr
               <>
                 <PreviewTransferOptions
                   selected={transferId}
+                  route={transfers.route}
+                  options={transfers.options}
                   pickup={pickup}
                   onSelect={setTransferId}
                   onPickupChange={setPickup}
@@ -278,7 +295,22 @@ export function PreviewCheckout({ hotel, room }: { hotel: PreviewHotel; room: Pr
             ) : null}
           </div>
         </div>
-        <PreviewCheckoutSummary hotel={hotel} room={room} stay={stay} transferId={transferId} />
+        <PreviewCheckoutSummary
+          context={previewDealContext(params)}
+          hotel={hotel}
+          room={room}
+          stay={stay}
+          flight={flight}
+          price={price}
+          sampleTotal={sampleTotal}
+          transfer={transfer}
+          transferRoute={
+            transfers.route
+              ? transfers.route.airport + ' airport ↔ ' + transfers.route.city + ' hotel'
+              : undefined
+          }
+          airportTransfer={Boolean(transfer && pickup === 'airport')}
+        />
       </div>
     </div>
   );

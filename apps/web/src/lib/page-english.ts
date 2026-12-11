@@ -4,16 +4,16 @@ import { resultsEnglish } from '@/features/hotel-search/messages/results-english
 
 export const appEnglish = {
   skipContent: 'Skip to content',
-  pageTitle: 'Best Holiday Packages · Find your next stay',
+  pageTitle: 'Best Holidays · Find your next stay',
   pageDescription:
-    'Discover your next destination and find a hotel for your journey with Best Holiday Packages.',
+    'Discover your next destination and find a hotel for your journey with Best Holidays.',
   languageDescription:
     'Choose your language for the website, including your search and booking pages.',
   accountTitle: 'My account',
   accountDescription: 'Keep your contact details ready for your next stay.',
   adminTitle: 'Administration',
   operationsTitle: 'Booking operations',
-  bookingsTitle: 'My bookings',
+  bookingsTitle: 'My trips',
   bookingsDescription: 'Review upcoming stays and track reservation updates.',
   checkoutTitle: 'Checkout',
   checkoutDescription: 'Review the latest room price, add your guests, and continue to payment.',

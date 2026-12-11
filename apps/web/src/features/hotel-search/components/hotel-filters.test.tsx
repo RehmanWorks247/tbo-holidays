@@ -86,6 +86,28 @@ describe('filters for supplier inventory', () => {
     expect(html).not.toContain('Exceptional');
   });
 
+  it('offers room-level attributes only when selected or supplied by the backend', () => {
+    expect(render()).not.toContain('Rate extras');
+    const rich = render({}, 'live', {
+      ...facets,
+      roomAmenities: [{ value: 'Balcony', count: 2 }],
+      specialOfferCount: 1,
+      transfersCount: 2,
+      beachDistances: [{ value: 100, count: 1 }],
+    });
+    for (const label of [
+      'Transfers included',
+      'Special offers',
+      'Room amenities',
+      'Balcony',
+      'Distance to the beach',
+    ])
+      expect(rich).toContain(label);
+    expect(
+      render({ transfersIncluded: true, specialOffers: true, roomAmenities: ['Kitchenette'] }),
+    ).toContain('Kitchenette');
+  });
+
   it('does not show empty meal and facility sections', () => {
     const html = render({}, 'live', { ...facets, mealTypes: [], facilities: [] });
     expect(html).not.toContain('Board basis');

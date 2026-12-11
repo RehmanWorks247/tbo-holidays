@@ -24,10 +24,12 @@ import type { AuthenticatedUser } from '../src/common/types/authenticated-reques
 import { loggingOptions } from '../src/config/logging';
 import { AuthGuard } from '../src/modules/auth/auth.guard';
 import { ClerkTokenService } from '../src/modules/auth/clerk-token.service';
+import { HolidayReviewController } from '../src/modules/search/holiday-review.controller';
+import { HolidayReviewService } from '../src/modules/search/holiday-review.service';
 import { UsersService } from '../src/modules/users/users.service';
 
 const quoteId = 'c6c65d38-3fa0-490d-b27c-1a2769c6960a';
-const idempotencyKey = '2b25aef9-4d4e-4422-9aa4-bdd6b6c5db0a';
+const idempotencyKey = '11111111-1111-4111-8111-111111111111';
 const user: AuthenticatedUser = {
   id: '6932a9a2-3b85-4619-b140-4be3301369b5',
   clerkId: 'clerk-test-user',
@@ -86,8 +88,19 @@ describe('HTTP API boundaries', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       imports: [LoggerModule.forRoot({ pinoHttp: loggingOptions('silent') })],
-      controllers: [BoundaryController],
+      controllers: [BoundaryController, HolidayReviewController],
       providers: [
+        {
+          provide: HolidayReviewService,
+          useValue: {
+            estimate: () => ({
+              totalAmount: 60000,
+              averagePerTraveller: 30000,
+              currency: 'GBP',
+              expiresAt: '2030-01-01T00:00:00.000Z',
+            }),
+          },
+        },
         { provide: ClerkTokenService, useValue: { verifySessionToken } },
         { provide: UsersService, useValue: { resolveClerkUser } },
         { provide: APP_GUARD, useClass: AuthGuard },
@@ -132,6 +145,20 @@ describe('HTTP API boundaries', () => {
     });
     expect(verifySessionToken).not.toHaveBeenCalled();
     expect(acceptBooking).not.toHaveBeenCalled();
+  });
+
+  it('allows public holiday estimates from references while keeping combined quote creation authenticated', async () => {
+    const body = { rateId: quoteId, offerId: idempotencyKey };
+    await request(app.getHttpServer())
+      .post('/api/v1/holidays/estimate')
+      .send(body)
+      .expect(200)
+      .expect('Cache-Control', 'no-store');
+    await request(app.getHttpServer())
+      .post('/api/v1/holidays/estimate')
+      .send({ ...body, totalAmount: 1 })
+      .expect(400);
+    await request(app.getHttpServer()).post('/api/v1/holidays/review').send(body).expect(401);
   });
 
   it('rejects browser prices even with a valid session', async () => {

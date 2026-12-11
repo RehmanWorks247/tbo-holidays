@@ -1,0 +1,10 @@
+version: 1
+name: TBO Air staging contract
+slug: tbo-air
+protocol: http
+port: 4505
+interceptRequests: true
+scenarios:
+  - name: default
+    path: ./default.js
+    default: true

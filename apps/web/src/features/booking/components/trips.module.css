@@ -1,0 +1,144 @@
+.tabs {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 1rem 0 2rem;
+}
+.tabs button {
+  padding: 0.75rem 1.3rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.tabs button[aria-pressed='true'] {
+  background: var(--foreground);
+  color: var(--background);
+  border-color: var(--foreground);
+}
+.list {
+  display: grid;
+  gap: 1.25rem;
+}
+.trip {
+  display: grid;
+  grid-template-columns: 230px 1fr auto;
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  overflow: hidden;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+.image {
+  position: relative;
+  min-height: 210px;
+  background: var(--surface-accent);
+  display: grid;
+  place-items: center;
+}
+.image img {
+  object-fit: cover;
+}
+.body {
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.body h2 {
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+.location {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+.dates {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.95rem;
+}
+.statuses {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.badge {
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+  background: var(--muted);
+  font-weight: 600;
+}
+.confirmed {
+  background: #e2f3eb;
+  color: #176043;
+}
+.action {
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  border-inline-start: 1px solid var(--border);
+  min-width: 180px;
+}
+.action strong {
+  font-size: 1.35rem;
+}
+.action small {
+  color: var(--text-secondary);
+  display: block;
+  font-size: 0.8rem;
+  margin-top: 0.3rem;
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin: 2rem 0;
+}
+.pagination button {
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  padding: 0.7rem 1rem;
+}
+.pagination button:disabled {
+  opacity: 0.4;
+}
+@media (max-width: 900px) {
+  .trip {
+    grid-template-columns: 180px 1fr;
+  }
+  .action {
+    grid-column: 1/-1;
+    flex-direction: row;
+    align-items: center;
+    border-inline-start: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+@media (max-width: 550px) {
+  .trip {
+    grid-template-columns: 1fr;
+  }
+  .image {
+    min-height: 190px;
+  }
+  .body,
+  .action {
+    padding: 1.15rem;
+  }
+  .tabs {
+    gap: 0.4rem;
+  }
+  .tabs button {
+    font-size: 0.85rem;
+    padding: 0.6rem 0.85rem;
+  }
+}

@@ -5,8 +5,9 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build", "db:generate"],
-      "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
-      "env": ["NEXT_PUBLIC_*", "CLERK_SECRET_KEY"]
+      "inputs": ["$TURBO_DEFAULT$", ".env.local", ".env.production", ".env.production.local"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**", "!.next/dev/**"],
+      "env": ["NEXT_PUBLIC_*", "NEXT_OUTPUT_STANDALONE", "CLERK_SECRET_KEY"]
     },
     "dev": { "cache": false, "persistent": true, "env": ["*"] },
     "lint": { "dependsOn": ["^build"] },

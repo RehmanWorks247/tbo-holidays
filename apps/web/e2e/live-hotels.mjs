@@ -32,6 +32,7 @@ const report = {
 };
 let browser;
 let page;
+const usePuppeteer = Boolean(process.env.E2E_BROWSER_MODULE);
 
 class CheckFailure extends Error {
   constructor(code, message) {
@@ -122,26 +123,31 @@ async function screenshot(name) {
   report.screenshots.push(filename);
 }
 
+// Both runtimes use the page default timeout. Puppeteer accepts the options before
+// the browser argument, while Playwright takes its browser argument first.
+function waitInPage(predicate, argument) {
+  return usePuppeteer
+    ? page.waitForFunction(predicate, { timeout }, argument)
+    : page.waitForFunction(predicate, argument, { timeout });
+}
+
 async function visibleHotel() {
-  await page.waitForFunction(
-    () => {
-      const section = document.querySelector('section[aria-label="Hotel catalogue"]');
-      if (section?.querySelector('[role="alert"]')) return true;
-      const link = section?.querySelector('article h2 a');
-      if (!link) return false;
-      // Card links carry their rendered query, even when TanStack serves cached data.
-      // URL changes alone can occur before React commits the new catalogue cards.
-      const rendered = new URL(link.href, location.href).searchParams;
-      const current = new URL(location.href).searchParams;
-      return (
-        (rendered.get('destination') ?? '') === (current.get('destination') ?? '') &&
-        (rendered.get('hotelId') ?? '') === (current.get('hotelId') ?? '') &&
-        (rendered.get('page') ?? '1') === (current.get('page') ?? '1') &&
-        (rendered.get('pageSize') ?? '20') === (current.get('pageSize') ?? '20')
-      );
-    },
-    { timeout },
-  );
+  await waitInPage(() => {
+    const section = document.querySelector('section[aria-label="Hotel catalogue"]');
+    if (section?.querySelector('[role="alert"]')) return true;
+    const link = section?.querySelector('article h2 a');
+    if (!link) return false;
+    // Card links carry their rendered query, even when TanStack serves cached data.
+    // URL changes alone can occur before React commits the new catalogue cards.
+    const rendered = new URL(link.href, location.href).searchParams;
+    const current = new URL(location.href).searchParams;
+    return (
+      (rendered.get('destination') ?? '') === (current.get('destination') ?? '') &&
+      (rendered.get('hotelId') ?? '') === (current.get('hotelId') ?? '') &&
+      (rendered.get('page') ?? '1') === (current.get('page') ?? '1') &&
+      (rendered.get('pageSize') ?? '20') === (current.get('pageSize') ?? '20')
+    );
+  });
   const visible = await page.evaluate(() => {
     const section = document.querySelector('section[aria-label="Hotel catalogue"]');
     if (section?.querySelector('[role="alert"]')) return null;
@@ -160,14 +166,16 @@ async function visibleHotel() {
 
 async function search(query) {
   const selector = '[data-hotel-results] input[role="combobox"]';
-  await page.waitForSelector(selector, { visible: true, timeout });
+  await page.waitForSelector(
+    selector,
+    usePuppeteer ? { visible: true, timeout } : { state: 'visible', timeout },
+  );
   await page.click(selector, { clickCount: 3 });
   await page.keyboard.press('Backspace');
   if (query) await page.type(selector, query);
   await page.click('[data-hotel-results] form button[type="submit"]');
-  await page.waitForFunction(
+  await waitInPage(
     (destination) => (new URL(location.href).searchParams.get('destination') ?? '') === destination,
-    { timeout },
     query,
   );
   return visibleHotel();
@@ -179,22 +187,19 @@ function mixedCase(value) {
     .join('');
 }
 
-async function browserModule() {
+async function browserLauncher() {
+  if (!usePuppeteer) return (await import('@playwright/test')).chromium;
   const require = createRequire(import.meta.url);
-  for (const candidate of [process.env.E2E_BROWSER_MODULE, 'puppeteer', 'puppeteer-core'].filter(
-    Boolean,
-  )) {
-    try {
-      const loaded = require(candidate);
-      if (typeof loaded.launch === 'function') return loaded;
-      if (typeof loaded.default?.launch === 'function') return loaded.default;
-    } catch {
-      // Try another installed package; never install or download a browser runtime.
-    }
+  try {
+    const loaded = require(process.env.E2E_BROWSER_MODULE);
+    if (typeof loaded.launch === 'function') return loaded;
+    if (typeof loaded.default?.launch === 'function') return loaded.default;
+  } catch {
+    // The caller explicitly selected this runtime. Surface its configuration failure.
   }
   throw new CheckFailure(
     'BROWSER_RUNTIME_MISSING',
-    'An installed Puppeteer package is required; set E2E_BROWSER_MODULE to its entry point. No dependency was downloaded.',
+    'E2E_BROWSER_MODULE must point to an installed Puppeteer entry point.',
   );
 }
 
@@ -215,6 +220,11 @@ try {
     if (destinations.source !== 'live')
       throw new CheckFailure('MOCK_INVENTORY', 'Live acceptance refuses the mock hotel API.');
     assert.equal(data.source, 'live');
+    if (!preflightOnly && data.total === 0)
+      throw new CheckFailure(
+        'CATALOG_EMPTY',
+        'The live catalogue contains no hotels. Verify TBO read access and sync a destination before running the browser journey.',
+      );
     return { loadedHotels: data.total, syncing: data.syncing };
   });
   await check('web-preflight', async () => {
@@ -229,22 +239,24 @@ try {
   });
   if (!preflightOnly) {
     await check('browser-runtime', async () => {
-      const puppeteer = await browserModule();
+      const launcher = await browserLauncher();
       try {
-        browser = await puppeteer.launch({
+        browser = await launcher.launch({
           headless: true,
           ...(process.env.E2E_BROWSER_EXECUTABLE
             ? { executablePath: process.env.E2E_BROWSER_EXECUTABLE }
             : {}),
         });
         page = await browser.newPage();
-        await page.setViewport({ width: 1440, height: 1000 });
+        const viewport = { width: 1440, height: 1000 };
+        if (usePuppeteer) await page.setViewport(viewport);
+        else await page.setViewportSize(viewport);
         page.setDefaultTimeout(timeout);
         await page.setExtraHTTPHeaders({ 'Accept-Language': 'en-GB,en;q=0.9' });
       } catch {
         throw new CheckFailure(
           'BROWSER_LAUNCH_FAILED',
-          'The browser could not start; set E2E_BROWSER_EXECUTABLE to an installed Chrome or Chromium executable.',
+          'Install the workspace Chromium runtime or point E2E_BROWSER_EXECUTABLE at an installed Chromium executable.',
         );
       }
     });
@@ -306,15 +318,11 @@ try {
       });
       await visibleHotel();
       await page.click('nav[aria-label="Hotel catalogue pages"] button[aria-label="Next page"]');
-      await page.waitForFunction(() => new URL(location.href).searchParams.get('page') === '2', {
-        timeout,
-      });
-      await page.waitForFunction(
-        () =>
-          document
-            .querySelector('nav[aria-label="Hotel catalogue pages"]')
-            ?.textContent.includes('Page 2 of'),
-        { timeout },
+      await waitInPage(() => new URL(location.href).searchParams.get('page') === '2');
+      await waitInPage(() =>
+        document
+          .querySelector('nav[aria-label="Hotel catalogue pages"]')
+          ?.textContent.includes('Page 2 of'),
       );
       await visibleHotel();
       await screenshot('06-pagination');
@@ -322,9 +330,8 @@ try {
     await check('real-hotel-details', async () => {
       const hotel = await visibleHotel();
       await page.click(`h2[id="hotel-${hotel.id}"] a`);
-      await page.waitForFunction(
+      await waitInPage(
         (name) => document.querySelector('h1')?.textContent.includes(name),
-        { timeout },
         hotel.name,
       );
       assert.ok(new URL(page.url()).pathname.endsWith(`/hotels/${hotel.id}`));

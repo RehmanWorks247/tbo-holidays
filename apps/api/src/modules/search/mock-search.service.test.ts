@@ -31,6 +31,70 @@ function setup(maximumNights = 30) {
 describe('read-only hotel preview', () => {
   afterEach(() => vi.useRealTimers());
 
+  it('only shows a sample hotel shortlist on explicit blank featured requests', async () => {
+    const { supplier } = setup();
+    expect((await supplier.getSuggestions({ query: '', limit: 3 })).suggestions).toEqual([]);
+    const { suggestions } = await supplier.getSuggestions({
+      query: '',
+      limit: 3,
+      featured: 'hotels',
+    });
+    expect(suggestions).toHaveLength(3);
+    expect(
+      suggestions.every(
+        (item) => item.type === 'hotel' && item.image?.startsWith('/images/hotels/'),
+      ),
+    ).toBe(true);
+  });
+
+  it('uses catalogue suggestions to search an entire country or a single hotel', async () => {
+    const { supplier, service } = setup();
+    const { suggestions } = await supplier.getSuggestions({ query: 'Saudi', limit: 10 });
+    expect(suggestions[0]).toMatchObject({ type: 'country', id: 'country:SA' });
+    expect(
+      suggestions
+        .filter((item) => item.type === 'destination')
+        .map((item) => item.name)
+        .sort(),
+    ).toEqual(['Madinah', 'Makkah']);
+    const country = await service.searchHotels({
+      currency: 'GBP',
+      destination: suggestions[0]!.destinationId,
+    });
+    expect(country.metadata?.destination).toBe('Saudi Arabia');
+    expect(new Set(country.hotels.map(({ hotel }) => hotel.city))).toEqual(
+      new Set(['Makkah', 'Madinah']),
+    );
+    const exact = (await supplier.getSuggestions({ query: 'Palm Azure', limit: 10 }))
+      .suggestions[0]!;
+    expect(exact).toMatchObject({
+      type: 'hotel',
+      name: 'The Palm Azure Resort',
+      destinationId: 'dubai',
+    });
+    const request = { ...criteria, destination: exact.destinationId, hotelId: exact.id };
+    expect(mockHotelSearchQuerySchema.safeParse(request).success).toBe(true);
+    expect(hotelSearchQuerySchema.safeParse(request).success).toBe(false);
+    expect((await service.searchHotels(request)).hotels.map(({ hotel }) => hotel.id)).toEqual([
+      exact.id,
+    ]);
+    expect((await service.searchHotels({ ...request, destination: 'madinah' })).hotels).toEqual([]);
+  });
+
+  it('resolves city aliases, country codes and exact hotel IDs from the mock inventory', async () => {
+    const { supplier } = setup();
+    for (const [query, id] of [
+      ['Mecca', 'makkah'],
+      ['Medina', 'madinah'],
+      ['UK', 'country:GB'],
+      ['Türkiye', 'country:TR'],
+      ['mock-dubai-01', 'mock-dubai-01'],
+    ]) {
+      const items = await supplier.getSuggestions({ query: query!, limit: 1 });
+      expect(items.suggestions[0]?.id).toBe(id);
+    }
+  });
+
   it('browses every seeded hotel without criteria and declares the backend pricing stay', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2099-10-01T12:00:00Z'));
@@ -38,15 +102,17 @@ describe('read-only hotel preview', () => {
     const all = hotelSearchResponseSchema.parse(
       await service.searchHotels(mockHotelSearchQuerySchema.parse({})),
     );
-    expect(all.hotels).toHaveLength(45);
-    expect(new Set(all.hotels.map(({ hotel }) => hotel.id)).size).toBe(45);
-    expect(new Set(all.hotels.map(({ hotel }) => hotel.city)).size).toBe(4);
+    const secondPage = await service.searchHotels({ currency: 'USD', page: 2 });
+    const hotels = [...all.hotels, ...secondPage.hotels];
+    expect(hotels).toHaveLength(57);
+    expect(new Set(hotels.map(({ hotel }) => hotel.id)).size).toBe(57);
+    expect(new Set(hotels.map(({ hotel }) => hotel.city)).size).toBe(6);
     expect(all.metadata).toMatchObject({
       source: 'mock',
       destination: 'All destinations',
-      total: 45,
+      total: 57,
       pageSize: 50,
-      totalPages: 1,
+      totalPages: 2,
       previewStay: {
         checkIn: '2099-10-31',
         checkOut: '2099-11-07',
@@ -55,13 +121,25 @@ describe('read-only hotel preview', () => {
         rooms: [{ adults: 2, childrenAges: [] }],
       },
     });
-    for (const destination of ['dubai', 'london', 'antalya', 'bali']) {
+    const firstRate = all.hotels[0]!.rates[0]!;
+    expect(firstRate.averagePerTraveller).toBe(Math.round(firstRate.price.totalAmount / 2));
+    const priced = await service.searchHotels({
+      currency: 'USD',
+      filters: { priceBasis: 'per-traveller', maxPrice: firstRate.averagePerTraveller },
+    });
+    expect(priced.hotels.length).toBeGreaterThan(0);
+    expect(
+      priced.hotels.every(({ rates }) =>
+        rates.every((rate) => rate.averagePerTraveller! <= firstRate.averagePerTraveller!),
+      ),
+    ).toBe(true);
+    for (const destination of ['dubai', 'london', 'antalya', 'bali', 'makkah', 'madinah']) {
       const local = await service.searchHotels({
         ...all.metadata!.previewStay!,
         destination,
       });
       for (const result of local.hotels) {
-        expect(all.hotels.find(({ hotel }) => hotel.id === result.hotel.id)).toEqual(result);
+        expect(hotels.find(({ hotel }) => hotel.id === result.hotel.id)).toEqual(result);
       }
     }
   });
@@ -74,8 +152,8 @@ describe('read-only hotel preview', () => {
     });
     const filtered = await service.searchHotels(input);
     expect(filtered.hotels.length).toBeGreaterThan(4);
-    expect(filtered.hotels.length).toBeLessThan(45);
-    expect(new Set(filtered.hotels.map(({ hotel }) => hotel.city)).size).toBe(4);
+    expect(filtered.hotels.length).toBeLessThan(57);
+    expect(new Set(filtered.hotels.map(({ hotel }) => hotel.city)).size).toBe(6);
     expect(filtered.hotels.every(({ hotel }) => [1, 2].includes(hotel.starRating!))).toBe(true);
     const totals = filtered.hotels.map(({ rates }) => rates[0]!.price.totalAmount);
     expect(totals).toEqual([...totals].sort((a, b) => a - b));
@@ -92,7 +170,7 @@ describe('read-only hotel preview', () => {
     const all = await service.searchHotels({ currency: 'USD' });
     expect(first.metadata?.facets).toEqual(all.metadata?.facets);
     expect(first.metadata?.facets.starRatings.reduce((sum, facet) => sum + facet.count, 0)).toBe(
-      45,
+      57,
     );
   });
 
@@ -360,7 +438,7 @@ describe('read-only hotel preview', () => {
     expect(empty.metadata).toMatchObject({ total: 0, totalPages: 0 });
   });
 
-  it.each(['dubai', 'london', 'antalya', 'bali'])(
+  it.each(['dubai', 'london', 'antalya', 'bali', 'makkah', 'madinah'])(
     'has matching inventory for every star tier and narrowing guest-rating filters in %s',
     async (destination) => {
       const { service } = setup();

@@ -10,8 +10,8 @@ export const homeEnglish = {
   hero: {
     label: 'Your next holiday',
     eyebrow: 'LESS EVERYDAY. MORE GETAWAY.',
-    title: 'Your next\nhappy place.',
-    description: 'Big adventures. Little escapes.\nFind a stay you’ll love.',
+    title: 'Makkah to Madinah,\nand beyond.',
+    description: 'Find your hotel in the Holy Cities or plan a stay somewhere new.',
     action: 'Find my escape',
     footnote: 'Good times are just around the corner.',
     imageAlt: 'Whitewashed Santorini houses overlooking the sea at sunset',
@@ -42,7 +42,7 @@ export const homeEnglish = {
     farawayAction: 'Discover faraway favourites',
   },
   benefits: {
-    label: 'Why Best Holiday Packages',
+    label: 'Why Best Holidays',
     title: 'A little more to love',
     getawayTitle: 'Find your kind of getaway',
     getawayDescription: 'From beach days to city stays',
@@ -53,8 +53,8 @@ export const homeEnglish = {
   },
   destinations: {
     eyebrow: 'YOUR NEXT “WISH YOU WERE HERE”',
-    title: 'A world of happy places',
-    description: 'Some places just have that holiday feeling. Find yours.',
+    title: 'Explore by destination',
+    description: 'Start with the Holy Cities, coastal retreats and city breaks.',
     savedLink: 'Saved inspiration',
     savedLinkCount: 'Saved inspiration ({count})',
     categoriesLabel: 'Destination categories',
@@ -63,7 +63,7 @@ export const homeEnglish = {
     unsave: 'Unsave {name}',
     exploreDestination: 'Explore destination',
     showFewer: 'Show fewer destinations',
-    showMore: 'More places to fall in love with',
+    showMore: 'Show more destinations',
     note: 'A little inspiration for your next trip. Search your dates for available hotels.',
   },
   categories: {
@@ -73,7 +73,7 @@ export const homeEnglish = {
     faraway: 'Faraway favourites',
   },
   saved: {
-    title: 'Your holiday daydreams',
+    title: 'Your saved destinations',
     count: '{count} saved',
     remove: 'Remove {name} from saved inspiration',
     empty:
@@ -88,12 +88,12 @@ export const homeEnglish = {
   },
   help: {
     eyebrow: 'A LITTLE HELP ALONG THE WAY',
-    title: 'All set for your next stay?',
-    description: 'The answers to a few things you might be wondering.',
+    title: 'Planning your stay',
+    description: 'Find answers about rooms, prices and your booking.',
     action: 'Start exploring',
     searchQuestion: 'How do I find a hotel?',
     searchAnswer:
-      'Enter a destination code, choose your check-in and check-out dates, and add your guests. Set the lead guest’s nationality in the guest panel and choose your currency in the header, then select Search.',
+      'Search a country, city or hotel name to browse places to stay. Add your dates, rooms, guests and nationality to check current availability and prices.',
     priceQuestion: 'When is my price confirmed?',
     priceAnswer:
       'Your room price and availability are checked again before booking. You can review the current total and the room’s cancellation conditions before proceeding.',
@@ -108,8 +108,8 @@ export const homeEnglish = {
   dialog: {
     close: 'Close destination details',
     eyebrow: 'A little travel inspiration',
-    title: 'Hello, {name}.',
-    action: 'Plan your next stay',
+    title: '{name}',
+    action: 'Browse hotels',
     note: 'Choose your destination and dates to check hotel availability.',
   },
   places: {

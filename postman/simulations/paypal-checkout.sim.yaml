@@ -1,0 +1,6 @@
+simulation: PayPal checkout
+routing: header
+mocks:
+  - name: PayPal checkout
+    routeKey: paypal
+    path: ../mocks/paypal-checkout/config.yaml

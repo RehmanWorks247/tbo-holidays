@@ -1,0 +1,150 @@
+.navigation {
+  display: flex;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2rem;
+  overflow: auto;
+  padding-bottom: 0.75rem;
+}
+.navigation a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.9rem 1.2rem;
+  white-space: nowrap;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+.navigation a[aria-current='page'] {
+  background: var(--surface-accent);
+  color: var(--text-link);
+}
+.intro {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin: 2rem 0;
+}
+.eyebrow {
+  font-size: 0.85rem;
+  color: var(--text-link);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.intro h1 {
+  font-size: clamp(2rem, 4vw, 3rem);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  margin: 0.5rem 0;
+}
+.intro p {
+  color: var(--text-secondary);
+  line-height: 1.7;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+.hotel {
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  overflow: hidden;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+.image {
+  position: relative;
+  height: 220px;
+  background: var(--muted);
+}
+.image img {
+  object-fit: cover;
+}
+.save {
+  position: absolute;
+  right: 1rem;
+  top: 1rem;
+  border-radius: 50%;
+  padding: 0.7rem;
+  background: var(--card);
+  color: #b72a55;
+  box-shadow: var(--shadow-card);
+}
+.content {
+  padding: 1.25rem;
+  display: grid;
+  gap: 0.7rem;
+}
+.content h2 {
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.location {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+.empty {
+  padding: 4rem 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 1.5rem;
+  text-align: center;
+  background: var(--surface-subtle);
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+}
+.empty svg {
+  color: var(--text-link);
+}
+.empty h2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.empty p {
+  max-width: 40ch;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+.pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  margin: 2rem 0;
+}
+.pagination button {
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+}
+.pagination button:disabled {
+  opacity: 0.4;
+}
+@media (max-width: 950px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  .navigation a {
+    padding: 0.7rem 0.85rem;
+    font-size: 0.875rem;
+  }
+  .intro {
+    display: block;
+  }
+  .intro p {
+    margin-top: 0.5rem;
+  }
+}

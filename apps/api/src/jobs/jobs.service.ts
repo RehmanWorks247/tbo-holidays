@@ -14,6 +14,7 @@ import { BookingCancellationService } from '../modules/bookings/booking-cancella
 import { BookingFulfillmentService } from '../modules/bookings/booking-fulfillment.service';
 import { FlightCancellationsService } from '../modules/flights/flight-cancellations.service';
 import { FlightFulfillmentService } from '../modules/flights/flight-fulfillment.service';
+import { LifecycleEmailService } from '../modules/notifications/lifecycle-email.service';
 import { NotificationsService } from '../modules/notifications/notifications.service';
 import { PaymentsService } from '../modules/payments/payments.service';
 
@@ -28,6 +29,8 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
   private workerConnection?: Redis;
   private interval?: NodeJS.Timeout;
   private publishing = false;
+  private scanning = false;
+  private scanInterval?: NodeJS.Timeout;
 
   constructor(
     private readonly config: ConfigService<Environment, true>,
@@ -38,6 +41,7 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     private readonly flightFulfillment: FlightFulfillmentService,
     private readonly cancellation: BookingCancellationService,
     private readonly notifications: NotificationsService,
+    private readonly lifecycle: LifecycleEmailService,
     private readonly payments: PaymentsService,
     private readonly logger: PinoLogger,
   ) {}
@@ -63,14 +67,30 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
       void this.publishPending();
     }, 5_000);
     this.interval.unref();
+    this.scanInterval = setInterval(() => void this.scanCheckouts(), 60_000);
+    this.scanInterval.unref();
+    void this.scanCheckouts();
     await this.publishPending();
   }
 
   async onModuleDestroy(): Promise<void> {
+    if (this.scanInterval) clearInterval(this.scanInterval);
     if (this.interval) clearInterval(this.interval);
     await this.worker?.close();
     await this.queue?.close();
     this.workerConnection?.disconnect();
+  }
+
+  private async scanCheckouts() {
+    if (this.scanning) return;
+    this.scanning = true;
+    try {
+      await this.lifecycle.scan();
+    } catch {
+      this.logger.error({ operation: 'checkout-email-scan' }, 'Checkout email scan deferred');
+    } finally {
+      this.scanning = false;
+    }
   }
 
   private async publishPending(): Promise<void> {
@@ -108,9 +128,23 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
     const event = await this.database.outboxEvent.findUniqueOrThrow({
       where: { id: job.data.eventId },
     });
-    if (event.completedAt) return;
+    if (event.completedAt || event.availableAt > new Date() || event.attempts >= 8) return;
     try {
       switch (event.kind) {
+        case 'ENQUIRY_RECEIVED_EMAIL':
+        case 'ENQUIRY_ANSWERED_EMAIL':
+        case 'HOTEL_REMINDER_EMAIL':
+        case 'FLIGHT_REMINDER_EMAIL':
+        case 'PACKAGE_REMINDER_EMAIL':
+        case 'PACKAGE_EXPIRY_EMAIL':
+        case 'HOTEL_CANCELLATION_QUOTE_EMAIL':
+        case 'FLIGHT_CANCELLATION_QUOTE_EMAIL':
+        case 'PAYMENT_FAILED_EMAIL':
+        case 'HOTEL_CHECKOUT_EMAIL':
+        case 'FLIGHT_CHECKOUT_EMAIL':
+        case 'DEAL_EMAIL':
+          await this.lifecycle.send(event);
+          break;
         case 'FLIGHT_FULFILLMENT':
           await this.flightFulfillment.fulfill(event.aggregateId);
           break;
@@ -204,6 +238,12 @@ export class JobsService implements OnModuleInit, OnModuleDestroy {
         case 'REFUND_PROCESSING':
           await this.payments.processRefund(event.aggregateId);
           break;
+        default:
+          throw new DomainError(
+            'UNSUPPORTED_JOB',
+            'The worker must be updated for this operation.',
+            503,
+          );
       }
       await this.database.outboxEvent.update({
         where: { id: event.id },

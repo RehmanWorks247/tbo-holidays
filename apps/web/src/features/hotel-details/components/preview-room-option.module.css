@@ -2,10 +2,10 @@
   display: grid;
   grid-template-columns: minmax(160px, 0.95fr) minmax(200px, 1.12fr) minmax(220px, 1.25fr);
   min-height: 206px;
-  border: 1px solid #d5d9da;
+  border: 1px solid var(--border);
   border-radius: 5px;
-  background: #fff;
-  color: #142c38;
+  background: var(--card);
+  color: var(--foreground);
   box-shadow: 0 1px 2px rgb(20 44 56 / 3%);
 }
 
@@ -18,7 +18,7 @@
 
 .room,
 .terms {
-  border-inline-end: 1px solid #e2e4e4;
+  border-inline-end: 1px solid var(--border);
 }
 
 .room h3 {
@@ -85,7 +85,7 @@
 
 .facilityContent p {
   margin: 12px 0 0;
-  color: #62717a;
+  color: var(--text-secondary);
   font-size: 11px;
 }
 
@@ -117,7 +117,7 @@
   padding: 10px;
   margin: 10px 0 0;
   border-radius: 4px;
-  background: #f4f6f7;
+  background: var(--surface-subtle);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -130,7 +130,7 @@
 }
 
 .flexible {
-  color: #187347;
+  color: var(--success);
 }
 
 .selection {
@@ -163,10 +163,10 @@
   min-height: 45px;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--primary);
+  border: 1px solid var(--search-button);
   border-radius: 5px;
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--search-button);
+  color: var(--search-button-foreground);
   font-size: 15px;
   font-weight: 700;
   text-decoration: none;
@@ -174,38 +174,14 @@
 }
 
 .continue:hover {
-  background: var(--primary);
+  background: var(--search-button);
   filter: brightness(0.92);
 }
 
 .priceNote {
   font-size: 11px;
   line-height: 1.4;
-  color: #64727a;
-}
-
-:global(.dark) .card {
-  color: #edf2f5;
-  background: #202c34;
-  border-color: #455661;
-}
-
-:global(.dark) .room,
-:global(.dark) .terms {
-  border-color: #455661;
-}
-
-:global(.dark) .priceNote,
-:global(.dark) .facilityContent p {
-  color: #b3c4ce;
-}
-
-:global(.dark) .policy p {
-  background: #293943;
-}
-
-:global(.dark) .flexible {
-  color: #8ed3af;
+  color: var(--text-secondary);
 }
 
 @media (max-width: 1120px) {
@@ -234,15 +210,11 @@
     grid-column: 1 / -1;
     grid-template-columns: 1fr 1fr;
     align-items: center;
-    border-top: 1px solid #e2e4e4;
+    border-top: 1px solid var(--border);
   }
 
   .priceNote {
     grid-column: 1 / -1;
-  }
-
-  :global(.dark) .selection {
-    border-color: #455661;
   }
 }
 
@@ -254,7 +226,7 @@
   .room {
     padding-bottom: 17px;
     border-inline-end: 0;
-    border-bottom: 1px solid #e2e4e4;
+    border-bottom: 1px solid var(--border);
   }
 
   .room h3 {

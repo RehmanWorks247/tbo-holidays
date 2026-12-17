@@ -5,95 +5,19 @@
   --checkout-card: var(--card);
   --checkout-subtle: var(--surface-subtle);
   --checkout-link: var(--text-link);
-  width: 100%;
-  padding: 28px 0 56px;
   color: var(--checkout-ink);
-  font-size: 14px;
-  line-height: 1.55;
+  background: var(--surface-subtle);
+  padding: 1.75rem 0 3rem;
 }
-
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  align-items: start;
-  gap: 32px;
-  max-width: 1120px;
+.container {
+  width: var(--page-width);
   margin-inline: auto;
 }
-
-.main {
-  min-width: 0;
-}
-
-.progress {
-  padding: 2px 0 24px;
-}
-
-.progress ol {
-  display: flex;
-  gap: 26px;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.progress li {
-  position: relative;
-}
-
-.progress li:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  top: 14px;
-  right: -19px;
-  width: 12px;
-  height: 1px;
-  background: var(--checkout-border);
-}
-
-.progress button {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  border: 0;
-  background: none;
+.demoNote {
+  margin-block-end: 0.85rem;
   color: var(--checkout-secondary);
-  padding: 0;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 0.925rem;
 }
-
-.progress button > span {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-}
-
-.progress button:disabled {
-  color: var(--checkout-secondary);
-  cursor: default;
-}
-
-.progress .activeStep,
-.progress .completedStep {
-  color: var(--checkout-ink);
-}
-
-.activeStep > span,
-.completedStep > span {
-  background: var(--checkout-ink);
-  color: var(--checkout-card);
-}
-
-.stepPanel {
-  scroll-margin-top: 20px;
-  outline: none;
-}
-
 .heading {
   font-size: 26px;
   font-weight: 750;
@@ -226,7 +150,7 @@
   font-weight: 750;
 }
 
-.page input[type='radio'] {
+.transferGroup input[type='radio'] {
   appearance: auto;
   width: 18px;
   height: 18px;
@@ -256,364 +180,22 @@
   align-items: center;
   gap: 11px;
   padding: 11px 24px;
-  border: 1px solid var(--primary);
+  border: 0;
   border-radius: 5px;
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--search-button);
+  color: #fff;
   font: inherit;
   font-weight: 700;
 }
 
 .continueButton:hover:not(:disabled) {
-  background: var(--primary);
+  background: var(--search-button);
   filter: brightness(0.92);
 }
 
 .continueButton:disabled {
   opacity: 0.65;
   cursor: not-allowed;
-}
-
-.backButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  border: 0;
-  padding: 10px 0;
-  background: none;
-  color: var(--checkout-link);
-  font: inherit;
-  font-weight: 600;
-}
-
-.summary {
-  position: sticky;
-  top: 24px;
-  padding: 23px;
-  border: 1px solid var(--checkout-border);
-  border-radius: 8px;
-  background: var(--checkout-card);
-  overflow: hidden;
-}
-
-.summaryTop {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-  gap: 12px;
-}
-
-.summaryTop h2 {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 750;
-}
-
-.previewBadge {
-  border-radius: 4px;
-  padding: 3px 7px;
-  background: var(--checkout-subtle);
-  color: var(--checkout-secondary);
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.hotelIdentity {
-  display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-}
-
-.hotelImage {
-  width: 92px;
-  height: 76px;
-  object-fit: cover;
-  border-radius: 4px;
-}
-
-.hotelIdentity h3 {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.4;
-  font-weight: 700;
-}
-
-.hotelIdentity p {
-  font-size: 10px;
-  line-height: 1.5;
-  margin: 4px 0 0;
-  color: var(--checkout-secondary);
-}
-
-.stars {
-  display: flex;
-  gap: 2px;
-  margin-top: 5px;
-}
-
-.summaryLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-  margin: 18px 0;
-  font-size: 12px;
-}
-
-.summaryLinks a {
-  color: var(--checkout-link);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.stayDetails {
-  display: grid;
-  gap: 13px;
-  padding: 17px 0 21px;
-  border-top: 1px solid var(--checkout-border);
-  border-bottom: 1px solid var(--checkout-border);
-  font-size: 12px;
-}
-
-.stayDetails p {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin: 0;
-}
-
-.stayDetails svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.stayDetails strong {
-  font-weight: 600;
-}
-
-.stayDetails small {
-  display: block;
-  margin-top: 4px;
-  color: var(--checkout-secondary);
-  font-size: 10px;
-}
-
-.priceBreakdown h3 {
-  margin: 20px 0 14px;
-  font-size: 17px;
-  font-weight: 750;
-}
-
-.priceBreakdown dl {
-  display: grid;
-  gap: 14px;
-  margin: 0;
-  font-size: 12px;
-}
-
-.priceBreakdown dl > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.priceBreakdown dd {
-  margin: 0;
-  text-align: right;
-  white-space: nowrap;
-}
-
-.priceBreakdown dt span {
-  display: block;
-  color: var(--checkout-secondary);
-  font-size: 10px;
-  font-weight: 400;
-}
-
-.priceBreakdown .total {
-  align-items: center;
-  margin-top: 2px;
-  padding-top: 17px;
-  border-top: 1px solid var(--checkout-border);
-  font-size: 21px;
-  font-weight: 750;
-}
-
-.summaryNote,
-.secureNote {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  font-size: 10px;
-  color: var(--checkout-secondary);
-}
-
-.summaryNote {
-  margin: 18px 0 0;
-  padding: 12px;
-  border-radius: 5px;
-  background: var(--checkout-subtle);
-}
-
-.summaryNote svg,
-.secureNote svg,
-.demoNote svg {
-  flex-shrink: 0;
-}
-
-.secureNote {
-  align-items: center;
-  justify-content: center;
-  margin: 15px 0 0;
-}
-
-.demoNote {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  margin: 0 0 24px;
-  padding: 14px;
-  border: 1px solid var(--checkout-border);
-  border-radius: 5px;
-  background: var(--checkout-card);
-  color: var(--checkout-secondary);
-  font-size: 12px;
-}
-
-.passengerForm {
-  display: grid;
-  gap: 20px;
-  padding: 24px;
-  border: 1px solid var(--checkout-border);
-  border-radius: 7px;
-  background: var(--checkout-card);
-}
-
-.formRow {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
-}
-
-.passengerForm label,
-.cardPreview label {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  min-width: 0;
-}
-
-.passengerForm input,
-.cardPreview input {
-  display: block;
-  width: 100%;
-  height: 44px;
-  margin-top: 7px;
-  border: 1px solid var(--checkout-border);
-  border-radius: 5px;
-  padding: 10px 12px;
-  background: var(--checkout-card);
-  color: var(--checkout-ink);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 400;
-}
-
-.passengerForm input:focus-visible,
-.select:focus-visible {
-  outline: 2px solid var(--checkout-link);
-  outline-offset: 2px;
-}
-
-.optional {
-  font-weight: 400;
-  color: var(--checkout-secondary);
-}
-
-.paymentOptions {
-  display: grid;
-  gap: 12px;
-  border: 0;
-  margin: 0 0 22px;
-  padding: 0;
-}
-
-.paymentOptions legend {
-  padding: 0 0 12px;
-  font-size: 14px;
-  font-weight: 650;
-}
-
-.paymentOption {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  min-height: 76px;
-  padding: 16px;
-  border: 1px solid var(--checkout-border);
-  border-radius: 6px;
-  background: var(--checkout-card);
-  cursor: pointer;
-}
-
-.paymentOption > input {
-  margin-inline-start: auto !important;
-}
-
-.paymentOption:has(input:checked) {
-  border-color: var(--checkout-link);
-}
-
-.paymentOption small {
-  display: block;
-  margin-top: 3px;
-  font-size: 11px;
-  color: var(--checkout-secondary);
-}
-
-.walletIcon {
-  font-size: 27px;
-  font-style: italic;
-  font-weight: 800;
-  color: #0876ce;
-  width: 22px;
-}
-
-.cardPreview {
-  display: grid;
-  gap: 16px;
-  padding: 22px;
-  margin-bottom: 24px;
-  border: 1px solid var(--checkout-border);
-  border-radius: 7px;
-  background: var(--checkout-card);
-}
-
-.cardPreview > p {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.cardPreview input {
-  background: var(--checkout-subtle);
-  color: var(--checkout-secondary);
-}
-
-.paymentTotal {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-  font-size: 18px;
-}
-
-.paymentTotal strong {
-  font-size: 25px;
 }
 
 .srOnly {
@@ -627,90 +209,7 @@
   border: 0;
 }
 
-:global(.dark) .page {
-  --checkout-ink: var(--foreground);
-  --checkout-secondary: var(--text-secondary);
-  --checkout-border: var(--border);
-  --checkout-card: var(--card);
-  --checkout-subtle: var(--surface-subtle);
-  --checkout-link: var(--text-link);
-}
-
-@media (max-width: 1100px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr) 310px;
-    gap: 24px;
-  }
-  .transferCard {
-    grid-template-columns: 108px minmax(0, 1fr) auto;
-    gap: 12px;
-    padding: 18px 12px;
-  }
-  .transferChoice {
-    gap: 8px;
-  }
-  .transferChoice strong {
-    font-size: 16px;
-  }
-  .summary {
-    padding: 18px;
-  }
-}
-
-@media (max-width: 850px) {
-  .layout {
-    grid-template-columns: 1fr;
-    gap: 32px;
-  }
-  .summary {
-    position: static;
-    max-width: none;
-  }
-  .transferCard {
-    grid-template-columns: 140px minmax(0, 1fr) auto;
-    padding: 20px;
-    gap: 18px;
-  }
-  .transferFeatures {
-    font-size: 12px;
-  }
-  .hotelIdentity {
-    grid-template-columns: 100px minmax(0, 1fr);
-  }
-  .hotelIdentity h3 {
-    font-size: 16px;
-  }
-  .hotelIdentity p {
-    font-size: 12px;
-  }
-  .summary {
-    padding: 24px;
-  }
-}
-
-@media (max-width: 520px) {
-  .page {
-    padding-top: 18px;
-  }
-  .progress ol {
-    gap: 20px;
-  }
-  .progress button {
-    gap: 5px;
-    font-size: 11px;
-  }
-  .progress button > span {
-    width: 24px;
-    height: 24px;
-  }
-  .progress li:not(:last-child)::after {
-    top: 12px;
-    width: 8px;
-    right: -14px;
-  }
-  .heading {
-    font-size: 24px;
-  }
+@media (max-width: 600px) {
   .transferCard {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 12px 16px;
@@ -728,8 +227,6 @@
   .transferFeatures {
     grid-column: 1;
     grid-row: 2;
-    margin-left: 34px;
-    font-size: 11px;
   }
   .transferChoice {
     grid-column: 2;
@@ -738,25 +235,7 @@
   .fastest {
     top: -28px;
   }
-  .actions {
-    gap: 14px;
-  }
   .continueButton {
-    flex: 1;
-    padding-inline: 14px;
-    font-size: 13px;
-  }
-  .passengerForm {
-    padding: 18px;
-  }
-  .formRow {
-    grid-template-columns: 1fr;
-    gap: 18px;
-  }
-  .cardPreview .formRow {
-    grid-template-columns: 1fr 1fr;
-  }
-  .summary {
-    padding: 20px;
+    width: 100%;
   }
 }

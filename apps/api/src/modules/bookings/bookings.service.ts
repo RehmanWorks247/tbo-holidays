@@ -182,7 +182,11 @@ export class BookingsService {
           payments: { none: {} },
         },
         data: {
-          customerSnapshot: { email: request.contactEmail, phone: request.contactPhone },
+          customerSnapshot: {
+            email: request.contactEmail,
+            phone: request.contactPhone,
+            ...(request.specialRequest ? { specialRequest: request.specialRequest } : {}),
+          },
           guestsCapturedAt: new Date(),
           version: { increment: 1 },
         },

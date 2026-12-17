@@ -1,29 +1,20 @@
 .page {
-  background: color-mix(in srgb, var(--card) 92%, #aa946e);
+  background: var(--surface-subtle);
   min-height: 80vh;
   overflow-x: clip;
   color: var(--foreground);
 }
-:global(.dark) .page {
-  background: var(--background);
-}
 .searchBand {
-  position: relative;
-  isolation: isolate;
-  width: min(100% - 64px, 1280px);
-  margin-inline: auto;
-  padding: 12px 0 24px;
-}
-.searchBand::before {
-  position: absolute;
-  z-index: -1;
-  inset: 0 calc((min(100vw - 64px, 1280px) - 100vw) / 2);
-  content: '';
   background: var(--card);
+  border-bottom: 1px solid var(--border);
+  padding-block: 0.4rem 0.2rem;
+}
+.searchBand > div,
+.resultsArea {
+  width: var(--page-width);
+  margin-inline: auto;
 }
 .resultsArea {
-  width: min(100% - 64px, 1280px);
-  margin-inline: auto;
   padding-block: 30px 52px;
 }
 .resultsHeader,
@@ -40,6 +31,9 @@
 .resultsHeading {
   gap: 16px;
   flex-shrink: 0;
+}
+.resultsArea > .resultsHeading {
+  justify-content: space-between;
 }
 .resultsHeading h1 {
   margin: 0;
@@ -105,6 +99,7 @@
 }
 .resultsContext {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
@@ -358,16 +353,6 @@
   }
 }
 @media (max-width: 540px) {
-  .searchBand,
-  .resultsArea {
-    width: calc(100% - 32px);
-  }
-  .searchBand {
-    padding-block: 0 16px;
-  }
-  .searchBand::before {
-    inset-inline: -16px;
-  }
   .resultsArea {
     padding-top: 22px;
   }
@@ -495,4 +480,25 @@
   display: grid;
   gap: 1rem;
   margin-top: 1.8rem;
+}
+
+@media (max-width: 670px) {
+  .toolbarActions {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sort {
+    min-width: 0;
+    flex: 1;
+  }
+  .sort > span {
+    display: none;
+  }
+  .sort select {
+    min-width: 0;
+    width: 100%;
+  }
+  .resultsHeading {
+    flex-wrap: wrap;
+  }
 }

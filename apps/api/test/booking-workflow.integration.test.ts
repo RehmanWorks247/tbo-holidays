@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { adminOperationsResponseSchema } from '@hotel/contracts';
 import { ConfigService } from '@nestjs/config';
@@ -144,7 +144,7 @@ async function createReadyBooking(concurrentCheckout = false) {
 
 describe('transactional booking workflow with PostgreSQL', () => {
   it.skipIf(!process.env.PAYPAL_SIMULATION_URL)(
-    'captures PayPal approval once and fulfils a paid hotel reservation',
+    'reconciles a pre-existing PayPal hotel order and fulfils it once',
     async () => {
       const origin = process.env.PAYPAL_SIMULATION_URL!;
       const realFetch = globalThis.fetch;
@@ -171,11 +171,35 @@ describe('transactional booking workflow with PostgreSQL', () => {
       });
       const provider = new PaypalPaymentProvider(config);
       const payments = new PaymentsService(database, provider, config);
-      const booking = await readyForPayment();
-      const checkout = await payments.checkout(userId, {
-        bookingId: booking.id,
-        idempotencyKey: randomUUID(),
-      });
+      // Simulate a pending order persisted when direct PayPal hotel sales were enabled.
+      async function existingPaypalOrder() {
+        const booking = await readyForPayment();
+        const paymentId = randomUUID();
+        const checkout = await provider.createPayment({
+          product: 'hotel',
+          paymentId,
+          bookingId: booking.id,
+          idempotencyKey: paymentId,
+          amount: booking.price.totalAmount,
+          currency: booking.price.currency,
+        });
+        await database.payment.create({
+          data: {
+            id: paymentId,
+            bookingId: booking.id,
+            provider: provider.name,
+            amount: booking.price.totalAmount,
+            currency: booking.price.currency,
+            providerPaymentId: checkout.providerPaymentId,
+            idempotencyKey: randomUUID(),
+            requestHash: createHash('sha256').update(booking.id).digest('hex'),
+            checkoutUrl: checkout.redirectUrl,
+            checkoutExpiresAt: checkout.expiresAt,
+          },
+        });
+        return { booking, checkout: { ...checkout, paymentId } };
+      }
+      const { booking, checkout } = await existingPaypalOrder();
       expect(new URL(checkout.redirectUrl!).origin).toBe('https://www.sandbox.paypal.com');
       const orderId = new URL(checkout.redirectUrl!).searchParams.get('token')!;
       const approve = await realFetch(origin + '/__test/approve/' + orderId, {
@@ -274,11 +298,7 @@ describe('transactional booking workflow with PostgreSQL', () => {
       expect(await provider.findRefund(refund)).toEqual(issued);
 
       // A second booking expires while the buyer is approving it at PayPal.
-      const lateBooking = await readyForPayment();
-      const late = await payments.checkout(userId, {
-        bookingId: lateBooking.id,
-        idempotencyKey: randomUUID(),
-      });
+      const { booking: lateBooking, checkout: late } = await existingPaypalOrder();
       const lateId = new URL(late.redirectUrl!).searchParams.get('token')!;
       await realFetch(origin + '/__test/approve/' + lateId, {
         method: 'POST',

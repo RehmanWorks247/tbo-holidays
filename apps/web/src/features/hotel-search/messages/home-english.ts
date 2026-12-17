@@ -10,9 +10,9 @@ export const homeEnglish = {
   hero: {
     label: 'Your next holiday',
     eyebrow: 'LESS EVERYDAY. MORE GETAWAY.',
-    title: 'Makkah to Madinah,\nand beyond.',
-    description: 'Find your hotel in the Holy Cities or plan a stay somewhere new.',
-    action: 'Find my escape',
+    title: 'Your next holiday\nstarts here',
+    description: 'From sun-soaked beaches to buzzing cities, find your perfect getaway.',
+    action: 'Explore all holidays',
     footnote: 'Good times are just around the corner.',
     imageAlt: 'Whitewashed Santorini houses overlooking the sea at sunset',
     location: 'Santorini, Greece',
@@ -54,7 +54,7 @@ export const homeEnglish = {
   destinations: {
     eyebrow: 'YOUR NEXT “WISH YOU WERE HERE”',
     title: 'Explore by destination',
-    description: 'Start with the Holy Cities, coastal retreats and city breaks.',
+    description: 'Discover coastlines, islands and cities around the world.',
     savedLink: 'Saved inspiration',
     savedLinkCount: 'Saved inspiration ({count})',
     categoriesLabel: 'Destination categories',
@@ -70,7 +70,7 @@ export const homeEnglish = {
     all: 'All destinations',
     beach: 'Beach escapes',
     city: 'City breaks',
-    faraway: 'Faraway favourites',
+    faraway: 'Long haul',
   },
   saved: {
     title: 'Your saved destinations',
@@ -93,7 +93,7 @@ export const homeEnglish = {
     action: 'Start exploring',
     searchQuestion: 'How do I find a hotel?',
     searchAnswer:
-      'Search a country, city or hotel name to browse places to stay. Add your dates, rooms, guests and nationality to check current availability and prices.',
+      'Search a country, city or hotel name to browse places to stay. Choose your dates and guests, then check live prices when you’re ready.',
     priceQuestion: 'When is my price confirmed?',
     priceAnswer:
       'Your room price and availability are checked again before booking. You can review the current total and the room’s cancellation conditions before proceeding.',

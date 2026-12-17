@@ -255,6 +255,31 @@ describe('TBO Air staging adapter', () => {
       expect(JSON.stringify(audit)).not.toContain(secret);
   });
 
+  it('keeps balanced fares when a different offer falls one penny short', async () => {
+    const { service, replies } = setup();
+    const short = {
+      ...base,
+      ResultIndex: 'short',
+      Fare: { ...base.Fare, PublishedFare: 122.29 },
+    };
+    replies.Search = envelope({ Origin: 'LHR', Destination: 'DXB', Results: [[short, base]] });
+    const offers = await service.search(criteria, '192.0.2.10');
+    expect(offers).toHaveLength(1);
+    expect(offers[0]?.price).toMatchObject({ baseAmount: 10022, taxAmount: 2208, feeAmount: 1400 });
+    replies.FareQuote = envelope({
+      Results: { ...base, Fare: short.Fare },
+      IsPriceChanged: false,
+      FlightDetailChangeInfo: null,
+    });
+    await expect(service.review(offers[0]!.reference, criteria)).rejects.toMatchObject({
+      code: 'INVALID_SUPPLIER_RESPONSE',
+    });
+    replies.Search = envelope({ Origin: 'LHR', Destination: 'DXB', Results: [[short]] });
+    await expect(service.search(criteria, '192.0.2.10')).rejects.toMatchObject({
+      code: 'INVALID_SUPPLIER_RESPONSE',
+    });
+  });
+
   it('uses the original trace for rules, excludes another city airport and rejects split returns', async () => {
     const { service, replies } = setup();
     replies.Search = envelope({

@@ -1,0 +1,61 @@
+/* This generated document is served outside the Next.js layout. */
+@font-face {
+  font-family: 'Source Sans 3';
+  src: url('/fonts/sourcesans3-v20-normal-latin.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url('/fonts/bricolage-grotesque-v9-latin.woff2') format('woff2');
+  font-weight: 400 750;
+  font-display: swap;
+}
+body {
+  margin: 0;
+  background: light-dark(#fff, #0d1829);
+  color: light-dark(#11243e, #f5f9ff);
+  font:
+    1rem/1.6 'Source Sans 3',
+    system-ui,
+    sans-serif;
+}
+header {
+  background: #2466c8;
+}
+header a,
+main {
+  display: block;
+  width: min(100% - 2rem, clamp(1200px, 80vw, 1440px));
+  margin-inline: auto;
+}
+header img {
+  display: block;
+  padding: 0.4rem 0;
+  width: 6.5rem;
+  height: auto;
+  filter: brightness(0) invert(1);
+}
+main {
+  padding-block: 1rem 4rem;
+}
+h1,
+h2 {
+  font:
+    750 1.6rem/1.15 'Bricolage Grotesque',
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+h1 {
+  font-size: clamp(2rem, 4vw, 3rem);
+}
+a {
+  color: light-dark(#155dc2, #8bc7ff);
+}
+li {
+  padding: 0.45rem 0;
+  overflow-wrap: anywhere;
+}
+ul {
+  padding-inline-start: 1.3rem;
+}

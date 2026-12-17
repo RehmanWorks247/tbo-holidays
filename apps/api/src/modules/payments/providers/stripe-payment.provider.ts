@@ -91,7 +91,8 @@ export class StripePaymentProvider implements PaymentProvider {
       const enabled = this.config.get('STRIPE_PAYMENT_METHODS', { infer: true }).split(',');
       const available = methods.filter(
         (method) =>
-          enabled.includes(method.id) && (method.id === 'card' || flexibleCurrencies.has(currency)),
+          enabled.includes(method.id) &&
+          (method.id === 'card' || (product !== 'hotel' && flexibleCurrencies.has(currency))),
       );
       return {
         provider: 'stripe',
@@ -141,6 +142,9 @@ export class StripePaymentProvider implements PaymentProvider {
               metadata,
             },
             allowed_payment_method_types: eligible.methods.map((method) => method.id),
+            ...((input.product ?? 'hotel') === 'hotel'
+              ? { billing_address_collection: 'required' as const }
+              : {}),
             success_url:
               input.product === 'package' ? bookingUrl : `${bookingUrl}?payment=returned`,
             cancel_url: bookingUrl,
@@ -242,11 +246,9 @@ export class StripePaymentProvider implements PaymentProvider {
     return {
       id: event.id,
       paymentId: session.metadata.paymentId,
+      bookingId: session.metadata.bookingId,
       ...(session.metadata.merchantAccountId
-        ? {
-            bookingId: session.metadata.bookingId,
-            merchantAccountId: session.metadata.merchantAccountId,
-          }
+        ? { merchantAccountId: session.metadata.merchantAccountId }
         : {}),
       providerPaymentId: session.id,
       amount: session.amount_total,
@@ -296,6 +298,7 @@ export class StripePaymentProvider implements PaymentProvider {
   async findPayment(input: { paymentId: string; createdAt: Date }): Promise<PaymentLookup | null> {
     return this.remote(async () => {
       let startingAfter: string | undefined;
+      let found: PaymentLookup | null = null;
       for (let page = 0; page < 20; page++) {
         const list = await this.stripe().checkout.sessions.list({
           limit: 100,
@@ -308,14 +311,16 @@ export class StripePaymentProvider implements PaymentProvider {
         const matches = list.data.filter(
           (session) => session.metadata?.paymentId === input.paymentId,
         );
-        if (matches.length > 1)
+        if (matches.length > 1 || (matches.length && found))
           throw new DomainError(
             'PAYMENT_LOOKUP_AMBIGUOUS',
             'Payment requires operator review.',
             503,
           );
-        if (matches[0]) return this.toLookup(this.parseSession(matches[0]));
-        if (!list.has_more) return null;
+        // A lost creation reply can only be recovered from a unique session
+        // across the entire bounded lookup window, including later pages.
+        if (matches[0]) found = this.toLookup(this.parseSession(matches[0]));
+        if (!list.has_more) return found;
         startingAfter = list.data.at(-1)?.id;
         if (!startingAfter) break;
       }
@@ -380,18 +385,23 @@ export class StripePaymentProvider implements PaymentProvider {
   }
 
   private async refundTarget(input: RefundInput): Promise<string> {
+    const original = input.originalBooking ?? input.originalPackage;
+    const bookingId = input.originalBooking?.bookingId ?? input.originalPackage?.offerId;
     const session = this.parseSession(
       await this.stripe().checkout.sessions.retrieve(input.providerPaymentId),
     );
     if (
+      !original ||
+      (input.originalBooking && input.originalPackage) ||
       session.id !== input.providerPaymentId ||
-      (input.originalPackage &&
-        (session.metadata.paymentId !== input.originalPackage.paymentId ||
-          session.metadata.bookingId !== input.originalPackage.offerId ||
-          session.metadata.merchantAccountId !== input.originalPackage.merchantAccountId ||
-          session.amount_total !== input.originalPackage.grossAmount)) ||
+      session.metadata.paymentId !== original.paymentId ||
+      session.metadata.bookingId !== bookingId ||
+      session.metadata.merchantAccountId !== input.originalPackage?.merchantAccountId ||
+      session.amount_total !== original.grossAmount ||
       session.payment_status !== 'paid' ||
       session.currency.toUpperCase() !== input.currency ||
+      !Number.isSafeInteger(input.amount) ||
+      input.amount <= 0 ||
       input.amount > session.amount_total ||
       !session.payment_intent
     )
@@ -452,7 +462,6 @@ export class StripePaymentProvider implements PaymentProvider {
     const url = session.url ? URL.parse(session.url) : null;
     const expiresAt = new Date(session.expires_at * 1000);
     const openCheckout =
-      session.metadata.merchantAccountId &&
       session.status === 'open' &&
       session.payment_status === 'unpaid' &&
       url?.origin === 'https://checkout.stripe.com' &&
@@ -464,11 +473,9 @@ export class StripePaymentProvider implements PaymentProvider {
     return {
       providerPaymentId: session.id,
       paymentId: session.metadata.paymentId,
+      bookingId: session.metadata.bookingId,
       ...(session.metadata.merchantAccountId
-        ? {
-            bookingId: session.metadata.bookingId,
-            merchantAccountId: session.metadata.merchantAccountId,
-          }
+        ? { merchantAccountId: session.metadata.merchantAccountId }
         : {}),
       ...(openCheckout ? { openCheckout } : {}),
       amount: session.amount_total,

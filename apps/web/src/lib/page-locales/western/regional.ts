@@ -50,8 +50,7 @@ export const spanishArgentinaPage: PageMessages = {
       ...spanishPage.home.help,
       title: '¿Todo listo para tu próxima estadía?',
       action: 'Empezá a explorar',
-      searchAnswer:
-        'Ingresá un código de destino, las fechas de entrada y salida y los huéspedes. Indicá la nacionalidad del huésped principal en el panel de huéspedes, elegí la moneda en el encabezado y seleccioná Buscar.',
+      searchAnswer: 'Elegí el destino, las fechas y los huéspedes y buscá hoteles.',
       priceAnswer:
         'El precio y la disponibilidad se vuelven a comprobar antes de reservar. Podés revisar el total actualizado y las condiciones de cancelación antes de continuar.',
       roomsAnswer:
@@ -120,7 +119,6 @@ export const spanishArgentinaPage: PageMessages = {
     lastName: 'Apellido',
     nameError: 'Ingresá un nombre de entre 1 y 100 caracteres.',
     phoneError: 'Ingresá un teléfono de entre 5 y 30 caracteres.',
-    nationalityError: 'Ingresá un código de país de dos letras.',
   },
   app: {
     ...spanishPage.app,
@@ -169,8 +167,7 @@ export const spanishMexicoPage: PageMessages = {
     ...spanishPage.home,
     help: {
       ...spanishPage.home.help,
-      searchAnswer:
-        'Ingresa un código de destino, las fechas de entrada y salida y los huéspedes. Indica la nacionalidad del huésped principal en el panel de huéspedes, elige la moneda en el encabezado y selecciona Buscar.',
+      searchAnswer: 'Elige el destino, las fechas y los huéspedes y busca hoteles.',
       roomsAnswer:
         'Puedes buscar hasta cuatro habitaciones. Agrega los adultos, niños y sus edades en cada habitación para incluir a todos los viajeros.',
     },
@@ -192,7 +189,6 @@ export const spanishMexicoPage: PageMessages = {
     lastName: 'Apellido',
     nameError: 'Ingresa un nombre de entre 1 y 100 caracteres.',
     phoneError: 'Ingresa un teléfono de entre 5 y 30 caracteres.',
-    nationalityError: 'Ingresa un código de país de dos letras.',
   },
   app: {
     ...spanishPage.app,
@@ -277,8 +273,7 @@ export const portugueseBrazilPage: PageMessages = {
       ...portuguesePage.home.help,
       title: 'Tudo pronto para sua próxima hospedagem?',
       description: 'Respostas a algumas das suas dúvidas.',
-      searchAnswer:
-        'Digite um código de destino, as datas de entrada e saída e os hóspedes. Defina a nacionalidade do hóspede principal no painel de hóspedes, escolha a moeda no cabeçalho e selecione Buscar.',
+      searchAnswer: 'Escolha o destino, as datas e os hóspedes e busque hotéis.',
       priceAnswer:
         'O preço e a disponibilidade são verificados novamente antes de reservar. Você pode conferir o total atualizado e as condições de cancelamento antes de continuar.',
       roomsAnswer:
@@ -392,8 +387,6 @@ export const portugueseBrazilPage: PageMessages = {
     lastName: 'Sobrenome',
     nameError: 'Digite um nome entre 1 e 100 caracteres.',
     phoneError: 'Digite um telefone entre 5 e 30 caracteres.',
-    nationalityPlaceholder: 'ex.: PK',
-    nationalityError: 'Digite um código de país de duas letras.',
     saving: 'Salvando…',
     saveProfile: 'Salvar perfil',
     profileSaved: 'Perfil salvo.',

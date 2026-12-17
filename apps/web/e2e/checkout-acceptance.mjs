@@ -10,6 +10,7 @@ import { checkoutServices } from './checkout-services.mjs';
 import { createDevelopmentIdentity } from './clerk-development.mjs';
 import { verifyFlightSale } from './flight-sale-acceptance.mjs';
 import { verifyHolidayReview } from './holiday-review-acceptance.mjs';
+import { verifyHotelCancellation } from './hotel-cancellation-acceptance.mjs';
 import { verifyPackageSale } from './package-sale-acceptance.mjs';
 
 const cleanups = [];
@@ -38,7 +39,9 @@ const interrupt = async () => {
 process.once('SIGINT', interrupt);
 process.once('SIGTERM', interrupt);
 
-try {
+async function run() {
+  const hotelsOnly = process.argv.includes('--hotels');
+  if (hotelsOnly) assert.notEqual(process.env.TEST_CHECKOUT_GATEWAY, 'paypal');
   const localEnv = fileURLToPath(new URL('../.env.local', import.meta.url));
   if (existsSync(localEnv)) process.loadEnvFile(localEnv);
   if (
@@ -50,6 +53,7 @@ try {
   stage = 'starting isolated application and provider simulations';
   const services = await checkoutServices(cleanups, (name) => {
     stage = name;
+    if (hotelsOnly) console.log('Starting ' + name);
   });
   const { web, api } = services;
   const interactive = services.directPaypal && process.argv.includes('--interactive');
@@ -143,17 +147,21 @@ try {
   await page.getByRole('button', { name: arrivalLabel, exact: true }).click();
   await hotelSearch.getByRole('button', { name: /^Rooms,/ }).click();
   await page.getByRole('button', { name: 'Remove an adult from room 1' }).click();
-  await page.getByLabel('Guest nationality').fill('GB');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
-  await hotelSearch.getByRole('button', { name: 'Search hotels' }).click();
+  const [availability] = await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/hotels/search')),
+    hotelSearch.getByRole('button', { name: 'Search hotels' }).click(),
+  ]);
+  assert.equal(new URL(availability.url()).searchParams.get('nationality'), 'GB');
   await page.waitForURL((url) => url.pathname === '/hotels');
-  const search = new URL(page.url()).searchParams;
+  const searchUrl = new URL(page.url());
+  const search = searchUrl.searchParams;
   assert.equal(search.get('checkIn'), arrival.toISOString().slice(0, 10));
   assert.equal(
     search.get('checkOut'),
     new Date(arrival.getTime() + 2 * 86_400_000).toISOString().slice(0, 10),
   );
-  assert.equal(search.get('nationality'), 'GB');
+  assert.equal(search.has('nationality'), false);
   assert.deepEqual(JSON.parse(search.get('rooms')), [{ adults: 1, childrenAges: [] }]);
   await page.getByRole('link', { name: 'Fixture Courtyard', exact: true }).click();
   await page
@@ -183,153 +191,235 @@ try {
   await page.getByRole('button', { name: 'Save profile', exact: true }).click();
   assert.equal((await profileSaved).status(), 200);
 
-  stage = 'supplier precheck and terms acceptance';
-  const checked = page.waitForResponse(
-    (response) =>
-      response.url() === api + '/hotels/recheck' && response.request().method() === 'POST',
-  );
-  await page.goto(reviewUrl, { waitUntil: 'domcontentloaded' });
-  assert.equal((await checked).status(), 201);
-  await expect(page.getByText('Fixture city tax', { exact: false })).toBeVisible();
-  const accept = page.getByRole('button', { name: 'Accept price and continue' });
-  await expect(accept).toBeDisabled();
-  await page.getByRole('checkbox', { name: /I have reviewed/ }).check();
-  await accept.click();
-
-  stage = 'guest form and hosted checkout redirect';
-  const form = page.getByRole('form', { name: 'Guest details' });
-  await form.waitFor();
-  const checkoutUrl = page.url();
-  const contactEmail = 'checkout-traveller@example.test';
-  await form.getByLabel('Contact email').fill(contactEmail);
-  await form.getByRole('button', { name: 'Use my saved details' }).click();
-  await expect(form.getByLabel('Contact phone')).toHaveValue(testPhone);
-  await expect(form.getByLabel('First name')).toHaveValue('Checkout');
-  await expect(form.getByLabel('Last name')).toHaveValue('Traveller');
-  await expect(form.getByLabel('Contact email')).toHaveValue(contactEmail);
-  await form.getByLabel('Title', { exact: true }).selectOption('Ms');
-  const payment = page.waitForResponse(
-    (response) =>
-      response.url() === api + '/payments/checkout' && response.request().method() === 'POST',
-  );
-  await form.getByRole('button', { name: 'Save guests and continue to payment' }).click();
-  await page.getByRole('button', { name: 'Continue payment with saved guest details' }).click();
-  assert.equal((await payment).status(), 201);
-  await page.waitForURL((url) => url.origin === hostedOrigin);
-  await page.getByRole('heading', { name: 'Simulated hosted checkout' }).waitFor();
-  await expect(page.getByRole('button', { name: 'Pay test £120.00' })).toBeVisible();
-  console.log(
-    'PASS supplier-checked room, accepted terms, saved profile on checkout, hosted checkout redirect',
-  );
-
-  const sessionId = hostedId(new URL(page.url()));
-  stage = 'resuming the original payment with locked guest details';
-  await page.goto(checkoutUrl, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Continue payment with saved guest details' }).waitFor();
-  await expect(form).toHaveCount(0);
-  await page.getByRole('button', { name: 'Continue payment with saved guest details' }).click();
-  await page.waitForURL((url) => url.origin === hostedOrigin);
-  assert.equal(hostedId(new URL(page.url())), sessionId);
-  await expect(page.getByRole('button', { name: 'Pay test £120.00' })).toBeVisible();
-  console.log('PASS resumed the original unpaid hosted checkout with locked guest details');
-
-  stage = 'verified payment callback, BullMQ fulfillment and trip return';
-  await page.getByRole('button', { name: 'Pay test £120.00' }).click();
-  await page.waitForURL(
-    (url) =>
-      url.origin === web &&
-      url.pathname.startsWith('/booking/') &&
-      url.searchParams.get('payment') === 'returned',
-  );
-  const finishUrl = page.url();
-  await expect(page.getByText('Test payment received', { exact: true }).first()).toBeVisible({
-    timeout: 45000,
-  });
-  await expect(page.getByText('Booking confirmed', { exact: true })).toBeVisible({
-    timeout: 45000,
-  });
-  await expect(page.getByText('Confirmation reference:', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Download hotel voucher' })).toBeVisible();
-  const ref = new URL(finishUrl).pathname.split('/').at(-1);
-  const bookingUrl = web + '/booking/' + ref;
-  await expect(page.getByRole('link', { name: 'Email the travel team' })).toHaveAttribute(
-    'href',
-    'mailto:travel-team@example.test?subject=' + encodeURIComponent('Hotel booking ' + ref),
-  );
-  console.log(
-    'PASS verified test payment notification, isolated queue worker, TBO confirmation and returned trip status',
-  );
-  stage = 'customer voucher, receipt, My trips and booking emails';
-  const evidence = fileURLToPath(
-    new URL('../../../test-results/booking-acceptance/', import.meta.url),
-  );
-  await mkdir(evidence, { recursive: true });
-  for (const [type, button, title] of [
-    ['receipt', 'Download payment receipt', 'Payment receipt'],
-    ['voucher', 'Download hotel voucher', 'Hotel booking confirmation'],
-  ]) {
-    const downloaded = page.waitForEvent('download');
-    await page.getByRole('button', { name: button }).click();
-    const document = await downloaded;
-    assert.equal(document.suggestedFilename(), type + '-' + ref + '.html');
-    const content = await readFile(await document.path(), 'utf8');
-    for (const detail of [
-      title,
-      ref,
-      'Fixture Courtyard',
-      'Checkout Traveller',
-      search.get('checkIn') + ' to ' + search.get('checkOut'),
-      'BOOKING_CONFIRMED',
-      'PAYMENT_SUCCEEDED',
-      '£120.00',
-      'Fixture city tax',
-      'TBO staging',
-    ]) {
-      assert.ok(content.includes(detail), 'Missing customer document detail: ' + detail);
+  let operator;
+  const modes = hotelsOnly ? ['Limit', 'SavedCard', 'NewCard'] : ['Limit'];
+  let ref;
+  for (const [index, mode] of modes.entries()) {
+    if (hotelsOnly) console.log('Testing TBO Hotel ' + mode);
+    services.selectHotelFunding(mode);
+    stage = 'supplier precheck and terms acceptance';
+    const checked = page.waitForResponse(
+      (response) =>
+        response.url() === api + '/hotels/recheck' && response.request().method() === 'POST',
+    );
+    if (index === 0) {
+      await page.goto(reviewUrl, { waitUntil: 'domcontentloaded' });
+    } else {
+      // Obtain a fresh rate for each booking so no supplier token can be reused.
+      search.set(
+        'checkIn',
+        new Date(arrival.getTime() + index * 5 * 86_400_000).toISOString().slice(0, 10),
+      );
+      search.set(
+        'checkOut',
+        new Date(arrival.getTime() + (index * 5 + 2) * 86_400_000).toISOString().slice(0, 10),
+      );
+      await page.goto(searchUrl.href, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('link', { name: 'Fixture Courtyard', exact: true }).click();
+      await page
+        .getByRole('region', { name: 'Choose room and board basis' })
+        .getByRole('link', { name: /^Continue with / })
+        .first()
+        .click();
     }
-    await document.saveAs(join(evidence, 'hotel-' + type + '.html'));
+    assert.equal((await checked).status(), 201);
+    await expect(page.getByText('Fixture city tax', { exact: false })).toBeVisible();
+    const accept = page.getByRole('button', { name: 'Accept price and continue' });
+    await expect(accept).toBeDisabled();
+    await page.getByRole('checkbox', { name: /I have reviewed/ }).check();
+    await accept.click();
+
+    stage = 'guest form and hosted checkout redirect';
+    const form = page.getByRole('form', { name: 'Guest details' });
+    await form.waitFor();
+    const checkoutUrl = page.url();
+    const contactEmail = 'checkout-traveller@example.test';
+    await form.getByLabel('Email address').fill(contactEmail);
+    await form.getByRole('button', { name: 'Use my saved details' }).click();
+    await expect(form.getByLabel('Contact number')).toHaveValue(testPhone);
+    await expect(form.getByLabel('First name')).toHaveValue('Checkout');
+    await expect(form.getByLabel('Surname')).toHaveValue('Traveller');
+    await expect(form.getByLabel('Email address')).toHaveValue(contactEmail);
+    await form.getByLabel('Title', { exact: true }).selectOption('Ms');
+    await form.getByLabel(/Special request for the hotel/).selectOption('Quiet room');
+    await form.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect(
+      page.getByText('Quiet room (subject to availability)', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /PayPal/ })).toBeDisabled();
+    await expect(page.getByRole('radio', { name: 'Low deposit', exact: true })).toBeDisabled();
+    await expect(page.getByRole('radio', { name: 'Standard deposit', exact: true })).toBeDisabled();
+    await expect(page.getByRole('radio', { name: 'Pay in full' })).toBeChecked();
+    ref = new URL(checkoutUrl).searchParams.get('bookingId');
+    assert.ok(ref);
+    const bookingUrl = web + '/booking/' + ref;
+    const pay = page.getByRole('button', { name: 'Pay £120.00 today' });
+    if (services.directPaypal) {
+      await expect(page.getByText('Online payment is not available yet')).toBeVisible();
+      await expect(pay).toBeDisabled();
+      console.log('PASS direct PayPal hotel checkout is unavailable');
+    } else {
+      const payment = page.waitForResponse(
+        (response) =>
+          response.url() === api + '/payments/checkout' && response.request().method() === 'POST',
+      );
+      await pay.click();
+      assert.equal((await payment).status(), 201);
+      await page.waitForURL((url) => url.origin === hostedOrigin);
+      await page.getByRole('heading', { name: 'Simulated hosted checkout' }).waitFor();
+      await expect(page.getByRole('button', { name: 'Pay test £120.00' })).toBeVisible();
+      console.log(
+        'PASS supplier-checked room, accepted terms, saved profile on checkout, hosted checkout redirect',
+      );
+
+      const sessionId = hostedId(new URL(page.url()));
+      stage = 'resuming the original payment with locked guest details';
+      await page.goto(checkoutUrl, { waitUntil: 'domcontentloaded' });
+      await page.getByRole('button', { name: 'Resume Stripe Checkout' }).waitFor();
+      await expect(form).toHaveCount(0);
+      await page.getByRole('button', { name: 'Resume Stripe Checkout' }).click();
+      await page.waitForURL((url) => url.origin === hostedOrigin);
+      assert.equal(hostedId(new URL(page.url())), sessionId);
+      await expect(page.getByRole('button', { name: 'Pay test £120.00' })).toBeVisible();
+      console.log('PASS resumed the original unpaid hosted checkout with locked guest details');
+
+      stage = 'verified payment callback, BullMQ fulfillment and trip return';
+      await page.getByRole('button', { name: 'Pay test £120.00' }).click();
+      await page.waitForURL(
+        (url) =>
+          url.origin === web &&
+          url.pathname.startsWith('/booking/') &&
+          url.searchParams.get('payment') === 'returned',
+      );
+      const finishUrl = page.url();
+      await expect(page.getByText('Test payment received', { exact: true }).first()).toBeVisible({
+        timeout: 45000,
+      });
+      await expect(page.getByText('Booking confirmed', { exact: true })).toBeVisible({
+        timeout: 45000,
+      });
+      await expect(page.getByText('Confirmation reference:', { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Download hotel voucher' })).toBeVisible();
+      assert.equal(new URL(finishUrl).pathname, '/booking/' + ref);
+      await expect(page.getByRole('link', { name: 'Email the travel team' })).toHaveAttribute(
+        'href',
+        'mailto:travel-team@example.test?subject=' + encodeURIComponent('Hotel booking ' + ref),
+      );
+      console.log(
+        'PASS verified test payment notification, isolated queue worker, TBO confirmation and returned trip status',
+      );
+      stage = 'customer voucher, receipt, My trips and booking emails';
+      const evidence = fileURLToPath(
+        new URL(
+          hotelsOnly
+            ? '../../../test-results/hotel-e2e/' + mode + '/'
+            : '../../../test-results/booking-acceptance/',
+          import.meta.url,
+        ),
+      );
+      await mkdir(evidence, { recursive: true });
+      for (const [type, button, title] of [
+        ['receipt', 'Download payment receipt', 'Payment receipt'],
+        ['voucher', 'Download hotel voucher', 'Hotel booking confirmation'],
+      ]) {
+        const downloaded = page.waitForEvent('download');
+        await page.getByRole('button', { name: button }).click();
+        const document = await downloaded;
+        assert.equal(document.suggestedFilename(), type + '-' + ref + '.html');
+        const content = await readFile(await document.path(), 'utf8');
+        for (const detail of [
+          title,
+          ref,
+          'Fixture Courtyard',
+          'Checkout Traveller',
+          search.get('checkIn') + ' to ' + search.get('checkOut'),
+          'BOOKING_CONFIRMED',
+          'PAYMENT_SUCCEEDED',
+          '£120.00',
+          'Fixture city tax',
+          'TBO staging',
+        ]) {
+          assert.ok(content.includes(detail), 'Missing customer document detail: ' + detail);
+        }
+        await document.saveAs(join(evidence, 'hotel-' + type + '.html'));
+      }
+      await page
+        .getByRole('navigation', { name: 'Your account' })
+        .getByRole('link', { name: 'My trips' })
+        .click();
+      await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
+      const trip = page
+        .getByRole('article')
+        .filter({ has: page.getByRole('heading', { name: 'Fixture Courtyard' }) });
+      for (const detail of ['£120.00', 'Booking confirmed', 'Test payment received'])
+        await expect(trip).toContainText(detail);
+      await trip.getByRole('link', { name: 'View booking' }).click();
+      await expect(page).toHaveURL(bookingUrl);
+      await expect(page.getByText(contactEmail, { exact: true })).toBeVisible();
+      await expect(
+        page.getByText('Requested quiet room (subject to hotel availability)', { exact: true }),
+      ).toBeVisible();
+      // Capture the booking card without account controls or guest contact details.
+      await page
+        .getByText('Booking confirmed', { exact: true })
+        .locator('..')
+        .screenshot({
+          path: join(evidence, 'hotel-confirmation.png'),
+        });
+      const confirmation = await services.checkHotelEmails(ref, contactEmail);
+      const emailPage = await context.newPage();
+      try {
+        await emailPage.goto(confirmation.preview);
+        const link = emailPage.getByRole('link', { name: 'View your booking' });
+        await expect(link).toHaveAttribute('href', bookingUrl);
+        const destination =
+          (await link.getAttribute('target')) === '_blank'
+            ? emailPage.waitForEvent('popup')
+            : Promise.resolve(emailPage);
+        await link.click();
+        const reopened = await destination;
+        await expect(reopened).toHaveURL(bookingUrl);
+        await expect(reopened.getByText('Booking confirmed', { exact: true })).toBeVisible();
+        if (reopened !== emailPage) await reopened.close();
+      } finally {
+        await emailPage.close();
+      }
+      console.log(
+        'PASS customer receipt and voucher, confirmed £120.00 trip and confirmation email link from the test inbox',
+      );
+      if (hotelsOnly) {
+        if (!operator) {
+          stage = 'staff registration and isolated admin role';
+          const staffContext = await browser.newContext({
+            locale: 'en-GB',
+            timezoneId: 'Europe/London',
+          });
+          cleanups.push(() => staffContext.close());
+          const staff = await createDevelopmentIdentity(staffContext);
+          cleanups.push(() => staff.remove());
+          operator = await staffContext.newPage();
+          operator.setDefaultTimeout(45000);
+          await operator.goto(web + '/account');
+          await operator.waitForURL((url) => url.pathname === '/sign-in');
+          await staff.registerFromSignIn(operator, '/account');
+          await operator.locator('#profile-first').waitFor();
+          const staffId = await staff.findClerkId();
+          assert.ok(staffId && staffId !== clerkId);
+          await services.provisionOperator(staffId);
+        }
+        stage = 'customer and operator cancellation and refund';
+        await verifyHotelCancellation({ page, operator, web, api, ref, evidence });
+        stage = 'cancellation and refund emails, database totals and supplier dispatch count';
+        await services.verifyRefundedHotel(ref, contactEmail, mode);
+        console.log(
+          'PASS ' +
+            mode +
+            ' · one £120 payment, one £110 supplier booking, one cancellation, £20 penalty, £100 refund, four email deliveries',
+        );
+      }
+    }
   }
-  await page
-    .getByRole('navigation', { name: 'Your account' })
-    .getByRole('link', { name: 'My trips' })
-    .click();
-  await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
-  const trip = page
-    .getByRole('article')
-    .filter({ has: page.getByRole('heading', { name: 'Fixture Courtyard' }) });
-  for (const detail of ['£120.00', 'Booking confirmed', 'Test payment received'])
-    await expect(trip).toContainText(detail);
-  await trip.getByRole('link', { name: 'View booking' }).click();
-  await expect(page).toHaveURL(bookingUrl);
-  await expect(page.getByText(contactEmail, { exact: true })).toBeVisible();
-  // Capture the booking card without account controls or guest contact details.
-  await page
-    .getByText('Booking confirmed', { exact: true })
-    .locator('..')
-    .screenshot({
-      path: join(evidence, 'hotel-confirmation.png'),
-    });
-  const confirmation = await services.checkHotelEmails(ref, contactEmail);
-  const emailPage = await context.newPage();
-  try {
-    await emailPage.goto(confirmation.preview);
-    const link = emailPage.getByRole('link', { name: 'View your booking' });
-    await expect(link).toHaveAttribute('href', bookingUrl);
-    const destination =
-      (await link.getAttribute('target')) === '_blank'
-        ? emailPage.waitForEvent('popup')
-        : Promise.resolve(emailPage);
-    await link.click();
-    const reopened = await destination;
-    await expect(reopened).toHaveURL(bookingUrl);
-    await expect(reopened.getByText('Booking confirmed', { exact: true })).toBeVisible();
-    if (reopened !== emailPage) await reopened.close();
-  } finally {
-    await emailPage.close();
-  }
-  console.log(
-    'PASS customer receipt and voucher, confirmed £120.00 trip and confirmation email link from the test inbox',
-  );
+  if (hotelsOnly) return;
   await verifyFlightSale({
     page,
     web,
@@ -373,10 +463,10 @@ try {
     );
     assert.ok(found);
     console.log(
-      'PASS staff dashboard loaded the confirmed hotel and fulfilment operations; customer role restricted',
+      'PASS staff dashboard loaded the hotel booking and fulfilment operations; customer role restricted',
     );
     if (interactive) {
-      await page.goto(bookingUrl);
+      await page.goto(web + '/booking/' + ref);
       await page.bringToFront();
       console.log(
         'Interactive PayPal demo ready. Use the traveller window for checkout and the staff window for operations. Close the test browser to finish.',
@@ -406,10 +496,13 @@ try {
         stage = name;
       },
     });
+}
+try {
+  await run();
 } catch (error) {
   // Only allowlisted step names and booleans can appear in diagnostics.
   const location =
-    /(checkout|holiday-review|package-sale|flight-sale)-acceptance\.mjs:(\d+):\d+/.exec(
+    /(checkout|holiday-review|package-sale|flight-sale|hotel-cancellation)-acceptance\.mjs:(\d+):\d+/.exec(
       error?.stack ?? '',
     );
   if (location) console.error(location[1] + ' browser assertion at line ' + location[2]);

@@ -96,8 +96,7 @@ export const portuguesePage: PageMessages = {
       description: 'Respostas a algumas das suas dúvidas.',
       action: 'Começar a explorar',
       searchQuestion: 'Como encontro um hotel?',
-      searchAnswer:
-        'Introduza um código de destino, as datas de entrada e saída e os hóspedes. Defina a nacionalidade do hóspede principal no painel de hóspedes, escolha a moeda no cabeçalho e selecione Pesquisar.',
+      searchAnswer: 'Escolha o destino, as datas e os hóspedes e pesquise hotéis.',
       priceQuestion: 'Quando é confirmado o preço?',
       priceAnswer:
         'O preço e a disponibilidade são verificados novamente antes de reservar. Pode rever o total atualizado e as condições de cancelamento antes de continuar.',
@@ -306,9 +305,6 @@ export const portuguesePage: PageMessages = {
     nameError: 'Introduza um nome entre 1 e 100 caracteres.',
     optionalPhone: 'Telefone (opcional)',
     phoneError: 'Introduza um telefone entre 5 e 30 caracteres.',
-    optionalNationality: 'Nacionalidade (opcional, código de 2 letras)',
-    nationalityPlaceholder: 'por ex. PK',
-    nationalityError: 'Introduza um código de país de duas letras.',
     saving: 'A guardar…',
     saveProfile: 'Guardar perfil',
     profileSaved: 'Perfil guardado.',

@@ -1,4 +1,5 @@
 import type { HotelPreviewStay, HotelSearchResult, MockHotelSearchRequest } from '@hotel/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
@@ -29,14 +30,20 @@ const result: HotelSearchResult = {
 const previewStay: HotelPreviewStay = {
   checkIn: '2030-07-01',
   checkOut: '2030-07-08',
-  nationality: 'GB',
   currency: 'GBP',
   rooms: [{ adults: 3, childrenAges: [8] }],
 };
-const render = (search: MockHotelSearchRequest, preview?: HotelPreviewStay, inventory = result) =>
+const render = (
+  search: MockHotelSearchRequest,
+  preview?: HotelPreviewStay,
+  inventory = result,
+  client = new QueryClient(),
+) =>
   renderToStaticMarkup(
     <SitePreferencesProvider initialLocale="en-GB">
-      <HotelCard result={inventory} search={search} previewStay={preview} />
+      <QueryClientProvider client={client}>
+        <HotelCard result={inventory} search={search} previewStay={preview} />
+      </QueryClientProvider>
     </SitePreferencesProvider>,
   );
 
@@ -53,7 +60,47 @@ describe('hotel card sample stays', () => {
     expect(html).not.toContain('Price confirmed at recheck');
     expect(html).not.toContain('110.00');
     expect(html).not.toContain('Sample');
+    expect(html).not.toContain('See all photos');
   });
+  it('uses cached detail photos only for the matching live hotel and preserves catalogue photos', () => {
+    const client = new QueryClient();
+    const hotel = { ...result.hotel, id: '101', source: 'live' as const };
+    const search = { currency: 'GBP' as const };
+    client.setQueryData(['hotel', hotel.id], {
+      ...hotel,
+      images: ['https://example.com/terrace.jpg'],
+    });
+    const card = render(search, undefined, { hotel, rates: [] }, client);
+    expect(card).toContain('https://example.com/terrace.jpg');
+    expect(card).toContain('See all photos of Palm House');
+    expect(card).not.toContain('Loading hotel photos');
+    const existing = render(
+      search,
+      undefined,
+      { hotel: { ...hotel, images: ['https://example.com/garden.jpg'] }, rates: [] },
+      client,
+    );
+    expect(existing).toContain('https://example.com/garden.jpg');
+    expect(existing).not.toContain('terrace.jpg');
+    client.setQueryData(['hotel', hotel.id], {
+      ...hotel,
+      id: '102',
+      images: ['https://example.com/other.jpg'],
+    });
+    expect(render(search, undefined, { hotel, rates: [] }, client)).not.toContain('other.jpg');
+  });
+
+  it('shows a supplied average beside the group price without calculating one from the total', () => {
+    const html = render({ currency: 'GBP' }, previewStay, {
+      ...result,
+      rates: [{ ...result.rates[0]!, averagePerTraveller: 2761 }],
+    });
+    expect(html).toContain('Sample stay from');
+    expect(html).toContain('£110.00');
+    expect(html).toContain('£27.61 per person on average');
+    expect(render({ currency: 'GBP' }, previewStay)).not.toContain('per person on average');
+  });
+
   it('shows backend sample dates and guests without adding them to the details URL', () => {
     const html = render({ currency: 'GBP', filters: { starRatings: [5] } }, previewStay);
     expect(html).toContain('Sample stay: 1 Jul 2030');
@@ -109,6 +156,7 @@ describe('hotel card sample stays', () => {
     expect(html).toContain('10 Jun 2030');
     expect(html).toContain('2 nights');
     expect(html).toContain('2 guests');
+    expect(html).not.toContain('nationality=');
     expect(html).not.toContain('Sample stay');
     expect(html).not.toContain('1 Jul 2030');
   });

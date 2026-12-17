@@ -13,8 +13,13 @@ import CheckoutPage from '@/app/(protected)/checkout/page';
 import { publicEnvironment } from '@/config/env';
 import { HolidayDeal } from '@/features/holidays/holiday-deal';
 import { HotelCard } from '@/features/hotel-search/components/hotel-card';
+import {
+  LeadGuestProvider,
+  VisitorCountryProvider,
+} from '@/features/hotel-search/queries/lead-guest';
 import { hotelSearchHref, parseHotelSearch } from '@/features/hotel-search/utils/search-params';
 import { SitePreferencesProvider } from '@/providers/site-preferences-provider';
+import { ApiError } from '@/services/api/api-client';
 
 import { HotelDetails } from './hotel-details';
 
@@ -85,11 +90,15 @@ const result: HotelSearchResult = {
     },
   ],
 };
-const render = (node: ReactNode, client = new QueryClient()) => {
+const render = (node: ReactNode, client = new QueryClient(), country = 'GB') => {
   client.setQueryData(['hotel', hotel.id], state.hotel);
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
-      <SitePreferencesProvider initialLocale="en-GB">{node}</SitePreferencesProvider>
+      <SitePreferencesProvider initialLocale="en-GB">
+        <VisitorCountryProvider country={country}>
+          <LeadGuestProvider>{node}</LeadGuestProvider>
+        </VisitorCountryProvider>
+      </SitePreferencesProvider>
     </QueryClientProvider>,
   );
 };
@@ -112,6 +121,43 @@ beforeEach(() => {
 });
 
 describe('live hotel customer navigation', () => {
+  it.each([
+    ['INVALID_SUPPLIER_RESPONSE', 502, false],
+    ['API_UNAVAILABLE', 503, false],
+    ['HOTEL_NOT_AVAILABLE', 404, true],
+    ['REQUEST_FAILED', 404, true],
+  ] as const)(
+    'recovers from %s on either detail page without booking warnings',
+    async (code, status, missing) => {
+      state.hotel = undefined;
+      const client = new QueryClient({ defaultOptions: { queries: { retryOnMount: false } } });
+      await client.prefetchQuery({
+        queryKey: ['hotel', hotel.id],
+        queryFn: () =>
+          Promise.reject(new ApiError(code, 'Internal detail', status, 'internal-ref')),
+        retry: false,
+      });
+      const search = 'departureAirports=LON&nights=7&rooms=2&flexibility=0&sort=POPULAR';
+      state.params = new URLSearchParams(search + '&dealRoom=old');
+      const deal = render(<HolidayDeal hotelId={hotel.id} today="2029-06-01" />, client);
+      state.params = new URLSearchParams({ fromHolidays: state.params.toString() });
+      const details = render(<HotelDetails hotelId={hotel.id} />, client);
+      for (const html of [deal, details]) {
+        expect(html).toContain(
+          missing ? 'This hotel is no longer available' : 'We can’t load this hotel right now',
+        );
+        expect(html.includes('Try again')).toBe(!missing);
+        expect(html).not.toMatch(/internal-ref|Internal detail|booking or payment|Reference:/);
+        expect(links(html)).toEqual(['/holidays?' + search]);
+      }
+      state.params = new URLSearchParams('destination=Dubai&page=3&board=Breakfast');
+      expect(links(render(<HotelDetails hotelId={hotel.id} />, client))).toEqual([
+        '/hotels?destination=Dubai&page=3',
+      ]);
+      expect(state.request).toBeUndefined();
+    },
+  );
+
   it('displays staging rates and blocks both room checkout links and saved rate URLs', async () => {
     publicEnvironment.hotelSupplierEnvironment = 'staging';
     state.params = new URL(hotelSearchHref(stay), 'https://hotel.test').searchParams;
@@ -165,7 +211,10 @@ describe('live hotel customer navigation', () => {
     });
     const backLink = links(render(page)).find((href) => href.startsWith('/hotels/'))!;
     expect(backLink).toBe(hotelLink);
-    expect(parseHotelSearch(new URL(backLink, 'https://hotel.test').searchParams)).toEqual(stay);
+    const params = new URL(backLink, 'https://hotel.test').searchParams;
+    expect(params.has('nationality')).toBe(false);
+    expect(parseHotelSearch(params, 'mock')).toEqual({ ...stay, nationality: undefined });
+    expect(state.request?.nationality).toBe(stay.nationality);
     expect(checkoutLink).not.toContain('/preview/');
   });
 
@@ -179,7 +228,6 @@ describe('live hotel customer navigation', () => {
     });
     state.params = new URLSearchParams({
       currency: 'EUR',
-      nationality: 'FR',
       board: 'Half board',
       checkIn: stay.checkIn,
       checkOut: stay.checkOut,
@@ -190,7 +238,14 @@ describe('live hotel customer navigation', () => {
       ...result,
       rates: [{ ...rate, mealType: 'Half board', price: { ...rate.price, currency: 'EUR' } }],
     };
-    const html = render(<HotelDetails hotelId={hotel.id} />);
+    const hotelClient = new QueryClient();
+    const html = render(<HotelDetails hotelId={hotel.id} />, hotelClient, 'FR');
+    expect(html).toContain('aria-label="Your hotel stay"');
+    expect(html).toContain('aria-label="Check-in date,');
+    expect(html).not.toContain('aria-label="Choose your departure date"');
+    expect(hotelClient.getQueryCache().findAll({ queryKey: ['holiday-month-rates'] })).toHaveLength(
+      0,
+    );
     expect(state.request).toMatchObject({
       hotelId: hotel.id,
       currency: 'EUR',
@@ -201,7 +256,7 @@ describe('live hotel customer navigation', () => {
       nationality: 'FR',
     });
     expect(html).toContain('€110.00 total');
-    expect(html).toContain('Rates for France guests · Change');
+    expect(html).not.toContain('name="nationality"');
     const addFlightsLink = links(html).find((href) => href.includes('dealRoom='));
     const deal = new URL(addFlightsLink!, 'https://hotel.test');
     expect(deal.pathname).toBe('/holidays/' + hotel.id);
@@ -212,12 +267,14 @@ describe('live hotel customer navigation', () => {
       departureAirports: 'ANY',
       dealBoard: 'Half board',
       dealCurrency: 'EUR',
-      dealNationality: 'FR',
       dealRoom: rate.rateId,
     });
+    expect(deal.searchParams.has('dealNationality')).toBe(false);
+    expect(deal.searchParams.has('nationality')).toBe(false);
     state.params = deal.searchParams;
+    state.params.set('dealNationality', 'US');
     const client = new QueryClient();
-    const summary = render(<HolidayDeal hotelId={hotel.id} today="2029-06-01" />, client);
+    const summary = render(<HolidayDeal hotelId={hotel.id} today="2029-06-01" />, client, 'FR');
     expect(state.request).toMatchObject({
       hotelId: hotel.id,
       currency: 'EUR',
@@ -227,6 +284,9 @@ describe('live hotel customer navigation', () => {
       rooms: stay.rooms,
     });
     expect(summary).toContain('value="' + rate.rateId + '" selected=""');
+    expect(summary).not.toContain('name="nationality"');
+    expect(summary).toContain('aria-label="Choose your departure date"');
+    expect(client.getQueryCache().findAll({ queryKey: ['holiday-month-rates'] })).toHaveLength(1);
     const fares = client.getQueryCache().findAll({ queryKey: ['flight-search'] });
     expect(fares.length).toBeGreaterThan(0);
     for (const fare of fares)

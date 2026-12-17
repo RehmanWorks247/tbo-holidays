@@ -11,6 +11,7 @@ import {
   customerSnapshotSchema,
   hotelDocumentEnvironment,
 } from '../bookings/booking-snapshots';
+import { recipientHash } from './email-preferences.service';
 import { bookingEmail, escapeHtml, type NotificationKind } from './notification-template';
 import {
   type EmailPayload,
@@ -434,18 +435,47 @@ export class NotificationsService {
     );
   }
 
-  private async deliver(
-    owner: { bookingId: string } | { flightBookingId: string } | { packageOfferId: string },
+  async deliver(
+    owner:
+      | { userId: string }
+      | { bookingId: string }
+      | { flightBookingId: string }
+      | { packageOfferId: string },
     kind: string,
     dedupeKey: string,
     payload: EmailPayload,
   ) {
+    const hash = recipientHash(payload.to[0]!);
+    const prepared = this.provider.prepare(kind, payload);
+    this.provider.assertRecipient(prepared);
     const delivery = await this.database.notificationDelivery.upsert({
       where: { dedupeKey },
-      create: { ...owner, kind, dedupeKey, payload },
+      create: { ...owner, kind, dedupeKey, payload: prepared, recipientHash: hash },
       update: {},
     });
-    if (delivery.providerMessageId) return;
+    if (delivery.providerMessageId || delivery.status === 'suppressed') return;
+    const persisted = emailPayloadSchema.parse(delivery.payload);
+    if ((delivery.recipientHash ?? recipientHash(persisted.to[0]!)) !== hash)
+      throw new DomainError('EMAIL_RECIPIENT_CHANGED', 'The original email requires review.', 409);
+    this.provider.assertRecipient(persisted);
+    const blocked = await this.database.notificationDelivery.findFirst({
+      where: {
+        status: { in: ['bounced', 'complained', 'suppressed'] },
+        OR: [
+          { recipientHash: hash },
+          // Existing deliveries predate indexed recipient hashes.
+          { recipientHash: null, payload: { path: ['to', '0'], equals: payload.to[0]! } },
+        ],
+      },
+      select: { id: true },
+    });
+    if (blocked) {
+      await this.database.notificationDelivery.updateMany({
+        where: { id: delivery.id, attemptedAt: null, providerMessageId: null },
+        data: { status: 'suppressed', lastError: 'EMAIL_RECIPIENT_SUPPRESSED' },
+      });
+      return;
+    }
     const now = new Date();
     if (delivery.attemptedAt && delivery.attemptedAt.getTime() + 23 * 60 * 60_000 <= now.getTime())
       throw new DomainError(
@@ -458,6 +488,7 @@ export class NotificationsService {
       where: {
         id: delivery.id,
         providerMessageId: null,
+        status: { not: 'suppressed' },
         attemptedAt: delivery.attemptedAt,
         OR: [{ leaseExpiresAt: null }, { leaseExpiresAt: { lte: now } }],
       },
@@ -468,28 +499,31 @@ export class NotificationsService {
     try {
       // Retry the exact persisted payload only within Resend's 24h key retention.
       const providerMessageId = await this.provider.send(
-        emailPayloadSchema.parse(delivery.payload),
-        delivery.dedupeKey,
+        persisted,
+        this.provider.simulated ? 'test:' + delivery.id : delivery.dedupeKey,
       );
       await this.database.notificationDelivery.updateMany({
         where: { id: delivery.id, leaseExpiresAt },
         data: {
           providerMessageId,
-          status: 'sent',
+          status: this.provider.simulated ? 'simulated' : 'sent',
           sentAt: new Date(),
           leaseExpiresAt: null,
           lastError: null,
         },
       });
     } catch (error) {
+      const rejected =
+        error instanceof DomainError && ['EMAIL_REJECTED', 'EMAIL_RATE_LIMIT'].includes(error.code);
       await this.database.notificationDelivery.updateMany({
         where: { id: delivery.id, leaseExpiresAt },
         data: {
-          status: 'unknown',
+          status: rejected ? 'failed' : 'unknown',
           leaseExpiresAt: null,
           lastError: error instanceof DomainError ? error.code : 'EMAIL_OUTCOME_UNKNOWN',
         },
       });
+      if (rejected) throw error;
       throw new DomainError(
         'EMAIL_OUTCOME_UNKNOWN',
         'The original email delivery is being checked.',
@@ -510,6 +544,7 @@ export class NotificationsService {
     // A webhook can race the original HTTP response. Retry until its ID is stored.
     if (!delivery)
       throw new DomainError('EMAIL_DELIVERY_PENDING', 'Email delivery is not recorded yet.', 503);
+    if (delivery.status === 'simulated') return { received: true };
     const statuses: Record<string, string> = {
       'email.sent': 'sent',
       'email.delivered': 'delivered',

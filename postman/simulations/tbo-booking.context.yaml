@@ -1,16 +1,19 @@
 source: apps/api/src/modules/tbo/API_REFERENCE.md
 verified: false
 local_evidence:
-  date: '2026-11-25'
+  date: '2026-12-12'
   adapter: apps/api/src/modules/tbo/tbo-booking.test.ts
   checks:
     - CountryList, CityList, TBOHotelCodeList and HotelDetails resolve the synthetic destination and hotel.
+    - GET /hotelcodelist returns the numeric code array without a Status field.
     - A two-room Search and PreBook preserve both room names, the GBP combination total and an AED property fee.
     - Book consumes the selected rate and verifies guest counts per room. BookingDetail and Cancel resolve its original references.
     - An unavailable hotel and an expired PreBook map to empty results and RATE_EXPIRED respectively.
     - The second fictional hotel records the reservation then returns HTTP 503. The original BookingReferenceId recovers that confirmed reservation with one Book call.
+    - A history- prefixed BookingReferenceId for that hotel simulates HTTP 504 followed by a missing reference lookup. BookingDetailsbasedondate supplies the confirmation for independent verification.
 assumptions:
   - Local fare includes tax. The real account's selling floor, included tax and supplements require sign-off.
+  - SavedCard and NewCard use one same-currency billing option with no extra charge. The mock accepts only synthetic test card markers and never persists or returns payment fields.
   - Separate BookingReferenceId is persisted before dispatch and used after a lost response.
   - Missing lookup results remain pending. Cancel confirmation and guest refunds have separate lifecycles.
 limits:

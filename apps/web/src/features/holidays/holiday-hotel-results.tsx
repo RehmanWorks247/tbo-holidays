@@ -16,17 +16,21 @@ import { useState } from 'react';
 
 import { RequestError } from '@/components/shared/request-error';
 import { Skeleton } from '@/components/ui/skeleton';
+import { shoppingPreview } from '@/config/env';
 import { HotelCard } from '@/features/hotel-search/components/hotel-card';
 import { HotelFilters } from '@/features/hotel-search/components/hotel-filters';
-import { HotelLocations } from '@/features/hotel-search/components/hotel-locations';
+import { HotelResultsMap } from '@/features/hotel-search/components/hotel-results-map';
+import { LivePriceCheck } from '@/features/hotel-search/components/live-price-check';
 import {
   SelectedHotelHeading,
   SuggestedHotels,
 } from '@/features/hotel-search/components/suggested-hotels';
+import { useLeadGuest } from '@/features/hotel-search/queries/lead-guest';
 import { useDebouncedSearch } from '@/features/hotel-search/queries/use-debounced-search';
 import { useHotelSearch } from '@/features/hotel-search/queries/use-hotel-search';
 import { useSavedHotels } from '@/features/hotel-search/queries/use-saved-hotels';
-import { hotelCatalogRequest } from '@/features/hotel-search/utils/search-params';
+import type { MapAreaResults } from '@/features/hotel-search/utils/hotel-map';
+import { hotelCatalogRequest, searchStayOnly } from '@/features/hotel-search/utils/search-params';
 import { updateShoppingUrl, useShoppingParams } from '@/lib/use-shopping-params';
 import { useSitePreferences } from '@/providers/site-preferences-provider';
 import { ApiError } from '@/services/api/api-client';
@@ -115,8 +119,8 @@ export function HolidayHotelResults({
 }) {
   const params = useShoppingParams();
   const filters = readFilters(params.get('filters'));
-  const rawNationality = params.get('nationality') ?? '';
-  const nationality = /^[A-Z]{2}$/.test(rawNationality) ? rawNationality : '';
+  const { country } = useLeadGuest();
+  const nationality = source === 'mock' ? undefined : country;
   const { currency, hotelRateCurrency, acceptHotelRateCurrency, locale } = useSitePreferences();
   const saved = useSavedHotels();
   const [openFilters, setOpenFilters] = useState(false);
@@ -141,6 +145,9 @@ export function HolidayHotelResults({
   const exactStay = Boolean(draft.destination && checkIn && checkOut);
   const unlisted = !draft.hotelId && Boolean(draft.hotelName);
   const priced = !unlisted && (isMock || (exactStay && Boolean(nationality)));
+  const catalogPrices = !priced && Boolean(checkIn && checkOut);
+  const mapFilters: HotelResultsFilters =
+    catalogPrices && !filters.priceBasis ? { ...filters, priceBasis: 'per-traveller' } : filters;
   const search: MockHotelSearchRequest = {
     destination: draft.destination || undefined,
     hotelId: draft.hotelId,
@@ -155,12 +162,17 @@ export function HolidayHotelResults({
     pageSize: 20,
   };
   const debounced = useDebouncedSearch(search, 'mock');
-  const availability = useHotelSearch(priced && !debounced.settling ? debounced.request : null);
+  // Keep the backend facets in place while a filter changes, only for the same stay.
+  const sameStay =
+    !debounced.settling ||
+    (debounced.request &&
+      JSON.stringify(searchStayOnly(search)) === JSON.stringify(searchStayOnly(debounced.request)));
+  const availability = useHotelSearch(priced && sameStay ? debounced.request : null);
   const catalogRequest = hotelCatalogRequest(debounced.request ?? search);
   const catalog = useQuery({
     queryKey: ['hotel-catalog', catalogRequest],
     queryFn: ({ signal }) => hotelsApi.catalog(catalogRequest, signal),
-    enabled: !priced && !draft.hotelId && !draft.hotelName,
+    enabled: !exactStay && !priced && !draft.hotelId && !draft.hotelName,
     staleTime: 30_000,
     retry: false,
     refetchInterval: (q) => (q.state.data?.syncing && !q.state.error ? 2500 : false),
@@ -169,7 +181,7 @@ export function HolidayHotelResults({
   const exact = useQuery({
     queryKey: ['hotel', draft.hotelId],
     queryFn: ({ signal }) => hotelsApi.details(draft.hotelId!, signal),
-    enabled: !priced && Boolean(draft.hotelId),
+    enabled: !exactStay && !priced && Boolean(draft.hotelId),
     staleTime: 60_000,
     retry: false,
   });
@@ -202,7 +214,6 @@ export function HolidayHotelResults({
     next: {
       filters?: HotelResultsFilters;
       sort?: HolidaySort;
-      nationality?: string;
       page?: number;
     },
     replace = false,
@@ -215,11 +226,25 @@ export function HolidayHotelResults({
     const filterValue = JSON.stringify(nextFilters);
     if (filterValue !== '{}') url.searchParams.set('filters', filterValue);
     if (checkIn && checkIn !== draft.checkIn) url.searchParams.set('stayDate', checkIn);
-    const country = next.nationality ?? nationality;
-    if (country) url.searchParams.set('nationality', country);
+    if (window.location.pathname.startsWith('/holidays/maps')) url.pathname = '/holidays/maps';
     updateShoppingUrl(url.pathname + url.search, replace);
   }
-  const holidayQuery = params.toString() || holidayResultsHref(draft).split('?')[1]!;
+  const retained = new URLSearchParams(
+    params.toString() || holidayResultsHref(draft).split('?')[1]!,
+  );
+  retained.delete('nationality');
+  retained.delete('dealNationality');
+  const holidayQuery = retained.toString();
+  const selectedDeal =
+    !isMock && priced && draft.hotelId && !debounced.settling ? (
+      <Link
+        prefetch={false}
+        className="font-semibold text-link underline"
+        href={'/holidays/' + encodeURIComponent(draft.hotelId) + '?' + holidayQuery}
+      >
+        Check flights and other dates
+      </Link>
+    ) : null;
   const cityQuery = new URLSearchParams(holidayQuery);
   for (const key of [
     'hotelId',
@@ -246,12 +271,53 @@ export function HolidayHotelResults({
           checkOut,
           departureMonth: checkIn ? undefined : draft.departureMonth,
         });
+  function renderFilters(
+    idPrefix: string,
+    variant: 'list' | 'map' = 'list',
+    mapArea?: MapAreaResults,
+  ) {
+    return priced || variant === 'map' ? (
+      <HotelFilters
+        mapArea={mapArea}
+        mapPrices={catalogPrices}
+        variant={priced ? variant : 'catalog-map'}
+        idPrefix={idPrefix}
+        value={variant === 'map' ? mapFilters : filters}
+        currency={search.currency}
+        facets={availability.data?.metadata?.facets}
+        source={source}
+        allDestinations={!draft.destination}
+        sampleStay={isMock && !draft.checkIn}
+        onChange={(next) =>
+          update(
+            { filters: next },
+            next.name !== filters.name ||
+              next.maxPrice !== filters.maxPrice ||
+              next.minPrice !== filters.minPrice,
+          )
+        }
+      />
+    ) : (
+      <CatalogFilters
+        filters={filters}
+        change={(next) => update({ filters: next }, next.name !== filters.name)}
+      />
+    );
+  }
   if (unlisted)
     return (
       <div className={styles.message}>
         <h1>No listed holidays at {draft.hotelName}</h1>
-        <p>Our travel team can check this property and flights for your travel dates.</p>
-        {enquiry && <Link href={enquiry}>Enquire about this hotel</Link>}
+        <p>
+          {shoppingPreview
+            ? 'You can still include this hotel in a shared itinerary.'
+            : 'Our travel team can check this property and flights for your travel dates.'}
+        </p>
+        {enquiry && (
+          <Link href={enquiry}>
+            {shoppingPreview ? 'Plan this stay' : 'Enquire about this hotel'}
+          </Link>
+        )}
       </div>
     );
   return (
@@ -291,7 +357,22 @@ export function HolidayHotelResults({
               </select>
             </label>
           )}
-          {data && <HotelLocations hotels={data.map((item) => item.hotel)} />}
+          <HotelResultsMap
+            holidays
+            sample={isMock}
+            total={total ?? 0}
+            loading={debounced.settling || !data || query.isPlaceholderData}
+            failed={Boolean(query.error)}
+            renderAreaFilters={(_, area) => renderFilters('holiday-map', 'map', area)}
+            request={{
+              search: { ...search, filters: mapFilters },
+              results: data ?? [],
+              catalog: !priced,
+              previewStay: availability.data?.metadata?.previewStay,
+              holidayQuery,
+              sample: isMock,
+            }}
+          />
         </div>
       </div>
       <p className={styles.priceNote}>
@@ -308,63 +389,19 @@ export function HolidayHotelResults({
           id="holiday-filters"
           aria-label="Holiday filters"
         >
-          {priced ? (
-            <HotelFilters
-              idPrefix="holiday"
-              value={filters}
-              currency={search.currency}
-              facets={availability.data?.metadata?.facets}
-              source={source}
-              allDestinations={!draft.destination}
-              sampleStay={isMock && !draft.checkIn}
-              onChange={(next) =>
-                update(
-                  { filters: next },
-                  next.name !== filters.name ||
-                    next.maxPrice !== filters.maxPrice ||
-                    next.minPrice !== filters.minPrice,
-                )
-              }
-            />
-          ) : (
-            <CatalogFilters
-              filters={filters}
-              change={(next) => update({ filters: next }, next.name !== filters.name)}
-            />
-          )}
+          {renderFilters('holiday')}
         </aside>
         <div className={styles.cards}>
-          {exactStay && !isMock && !nationality && (
+          {exactStay && !unlisted && !isMock && (
             <div className={styles.context}>
-              <form
-                className={styles.inlineForm}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const value = String(
-                    new FormData(event.currentTarget).get('nationality'),
-                  ).toUpperCase();
-                  if (/^[A-Z]{2}$/.test(value)) update({ nationality: value });
-                }}
-              >
-                <label>
-                  Guest nationality (2-letter code)
-                  <input
-                    required
-                    name="nationality"
-                    pattern="[A-Za-z]{2}"
-                    maxLength={2}
-                    placeholder="e.g. GB"
-                  />
-                </label>
-                <button>Check hotel prices</button>
-              </form>
+              <LivePriceCheck current={nationality} onConfirm={() => update({ page: 1 })} />
             </div>
           )}
           {saved.error && <p role="alert">{saved.error}</p>}
           {cityHref && <SelectedHotelHeading removeHref={cityHref} />}
           {query.error && (
             <div className={styles.context}>
-              <RequestError error={query.error} />
+              <RequestError context="hotel-search" error={query.error} />
               {availableCurrency && availableCurrency !== search.currency && priced && !isMock ? (
                 <button
                   onClick={() => {
@@ -377,6 +414,7 @@ export function HolidayHotelResults({
               ) : (
                 <button onClick={() => void query.refetch()}>Try again</button>
               )}
+              {selectedDeal}
             </div>
           )}
           {!query.error && !data && (
@@ -416,11 +454,20 @@ export function HolidayHotelResults({
           {data?.length === 0 && !query.error && (
             <div className={styles.empty}>
               <SearchX size={32} />
-              <h2>No hotels match your search</h2>
+              <h2>
+                {selectedDeal && !Object.keys(filters).length
+                  ? 'No rooms available for this stay'
+                  : 'No hotels match your search'}
+              </h2>
+              {selectedDeal}
               {Object.keys(filters).length > 0 && (
                 <button onClick={() => update({ filters: {} })}>Clear filters</button>
               )}
-              {enquiry && <Link href={enquiry}>Ask about this holiday</Link>}
+              {enquiry && (
+                <Link href={enquiry}>
+                  {shoppingPreview ? 'Plan this stay' : 'Ask about this holiday'}
+                </Link>
+              )}
             </div>
           )}
           {cityHref && !debounced.settling && (

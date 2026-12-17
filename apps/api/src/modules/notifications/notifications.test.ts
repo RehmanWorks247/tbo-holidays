@@ -29,6 +29,31 @@ const realFetch = globalThis.fetch;
 afterEach(() => vi.unstubAllGlobals());
 
 describe('transactional email boundaries', () => {
+  it('redacts the entire temporary-sender payload and refuses direct customer delivery', async () => {
+    const temporary = new ResendEmailProvider(
+      new ConfigService<Environment, true>({
+        EMAIL_PROVIDER: 'resend',
+        EMAIL_FROM: 'onboarding@resend.dev',
+        RESEND_API_KEY: 're_fixture',
+      }),
+    );
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const original = {
+      ...payload,
+      from: 'onboarding@resend.dev',
+      text: 'Private stay details',
+      html: '<p>Private stay details</p>',
+    };
+    const prepared = temporary.prepare('hotel-reminder-email', original);
+    expect(prepared.to).toEqual(['delivered+best-holidays@resend.dev']);
+    expect(JSON.stringify(prepared)).not.toMatch(/Private|guest@/);
+    await expect(temporary.send(original, 'fixture')).rejects.toMatchObject({
+      code: 'EMAIL_SENDER_RESTRICTED',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('authenticates raw Svix payloads and rejects tampering and expired signatures', () => {
     const provider = new ResendEmailProvider(config);
     const raw = Buffer.from(

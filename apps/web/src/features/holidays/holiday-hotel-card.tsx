@@ -18,8 +18,9 @@ import {
 import { type ReactNode, useRef, useState } from 'react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { HotelPhoto } from '@/features/hotel-details/components/hotel-photo';
+import { HotelImage } from '@/features/hotel-search/components/hotel-image';
 import { HotelLocationMap } from '@/features/hotel-search/components/hotel-locations';
+import { usePhotoFallback } from '@/features/hotel-search/queries/use-hotel-photos';
 import { useSavedHotels } from '@/features/hotel-search/queries/use-saved-hotels';
 
 import styles from './holiday-hotel-card.module.css';
@@ -44,7 +45,7 @@ export function HolidayHotelCard({
   inlineInformation?: boolean;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
-  const [photoIndex, setPhotoIndex] = useState(0);
+  const [index, setPhotoIndex] = useState(0);
   const returnFocus = useRef<HTMLButtonElement>(null);
   const favorites = useSavedHotels();
   const saved = favorites.ids.includes(hotel.id);
@@ -61,8 +62,10 @@ export function HolidayHotelCard({
   const addressSearch = new URLSearchParams({
     query: [hotel.address, area].filter(Boolean).join(', '),
   });
-  const photos = [...new Set(hotel.images)];
-  const selectedPhoto = photos[photoIndex] ?? photos[0];
+  const { usable, loaded, reject } = usePhotoFallback();
+  const photos = usable(hotel.images);
+  const photoIndex = index < photos.length ? index : 0;
+  const selectedPhoto = photos[photoIndex];
   const score =
     hotel.reviewScore === undefined
       ? undefined
@@ -80,7 +83,10 @@ export function HolidayHotelCard({
     setPanel(next);
   }
   async function share() {
-    const url = window.location.href;
+    const shareUrl = new URL(window.location.href);
+    shareUrl.searchParams.delete('nationality');
+    shareUrl.searchParams.delete('dealNationality');
+    const url = shareUrl.href;
     try {
       await navigator.clipboard.writeText(url);
       setSharedUrl(undefined);
@@ -91,7 +97,7 @@ export function HolidayHotelCard({
     }
   }
   function changePhoto(step: number) {
-    setPhotoIndex((current) => (current + step + photos.length) % photos.length);
+    setPhotoIndex((photoIndex + step + photos.length) % photos.length);
   }
   function informationLink(
     target: 'details' | 'reviews' | 'map',
@@ -129,8 +135,10 @@ export function HolidayHotelCard({
               onClick={(event) => openPanel('gallery', event.currentTarget)}
               aria-label={`View photos of ${hotel.name}`}
             >
-              <HotelPhoto
+              <HotelImage
                 src={selectedPhoto}
+                onLoad={() => loaded(selectedPhoto)}
+                onError={() => reject(selectedPhoto)}
                 alt={mock ? 'Illustrative hotel setting' : hotel.name}
                 fill
                 priority={photoIndex === 0}
@@ -335,8 +343,10 @@ export function HolidayHotelCard({
           {panel === 'gallery' && selectedPhoto && (
             <section className={styles.gallery} aria-label="Hotel photo gallery">
               <div className={styles.galleryImage}>
-                <HotelPhoto
+                <HotelImage
                   src={selectedPhoto}
+                  onLoad={() => loaded(selectedPhoto)}
+                  onError={() => reject(selectedPhoto)}
                   alt={`${mock ? 'Illustrative hotel photo' : hotel.name} ${photoIndex + 1}`}
                   fill
                   sizes="(max-width: 800px) 95vw, 760px"

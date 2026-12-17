@@ -11,7 +11,7 @@ import { DomainError } from '../../common/errors/domain-error';
 import type { Environment } from '../../config/environment';
 import { DatabaseService } from '../../database/database.service';
 import type { SupplierRate } from '../hotels/hotel-supplier';
-import { supplierPolicySnapshot } from '../hotels/hotel-supplier';
+import { supplierFundingSchema, supplierPolicySnapshot } from '../hotels/hotel-supplier';
 import { assertMinorAmount, CurrencyService } from './currency.service';
 import { MarkupService } from './markup.service';
 
@@ -93,7 +93,12 @@ export class PricingService {
           calculatedAt: new Date().toISOString(),
         },
         policySnapshot: supplierPolicySnapshot(input.rate),
-        supplierMetadata: supplierEnvironment ? { supplierEnvironment } : {},
+        supplierMetadata: {
+          ...(supplierEnvironment ? { supplierEnvironment } : {}),
+          ...(input.rate.funding
+            ? { funding: supplierFundingSchema.parse(input.rate.funding) }
+            : {}),
+        },
         expiresAt: new Date(
           Math.min(
             Date.now() + this.config.get('QUOTE_TTL_SECONDS', { infer: true }) * 1000,

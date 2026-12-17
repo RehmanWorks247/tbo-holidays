@@ -125,6 +125,16 @@ describe('hotel tab room offers', () => {
     expect(html).not.toContain('Add flights');
     expect(html).not.toContain('£');
   });
+  it('keeps a failed availability check separate from payment and sold-out messages', () => {
+    const html = render({
+      error: new ApiError('INVALID_SUPPLIER_RESPONSE', 'Internal detail', 502, 'internal-ref'),
+    });
+    expect(html).toContain('We can’t check hotel availability right now');
+    expect(html).toContain('Try again');
+    expect(html).not.toMatch(
+      /booking or payment|internal-ref|Internal detail|No rate for this stay/,
+    );
+  });
   it('distinguishes a failed rate check from a confirmed empty response and offers the supported currency', () => {
     const html = render({
       error: new ApiError('SUPPLIER_CURRENCY_MISMATCH', 'Wrong currency', 409, 'req', 'USD'),
@@ -134,7 +144,13 @@ describe('hotel tab room offers', () => {
     expect(html).toContain('Price unavailable');
     expect(html).not.toContain('No rate for this stay');
     expect(html).not.toContain('/checkout?');
-    expect(render({ nationality: '' })).toContain('Lead guest nationality');
+    const preview = render({ nationality: '' });
+    expect(preview).not.toContain('Check room rates');
+    expect(preview).not.toContain('Search countries');
+    expect(preview).toContain('Harbour double');
+    expect(preview).not.toContain('No rate for this stay');
+    expect(preview).not.toContain('Continue with');
+    expect(preview).not.toContain('2-letter code');
     expect(render({ loading: true })).toContain('Checking room availability');
   });
 });

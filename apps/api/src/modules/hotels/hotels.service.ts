@@ -1,4 +1,5 @@
 import {
+  type HotelCatalogMapQuery,
   type HotelCatalogQuery,
   type HotelSearchSuggestionsResponse,
   type HotelSuggestionsQuery,
@@ -47,6 +48,10 @@ export class HotelsService {
 
   browseHotels(query: HotelCatalogQuery) {
     return this.requireCatalog().browseHotels(query);
+  }
+
+  browseMap(query: HotelCatalogMapQuery) {
+    return this.requireCatalog().browseMap(query);
   }
 
   getHotelDetails(hotelId: string) {

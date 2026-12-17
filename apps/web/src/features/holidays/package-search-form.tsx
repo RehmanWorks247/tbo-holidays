@@ -110,18 +110,6 @@ export function PackageSearchForm({
         additionalAirports={draft.additionalAirports}
         onChange={(airport, additionalAirports) => change({ airport, additionalAirports })}
       />
-      <PackageDeparturePicker
-        open={datesOpen}
-        onOpenChange={setDatesOpen}
-        today={today}
-        departure={draft.checkIn}
-        month={draft.departureMonth}
-        flexibility={draft.flexibility}
-        onDateChange={(date, flexibility) =>
-          change({ ...changeDeparture(draft, date), flexibility })
-        }
-        onMonthChange={(month) => change(changeDepartureMonth(draft, month))}
-      />
       <label data-field="nights" className={styles.nightsField}>
         <span className={styles.fieldLabel}>How long</span>
         <span className={styles.fieldValue}>
@@ -139,6 +127,18 @@ export function PackageSearchForm({
           </select>
         </span>
       </label>
+      <PackageDeparturePicker
+        open={datesOpen}
+        onOpenChange={setDatesOpen}
+        today={today}
+        departure={draft.checkIn}
+        month={draft.departureMonth}
+        flexibility={draft.flexibility}
+        onDateChange={(date, flexibility) =>
+          change({ ...changeDeparture(draft, date), flexibility })
+        }
+        onMonthChange={(month) => change(changeDepartureMonth(draft, month))}
+      />
       <div data-field="guests" className="[&>button]:h-full [&>button]:w-full">
         <PreviewGuestsPicker
           rooms={draft.rooms}

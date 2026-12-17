@@ -1,9 +1,12 @@
 import type {
   CancellationPolicy,
   Hotel,
+  HotelMapPricesRequest,
   HotelRateTerms,
   HotelSearchRequest,
+  HotelSpecialRequest,
 } from '@hotel/contracts';
+import { z } from 'zod';
 
 export const HOTEL_SUPPLIER = Symbol('HOTEL_SUPPLIER');
 
@@ -17,7 +20,19 @@ export interface SupplierPrice {
   minimumSellingAmount?: number;
 }
 
+// Private quote evidence. Only non-sensitive identifiers and minor units may be persisted.
+export const supplierFundingSchema = z.strictObject({
+  method: z.enum(['credit', 'virtual-card', 'stored-card']),
+  accountScope: z.hash('sha256'),
+  sourceScope: z.hash('sha256'),
+  amount: z.number().int().nonnegative().max(2_000_000_000),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  feeAmount: z.literal(0),
+});
+export type SupplierFunding = z.infer<typeof supplierFundingSchema>;
+
 export interface SupplierRate {
+  funding?: SupplierFunding;
   hotelId: string;
   supplierRateId: string;
   roomName: string;
@@ -63,6 +78,8 @@ export interface SupplierBookingRequest {
     roomIndex: number;
   }[];
   contact: { email: string; phone: string };
+  specialRequest?: HotelSpecialRequest;
+  funding?: SupplierFunding;
   expectedPrice: SupplierPrice;
 }
 
@@ -79,6 +96,7 @@ export interface SupplierBookingResult {
 }
 
 export interface SupplierBookingLookup {
+  fundingMethod?: SupplierFunding['method'];
   clientReference: string;
   bookingReference?: string;
   supplierBookingId?: string;
@@ -97,7 +115,11 @@ export interface HotelSupplier {
   readonly name: string;
   /** Non-secret account/environment fingerprint used to isolate cached supplier data. */
   readonly cacheScope?: string;
+  /** Recheck the accepted agency source before offering or resuming checkout. */
+  matchesFunding?(funding: SupplierFunding | undefined): boolean;
   searchHotels(input: HotelSearchRequest): Promise<SupplierSearchResult[]>;
+  /** One bounded availability read, restricted to active mappable catalogue entries. */
+  searchMapPrices?(input: HotelMapPricesRequest): Promise<SupplierSearchResult[]>;
   getHotelDetails(hotelId: string): Promise<Hotel>;
   getAvailability(hotelId: string, input: HotelSearchRequest): Promise<SupplierRate[]>;
   recheckPrice(supplierRateId: string): Promise<SupplierRate>;

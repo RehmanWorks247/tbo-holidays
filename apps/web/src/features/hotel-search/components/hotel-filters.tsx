@@ -6,6 +6,7 @@ import type {
   HotelSearchRequest,
 } from '@hotel/contracts';
 import {
+  BadgePercent,
   BedDouble,
   Building2,
   ChevronDown,
@@ -17,18 +18,45 @@ import {
   Sparkles,
   Star,
   ThumbsUp,
+  TrendingUp,
   Umbrella,
   Utensils,
   Waves,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
 
+import { boardLabel } from '@/features/hotel-details/utils/board-label';
 import { usePageMessages } from '@/providers/use-page-messages';
 
+import type { MapAreaResults } from '../utils/hotel-map';
+import { mapFacetCounts } from '../utils/map-facets';
 import styles from './hotel-filters.module.css';
 
 type Facets = HotelSearchMetadata['facets'];
 type ListFilter = 'facilities' | 'roomAmenities' | 'mealTypes' | 'propertyTypes' | 'neighbourhoods';
+
+export function MapPriceToggle({
+  perPerson,
+  onChange,
+}: {
+  perPerson: boolean;
+  onChange: (perPerson: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={styles.mapPrice}
+      role="switch"
+      aria-label="Show total price"
+      aria-checked={!perPerson}
+      onClick={() => onChange(!perPerson)}
+    >
+      <span>Price per person</span>
+      <span className={styles.track} aria-hidden="true" />
+      <span>Total price</span>
+    </button>
+  );
+}
 
 function Section({
   title,
@@ -57,6 +85,8 @@ function Section({
   );
 }
 
+export { Section as HotelFilterSection };
+
 function FilterOption({
   id,
   checked,
@@ -70,7 +100,7 @@ function FilterOption({
   checked: boolean;
   onChange: () => void;
   children: ReactNode;
-  count?: number;
+  count?: number | string;
   radio?: boolean;
   name?: string;
 }) {
@@ -102,9 +132,12 @@ function optionsWithSelection(
 }
 
 export function HotelFilters({
-  value,
+  value: filters,
   onChange,
-  facets,
+  facets: availableFacets,
+  variant = 'list',
+  mapArea,
+  mapPrices = false,
   currency = 'USD',
   onReset,
   idPrefix = 'hotel-filters',
@@ -115,6 +148,9 @@ export function HotelFilters({
   value: HotelResultsFilters;
   onChange: (filters: HotelResultsFilters) => void;
   facets?: Facets;
+  variant?: 'list' | 'map' | 'catalog-map';
+  mapArea?: MapAreaResults;
+  mapPrices?: boolean;
   currency?: HotelSearchRequest['currency'];
   onReset?: () => void;
   idPrefix?: string;
@@ -127,8 +163,26 @@ export function HotelFilters({
     locale,
     t,
   } = usePageMessages();
+  const catalog = variant === 'catalog-map';
+  const map = variant !== 'list';
+  const facets = catalog ? undefined : availableFacets;
+  const areaCounts = useMemo(
+    () => (map && mapArea ? mapFacetCounts(mapArea) : undefined),
+    [map, mapArea],
+  );
+  const starCounts = map
+    ? areaCounts?.starRatings
+    : facets && Object.fromEntries(facets.starRatings.map(({ value, count }) => [value, count]));
+  const value: HotelResultsFilters = catalog
+    ? {
+        name: filters.name,
+        starRatings: filters.starRatings,
+        ...(mapPrices ? { priceBasis: filters.priceBasis } : {}),
+      }
+    : filters;
   const popularStars = [4, 5].filter(
     (rating) =>
+      catalog ||
       value.starRatings?.includes(rating) ||
       facets?.starRatings.some((option) => option.value === rating && option.count > 0),
   );
@@ -146,7 +200,8 @@ export function HotelFilters({
   const hasPopular = popularStars.length > 0 || popularMeal || popularFacility || popularReview;
   const hasOptions = (key: ListFilter) => Boolean(facets?.[key]?.length || value[key]?.length);
   const hasBeachDistances =
-    source === 'mock' || Boolean(facets?.beachDistances?.some((item) => item.count > 0));
+    !catalog &&
+    (source === 'mock' || Boolean(facets?.beachDistances?.some((item) => item.count > 0)));
   const perTraveller = value.priceBasis === 'per-traveller';
   const maximumFacet = perTraveller ? facets?.maxAveragePerTraveller : facets?.maxPrice;
   const maximumBudget = Math.max(
@@ -196,53 +251,190 @@ export function HotelFilters({
   }
 
   function listOptions(key: ListFilter) {
+    const counts = key === 'mealTypes' || key === 'neighbourhoods' ? areaCounts?.[key] : undefined;
     return optionsWithSelection(facets?.[key], value[key]).map((option, index) => (
       <FilterOption
         key={option.value}
         id={`${idPrefix}-${key}-${index}`}
         checked={value[key]?.includes(option.value) ?? false}
         onChange={() => toggleList(key, option.value)}
-        count={option.count}
+        count={map ? counts && (counts.get(option.value) ?? 0) : option.count}
       >
         <span lang="und" dir="auto">
-          {option.value}
+          {key === 'mealTypes' ? boardLabel(option.value) : option.value}
         </span>
       </FilterOption>
     ));
   }
 
-  return (
-    <aside aria-label={messages.filterHotels} className={styles.filters}>
-      <div className={styles.heading} lang="en">
-        <h2>
-          <SlidersHorizontal size={16} aria-hidden="true" />
-          Filter your results
-        </h2>
-        <button type="button" onClick={onReset ?? (() => onChange({}))}>
-          Reset all
-        </button>
-      </div>
-      <div lang="en">
-        {facets?.maxAveragePerTraveller !== undefined || perTraveller ? (
-          <div className={styles.budgetBasis} role="group" aria-label="Budget basis">
-            <button
-              type="button"
-              aria-pressed={!perTraveller}
-              onClick={() => onChange({ ...value, priceBasis: undefined })}
-            >
-              Whole stay
-            </button>
-            <button
-              type="button"
-              aria-pressed={perTraveller}
-              onClick={() => onChange({ ...value, priceBasis: 'per-traveller' })}
-            >
-              Per traveller
-            </button>
+  const offers =
+    facets?.transfersCount ||
+    facets?.specialOfferCount ||
+    value.transfersIncluded ||
+    value.specialOffers ? (
+      <Section
+        title={map ? 'Offers' : 'Rate extras'}
+        icon={
+          map ? (
+            <BadgePercent size={16} aria-hidden="true" />
+          ) : (
+            <Sparkles size={19} aria-hidden="true" />
+          )
+        }
+      >
+        {facets?.transfersCount || value.transfersIncluded ? (
+          <FilterOption
+            id={`${idPrefix}-transfers`}
+            checked={Boolean(value.transfersIncluded)}
+            onChange={() =>
+              onChange({
+                ...value,
+                transfersIncluded: value.transfersIncluded ? undefined : true,
+              })
+            }
+            count={map ? undefined : facets?.transfersCount}
+          >
+            Transfers included
+          </FilterOption>
+        ) : null}
+        {facets?.specialOfferCount || value.specialOffers ? (
+          <FilterOption
+            id={`${idPrefix}-offers`}
+            checked={Boolean(value.specialOffers)}
+            onChange={() =>
+              onChange({ ...value, specialOffers: value.specialOffers ? undefined : true })
+            }
+            count={map ? undefined : facets?.specialOfferCount}
+          >
+            Special offers
+          </FilterOption>
+        ) : null}
+      </Section>
+    ) : null;
+  const budget = !catalog && (
+    <Section title="Your budget" icon={<CircleDollarSign size={19} aria-hidden="true" />}>
+      <p className={styles.hint}>
+        {perTraveller
+          ? 'Average stay price across all adults and children'
+          : sampleStay
+            ? 'Sample stay total'
+            : 'Total price for your whole stay'}{' '}
+        ({currency})
+      </p>
+      <div className={styles.budgetInputs}>
+        <label htmlFor={`${idPrefix}-min-price`}>
+          Min price
+          <div>
+            <span>{currencySymbol}</span>
+            <input
+              id={`${idPrefix}-min-price`}
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max="20000000"
+              step="0.01"
+              value={value.minPrice === undefined ? '' : value.minPrice / 100}
+              placeholder="0"
+              onChange={(event) => changeBudget('minPrice', event.target.value)}
+            />
           </div>
+        </label>
+        <span className={styles.budgetSeparator}>–</span>
+        <label htmlFor={`${idPrefix}-max-price`}>
+          Max price
+          <div>
+            <span>{currencySymbol}</span>
+            <input
+              id={`${idPrefix}-max-price`}
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max="20000000"
+              step="0.01"
+              value={value.maxPrice === undefined ? '' : value.maxPrice / 100}
+              placeholder={String(Math.ceil((maximumFacet ?? 500_000) / 100))}
+              onChange={(event) => changeBudget('maxPrice', event.target.value)}
+            />
+          </div>
+        </label>
+      </div>
+      <input
+        className={styles.budgetRange}
+        type="range"
+        min="0"
+        max={sliderMaximum}
+        step="100"
+        value={value.maxPrice ?? sliderMaximum}
+        aria-label={`Maximum ${perTraveller ? 'average price per traveller' : 'total stay price'} in ${currency}`}
+        aria-valuetext={formatBudget(value.maxPrice ?? sliderMaximum)}
+        onChange={(event) => changeBudget('maxPrice', String(Number(event.target.value) / 100))}
+      />
+      <div className={styles.rangeLabels}>
+        <span>{formatBudget(0)}</span>
+        <span>{formatBudget(sliderMaximum)}</span>
+      </div>
+    </Section>
+  );
+  const reset = onReset ?? (() => onChange({}));
+
+  return (
+    <aside
+      aria-label={messages.filterHotels}
+      className={map ? `${styles.filters} ${styles.mapFilters}` : styles.filters}
+    >
+      {!map && (
+        <div className={styles.heading} lang="en">
+          <h2>
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            Filter your results
+          </h2>
+          <button type="button" onClick={reset}>
+            Reset all
+          </button>
+        </div>
+      )}
+      <div className={map ? styles.mapStack : undefined} lang="en">
+        {(catalog ? mapPrices : facets?.maxAveragePerTraveller !== undefined || perTraveller) ? (
+          map ? (
+            <MapPriceToggle
+              perPerson={perTraveller}
+              onChange={(perPerson) =>
+                onChange({
+                  ...value,
+                  priceBasis: perPerson ? 'per-traveller' : catalog ? 'stay' : undefined,
+                })
+              }
+            />
+          ) : (
+            <div className={styles.budgetBasis} role="group" aria-label="Budget basis">
+              <button
+                type="button"
+                aria-pressed={!perTraveller}
+                onClick={() => onChange({ ...value, priceBasis: undefined })}
+              >
+                Whole stay
+              </button>
+              <button
+                type="button"
+                aria-pressed={perTraveller}
+                onClick={() => onChange({ ...value, priceBasis: 'per-traveller' })}
+              >
+                Per traveller
+              </button>
+            </div>
+          )
         ) : null}
         {hasPopular ? (
-          <Section title="Popular filters" icon={<Sparkles size={19} aria-hidden="true" />}>
+          <Section
+            title="Popular filters"
+            icon={
+              map ? (
+                <TrendingUp size={16} aria-hidden="true" />
+              ) : (
+                <Sparkles size={19} aria-hidden="true" />
+              )
+            }
+          >
             <div className={styles.popularFilters}>
               {popularStars.map((rating) => (
                 <button
@@ -274,7 +466,7 @@ export function HotelFilters({
                   aria-pressed={value.mealTypes?.includes(popularMeal.value) ?? false}
                   onClick={() => toggleList('mealTypes', popularMeal.value)}
                 >
-                  {popularMeal.value}
+                  {boardLabel(popularMeal.value)}
                 </button>
               ) : null}
               {popularFacility ? (
@@ -289,68 +481,7 @@ export function HotelFilters({
             </div>
           </Section>
         ) : null}
-        <Section title="Your budget" icon={<CircleDollarSign size={19} aria-hidden="true" />}>
-          <p className={styles.hint}>
-            {perTraveller
-              ? 'Average stay price across all adults and children'
-              : sampleStay
-                ? 'Sample stay total'
-                : 'Total price for your whole stay'}{' '}
-            ({currency})
-          </p>
-          <div className={styles.budgetInputs}>
-            <label htmlFor={`${idPrefix}-min-price`}>
-              Min price
-              <div>
-                <span>{currencySymbol}</span>
-                <input
-                  id={`${idPrefix}-min-price`}
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  max="20000000"
-                  step="0.01"
-                  value={value.minPrice === undefined ? '' : value.minPrice / 100}
-                  placeholder="0"
-                  onChange={(event) => changeBudget('minPrice', event.target.value)}
-                />
-              </div>
-            </label>
-            <span className={styles.budgetSeparator}>–</span>
-            <label htmlFor={`${idPrefix}-max-price`}>
-              Max price
-              <div>
-                <span>{currencySymbol}</span>
-                <input
-                  id={`${idPrefix}-max-price`}
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  max="20000000"
-                  step="0.01"
-                  value={value.maxPrice === undefined ? '' : value.maxPrice / 100}
-                  placeholder={String(Math.ceil((maximumFacet ?? 500_000) / 100))}
-                  onChange={(event) => changeBudget('maxPrice', event.target.value)}
-                />
-              </div>
-            </label>
-          </div>
-          <input
-            className={styles.budgetRange}
-            type="range"
-            min="0"
-            max={sliderMaximum}
-            step="100"
-            value={value.maxPrice ?? sliderMaximum}
-            aria-label={`Maximum ${perTraveller ? 'average price per traveller' : 'total stay price'} in ${currency}`}
-            aria-valuetext={formatBudget(value.maxPrice ?? sliderMaximum)}
-            onChange={(event) => changeBudget('maxPrice', String(Number(event.target.value) / 100))}
-          />
-          <div className={styles.rangeLabels}>
-            <span>{formatBudget(0)}</span>
-            <span>{formatBudget(sliderMaximum)}</span>
-          </div>
-        </Section>
+        {map ? offers : budget}
         {hasOptions('mealTypes') ? (
           <Section title="Board basis" icon={<Utensils size={19} aria-hidden="true" />}>
             {listOptions('mealTypes')}
@@ -359,27 +490,38 @@ export function HotelFilters({
         <Section
           title={messages.starRating}
           titleLang={locale}
-          icon={<Star size={19} aria-hidden="true" />}
+          icon={<Star size={19} aria-hidden="true" fill={map ? 'currentColor' : 'none'} />}
         >
           {[5, 4, 3, 2, 1].map((rating) => (
             <FilterOption
               key={rating}
               id={`${idPrefix}-stars-${rating}`}
               checked={value.starRatings?.includes(rating) ?? false}
-              count={facets?.starRatings.find((item) => item.value === rating)?.count ?? 0}
+              count={
+                starCounts &&
+                (map && (starCounts[rating] ?? 0) > 500 ? '500+' : (starCounts[rating] ?? 0))
+              }
               onChange={() => toggleStar(rating)}
             >
-              <span className={styles.starOption} aria-label={t(messages.stars, { count: rating })}>
-                <span>{rating}</span>
-                <span className={styles.stars} aria-hidden="true">
-                  {Array.from({ length: rating }, (_, index) => (
-                    <Star key={index} size={14} fill="currentColor" />
-                  ))}
+              {map ? (
+                `${rating}-star hotel`
+              ) : (
+                <span
+                  className={styles.starOption}
+                  aria-label={t(messages.stars, { count: rating })}
+                >
+                  <span>{rating}</span>
+                  <span className={styles.stars} aria-hidden="true">
+                    {Array.from({ length: rating }, (_, index) => (
+                      <Star key={index} size={14} fill="currentColor" />
+                    ))}
+                  </span>
                 </span>
-              </span>
+              )}
             </FilterOption>
           ))}
         </Section>
+        {map && budget}
         {hasReviews ? (
           <Section title="Guest rating" icon={<ThumbsUp size={19} aria-hidden="true" />}>
             <FilterOption
@@ -410,7 +552,11 @@ export function HotelFilters({
                   name={`${idPrefix}-review`}
                   checked={value.minReviewScore === score}
                   onChange={() => onChange({ ...value, minReviewScore: score })}
-                  count={facets?.reviewScores.find((item) => item.value === score)?.count ?? 0}
+                  count={
+                    map
+                      ? areaCounts?.reviewScores?.[score]
+                      : (facets?.reviewScores.find((item) => item.value === score)?.count ?? 0)
+                  }
                 >
                   <span className={styles.reviewOption}>
                     <strong>{score}+</strong>
@@ -430,57 +576,26 @@ export function HotelFilters({
             {listOptions('roomAmenities')}
           </Section>
         ) : null}
-        {facets?.transfersCount ||
-        facets?.specialOfferCount ||
-        value.transfersIncluded ||
-        value.specialOffers ? (
-          <Section title="Rate extras" icon={<Sparkles size={19} aria-hidden="true" />}>
-            {facets?.transfersCount || value.transfersIncluded ? (
-              <FilterOption
-                id={`${idPrefix}-transfers`}
-                checked={Boolean(value.transfersIncluded)}
-                onChange={() =>
-                  onChange({
-                    ...value,
-                    transfersIncluded: value.transfersIncluded ? undefined : true,
-                  })
-                }
-                count={facets?.transfersCount}
-              >
-                Transfers included
-              </FilterOption>
-            ) : null}
-            {facets?.specialOfferCount || value.specialOffers ? (
-              <FilterOption
-                id={`${idPrefix}-offers`}
-                checked={Boolean(value.specialOffers)}
-                onChange={() =>
-                  onChange({ ...value, specialOffers: value.specialOffers ? undefined : true })
-                }
-                count={facets?.specialOfferCount}
-              >
-                Special offers
-              </FilterOption>
-            ) : null}
-          </Section>
-        ) : null}
+        {!map && offers}
         {hasOptions('propertyTypes') ? (
           <Section title="Property type" icon={<Building2 size={19} aria-hidden="true" />}>
             {listOptions('propertyTypes')}
           </Section>
         ) : null}
-        <Section title="Cancellation options" icon={<ShieldCheck size={19} aria-hidden="true" />}>
-          <FilterOption
-            id={`${idPrefix}-refundable`}
-            checked={value.refundable === true}
-            onChange={() =>
-              onChange({ ...value, refundable: value.refundable === true ? undefined : true })
-            }
-            count={facets?.refundableCount}
-          >
-            <span lang={locale}>{messages.refundableOnly}</span>
-          </FilterOption>
-        </Section>
+        {!catalog && (
+          <Section title="Cancellation options" icon={<ShieldCheck size={19} aria-hidden="true" />}>
+            <FilterOption
+              id={`${idPrefix}-refundable`}
+              checked={value.refundable === true}
+              onChange={() =>
+                onChange({ ...value, refundable: value.refundable === true ? undefined : true })
+              }
+              count={map ? undefined : facets?.refundableCount}
+            >
+              <span lang={locale}>{messages.refundableOnly}</span>
+            </FilterOption>
+          </Section>
+        )}
         <Section
           title={messages.hotelName}
           titleLang={locale}
@@ -538,7 +653,11 @@ export function HotelFilters({
                   name={`${idPrefix}-beach`}
                   checked={value.maxBeachDistance === metres}
                   onChange={() => onChange({ ...value, maxBeachDistance: metres })}
-                  count={facets?.beachDistances?.find((item) => item.value === metres)?.count}
+                  count={
+                    map
+                      ? undefined
+                      : facets?.beachDistances?.find((item) => item.value === metres)?.count
+                  }
                 >
                   {label}
                 </FilterOption>
@@ -551,10 +670,21 @@ export function HotelFilters({
             )}
           </Section>
         ) : null}
-        <p className={styles.countHint}>
-          Counts show hotels {allDestinations ? 'across all destinations' : 'in this destination'}{' '}
-          before filters.
-        </p>
+        {map ? (
+          starCounts && (
+            <p className={styles.countHint}>Counts show matching hotels in the visible map area.</p>
+          )
+        ) : (
+          <p className={styles.countHint}>
+            Counts show hotels {allDestinations ? 'across all destinations' : 'in this destination'}{' '}
+            before filters.
+          </p>
+        )}
+        {map && (
+          <button type="button" className={styles.mapReset} onClick={reset}>
+            Reset all
+          </button>
+        )}
       </div>
     </aside>
   );

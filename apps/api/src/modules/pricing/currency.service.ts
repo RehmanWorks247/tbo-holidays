@@ -12,6 +12,12 @@ export function assertMinorAmount(value: number): void {
   }
 }
 
+export function averagePerTraveller(total: number, travellers: number): number {
+  assertMinorAmount(total);
+  // Integer division, rounded half up to the nearest minor unit.
+  return Math.floor((total + Math.floor(travellers / 2)) / travellers);
+}
+
 @Injectable()
 export class CurrencyService {
   /** No implicit conversion. An FX integration must supply a separately stored rate. */

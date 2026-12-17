@@ -44,6 +44,22 @@ const base = {
 };
 
 describe('destination option grouping and identity', () => {
+  it('leads with worldwide suggestions when the catalogue starts with an alphabetical sample', () => {
+    const options = buildDestinationOptions({
+      ...base,
+      text: '',
+      directory: {
+        source: 'live',
+        destinations: [{ id: '1', name: 'Aachen', countryCode: 'DE' }],
+      },
+      enquiry: {
+        cities: [city, { ...city, id: '11', name: 'Tokyo', region: 'Tokyo', countryCode: 'JP' }],
+        hotels: [],
+      },
+    });
+    expect(options.map((option) => option.name)).toEqual(['Tokyo', 'Makkah', 'Aachen']);
+    expect(options[2]?.selection?.destination).toBe('1');
+  });
   it('keeps hotel-shopping choices supplier-only while enriching a matched Makkah city with local climate', () => {
     const options = buildDestinationOptions({
       ...base,

@@ -16,7 +16,19 @@ export default async function PreviewCheckoutPage({
   if (!hotel || !room) notFound();
   return (
     <Suspense fallback={<Skeleton className="m-8 h-96" />}>
-      <PreviewCheckout key={`${hotel.id}-${room.id}`} hotel={hotel} room={room} />
+      <PreviewCheckout
+        key={JSON.stringify([
+          hotel.id,
+          room.id,
+          query.rooms,
+          query.checkIn,
+          query.nights,
+          query.flightId,
+          query.product,
+        ])}
+        hotel={hotel}
+        room={room}
+      />
     </Suspense>
   );
 }

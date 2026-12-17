@@ -96,7 +96,7 @@ export const frenchPage: PageMessages = {
       action: 'Commencer à explorer',
       searchQuestion: 'Comment trouver un hôtel ?',
       searchAnswer:
-        'Saisissez un code de destination, les dates d’arrivée et de départ et les voyageurs. Indiquez la nationalité du voyageur principal dans le panneau des voyageurs, choisissez la devise en haut de page, puis lancez la recherche.',
+        'Choisissez votre destination, les dates et les voyageurs, puis lancez la recherche.',
       priceQuestion: 'Quand mon prix est-il confirmé ?',
       priceAnswer:
         'Le prix et la disponibilité sont vérifiés à nouveau avant la réservation. Vous pouvez consulter le total actualisé et les conditions d’annulation avant de continuer.',
@@ -309,9 +309,6 @@ export const frenchPage: PageMessages = {
     nameError: 'Saisissez un nom de 1 à 100 caractères.',
     optionalPhone: 'Téléphone (facultatif)',
     phoneError: 'Saisissez un numéro de téléphone de 5 à 30 caractères.',
-    optionalNationality: 'Nationalité (facultative, code à 2 lettres)',
-    nationalityPlaceholder: 'p. ex. PK',
-    nationalityError: 'Saisissez un code de pays à deux lettres.',
     saving: 'Enregistrement…',
     saveProfile: 'Enregistrer le profil',
     profileSaved: 'Profil enregistré.',

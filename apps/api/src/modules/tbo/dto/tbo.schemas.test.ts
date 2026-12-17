@@ -162,7 +162,7 @@ describe('TBO wire validation', () => {
       expect(tboRoomSchema.safeParse({ ...room, ...fields }).success).toBe(false);
   });
 
-  it('treats the zero city sentinel as absent only on unnamed property details', () => {
+  it('accepts the missing city sentinel only in property details, never as a hotel code', () => {
     const record = { HotelCode: '100', HotelName: '', CityId: '0', CountryCode: '' };
     const payload = (row: typeof record) => ({ Status: { Code: 200 }, HotelDetails: [row] });
     expect(
@@ -171,8 +171,16 @@ describe('TBO wire validation', () => {
     expect(
       tboUnnamedDetailsResponseSchema.safeParse(payload({ ...record, HotelCode: '0' })).success,
     ).toBe(false);
+    const named = { ...record, HotelName: 'Named hotel' };
+    expect(tboDetailsResponseSchema.parse(payload(named)).HotelDetails[0]?.CityId).toBeUndefined();
+    expect(tboDetailsResponseSchema.safeParse(payload({ ...named, HotelCode: '0' })).success).toBe(
+      false,
+    );
+    expect(tboDetailsResponseSchema.safeParse(payload({ ...named, CityId: '-1' })).success).toBe(
+      false,
+    );
     expect(
-      tboDetailsResponseSchema.safeParse(payload({ ...record, HotelName: 'Named hotel' })).success,
+      tboCatalogResponseSchema.safeParse({ Status: { Code: 200 }, Hotels: [named] }).success,
     ).toBe(false);
   });
 

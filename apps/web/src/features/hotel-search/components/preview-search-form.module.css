@@ -35,7 +35,7 @@
 .nightsField:focus-within,
 .dateField:hover,
 .guestField:hover {
-  background: #f5f9fc;
+  background: var(--surface-subtle);
 }
 
 .destinationField {
@@ -119,7 +119,7 @@
 
 .clearDestination:hover,
 .closeButton:hover {
-  background: #eef2f4;
+  background: var(--surface-accent);
 }
 
 .searchButton,
@@ -138,12 +138,13 @@
 }
 
 .searchButton {
+  background: var(--search-button);
+  color: var(--search-button-foreground);
   border-radius: 0 7px 7px 0;
 }
 
 .searchButton:hover,
 .doneButton:hover {
-  background: var(--primary);
   filter: brightness(0.92);
 }
 
@@ -243,7 +244,7 @@
   top: -33px;
   border: 0;
   padding: 0;
-  color: #086cb7;
+  color: var(--text-link);
   background: transparent;
   font-size: 11px;
   text-decoration: underline;
@@ -286,7 +287,7 @@
   justify-content: center;
   width: 30px;
   height: 30px;
-  border: 1px solid #a8b1b6;
+  border: 1px solid var(--input);
   border-radius: 50%;
   padding: 0;
   color: var(--preview-ink);
@@ -294,9 +295,9 @@
 }
 
 .counter button:hover:not(:disabled) {
-  border-color: #0d72bc;
-  color: #0d72bc;
-  background: #edf7ff;
+  border-color: var(--text-link);
+  color: var(--text-link);
+  background: var(--surface-accent);
 }
 
 .counter button:disabled {
@@ -367,32 +368,6 @@
   color: var(--preview-muted);
   font-size: 11px;
   text-align: center;
-}
-
-:global(.dark) .form,
-:global(.dark) .popover {
-  --preview-ink: var(--foreground);
-  --preview-muted: var(--text-secondary);
-  --preview-line: var(--border);
-  --preview-card: var(--card);
-}
-
-:global(.dark) .destinationField:focus-within,
-:global(.dark) .nightsField:focus-within,
-:global(.dark) .dateField:hover,
-:global(.dark) .guestField:hover,
-:global(.dark) .clearDestination:hover,
-:global(.dark) .closeButton:hover {
-  background: #2a3d48;
-}
-
-:global(.dark) .counter button:hover:not(:disabled) {
-  background: #173e56;
-  color: #9bd3fa;
-}
-
-:global(.dark) .removeRoom {
-  color: #9bd3fa;
 }
 
 @media (max-width: 1100px) {
@@ -650,26 +625,17 @@
 }
 
 form.holidaySurface {
-  --package-panel: #f3f0eb;
-  --package-border: #9da4a7;
-  --package-action: #007841;
-  padding: 1rem clamp(0.75rem, 1.4vw, 1.5rem) 1.25rem;
-  background: var(--package-panel);
+  padding: 1rem 0 1.25rem;
+  background: transparent;
   color: var(--foreground);
 }
 .packageForm {
   display: grid;
   grid-template-columns:
-    minmax(0, 2.1fr) minmax(0, 2.1fr) minmax(0, 1.5fr)
-    minmax(6.1rem, 0.9fr) minmax(9.6rem, 1.38fr) minmax(5.7rem, 0.8fr);
+    minmax(0, 2.1fr) minmax(0, 2.1fr) minmax(7rem, 0.95fr)
+    minmax(0, 1.5fr) minmax(10rem, 1.38fr) minmax(5.7rem, 0.8fr);
   align-items: end;
   gap: 0.5rem;
-}
-
-:global(.dark) form.holidaySurface {
-  --package-panel: var(--muted);
-  --package-border: var(--input);
-  --package-action: #087d48;
 }
 
 .packageForm :is(.destinationField, .airportField, .dateField, .nightsField, .guestField) {
@@ -679,7 +645,7 @@ form.holidaySurface {
   min-height: 0;
   flex-direction: column;
   justify-content: flex-end;
-  gap: 0.38rem;
+  gap: 0.5rem;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -690,8 +656,8 @@ form.holidaySurface {
 .packageForm :is(.destinationField label, .airportField label, .fieldLabel) {
   margin: 0;
   color: inherit;
-  font-size: 0.9rem;
-  font-weight: 500;
+  font-size: 1rem;
+  font-weight: 450;
   line-height: 1.25;
 }
 
@@ -700,21 +666,22 @@ form.holidaySurface {
   align-items: center;
   width: 100%;
   min-width: 0;
-  height: 2.8rem;
+  height: 3rem;
   gap: 0.5rem;
-  border: 1px solid var(--package-border);
-  border-radius: 0.42rem;
+  border: 1px solid var(--input);
+  border-radius: 0.5rem;
   padding-inline: 0.65rem;
   background: var(--card);
   color: var(--foreground);
-  font-size: 0.94rem;
+  font-size: 1rem;
   font-weight: 400;
   line-height: 1.3;
 }
 
 .packageForm :is(.inputRow, .fieldValue) > svg {
-  color: var(--text-secondary);
-  width: 1.08rem;
+  color: var(--foreground);
+  width: 1.15rem;
+  stroke-width: 1.75;
 }
 
 .packageForm :is(.inputRow input, .fieldValue select) {
@@ -740,13 +707,13 @@ form.holidaySurface {
 }
 
 .packageForm .searchButton {
-  min-height: 2.8rem;
+  min-height: 3rem;
   grid-column: auto;
   padding: 0.45rem 0.8rem;
-  border-radius: 0.42rem;
-  background: var(--package-action);
+  border-radius: 0.5rem;
+  background: var(--search-button);
   color: #fff;
-  font-size: 1rem;
+  font-size: 1.125rem;
 }
 
 .packageForm [data-field='guests'] {
@@ -793,5 +760,22 @@ form.holidaySurface {
   }
   .packageForm > :is(.destinationField, .airportField, [data-field='guests'], .searchButton) {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 700px) {
+  form.holidaySurface {
+    padding-block: 0.8rem 1rem;
+  }
+  .packageForm :is(.destinationField label, .airportField label, .fieldLabel) {
+    font-size: 0.9rem;
+  }
+  :global([data-home]) .packageForm .destinationField .inputRow {
+    position: relative;
+  }
+}
+@media (min-width: 360px) and (max-width: 700px) {
+  :global([data-home]) .packageForm > :is(.airportField, .destinationField) {
+    grid-column: auto;
   }
 }

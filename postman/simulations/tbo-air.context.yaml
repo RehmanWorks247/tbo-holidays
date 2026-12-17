@@ -9,3 +9,21 @@ coverage:
 limits:
   - Synthetic fares, PNRs and ticket numbers. Supplier certification requires separate staging evidence.
   - No external connections, real passenger data or provider credentials.
+purpose:
+  stands_in_for: TBO Air agency authentication, inventory and ticketing using the local HTTP fixture.
+  unblocks: Testing return flights and combined checkout while agency sign-in is unavailable.
+assumptions:
+  - id: simulated-return-flight-checkout
+    status: supported
+    claim: The checkout flow can use a synthetic return flight with the local TBO Air service.
+    reason: The real booking services ran against local HTTP endpoints and isolated PostgreSQL and Redis.
+    verification: On 2026-12-17 the provider suite passed its supplier checkout checks with both payment simulators. The Air simulator recorded 68 calls across the run.
+    source: apps/api/test/supplier-checkout.integration.test.ts
+    updated_at: '2026-12-17'
+  - id: staging-air-entitlement
+    status: unknown
+    claim: The current agency has working access to staging fares from the preview API host.
+    reason: Authentication timed out before the agency received a token. The cause remains unconfirmed.
+    verification: On 2026-12-17 two read-only probes using the configured and observed server IPv4 addresses both timed out after 30 seconds. Desktop and mobile saw the flight authentication error while hotel rates remained available.
+    source: docs/tbo-air-staging.md
+    updated_at: '2026-12-17'

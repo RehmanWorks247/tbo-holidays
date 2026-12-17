@@ -7,7 +7,12 @@ import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { DayPicker } from 'react-day-picker';
 
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  preserveOutsideFocus,
+} from '@/components/ui/popover';
 import fields from '@/features/hotel-search/components/preview-search-form.module.css';
 
 import { travelDate } from './itinerary';
@@ -75,18 +80,7 @@ export function PackageDeparturePicker({
         align="start"
         className={styles.panel}
         aria-label="Choose your departure date"
-        onCloseAutoFocus={(event) => {
-          // Keep the next field focused if the traveller has already started typing in it.
-          const focused = document.activeElement;
-          if (
-            focused &&
-            focused !== document.body &&
-            event.target instanceof HTMLElement &&
-            !event.target.contains(focused)
-          ) {
-            event.preventDefault();
-          }
-        }}
+        onCloseAutoFocus={preserveOutsideFocus}
         lang="en-GB"
         dir="ltr"
       >

@@ -16,7 +16,12 @@ import { flightsApi } from '@/services/api/flights.api';
 import { FlightError } from './flight-error';
 import { FlightItinerary } from './flight-itinerary';
 import { FlightPassengers } from './flight-passengers';
-import { FlightServices, quotedSelections, sameSelections } from './flight-services';
+import {
+  FlightServices,
+  quotedSelections,
+  requestsGroupBaggage,
+  sameSelections,
+} from './flight-services';
 import styles from './flights.module.css';
 
 export function FlightReview({ offerId, returnTo }: { offerId: string; returnTo: string }) {
@@ -105,6 +110,7 @@ export function FlightReview({ offerId, returnTo }: { offerId: string; returnTo:
             </details>
             <FlightServices
               quote={quote}
+              groupBaggage={requestsGroupBaggage(returnTo)}
               locale={locale}
               selections={selections}
               onChange={setSelections}

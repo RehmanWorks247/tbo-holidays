@@ -12,9 +12,9 @@
   font-weight: 600;
 }
 .tabs button[aria-pressed='true'] {
-  background: var(--foreground);
-  color: var(--background);
-  border-color: var(--foreground);
+  background: var(--holiday-blue);
+  color: white;
+  border-color: var(--holiday-blue);
 }
 .list {
   display: grid;
@@ -75,8 +75,8 @@
   font-weight: 600;
 }
 .confirmed {
-  background: #e2f3eb;
-  color: #176043;
+  background: var(--success-surface);
+  color: var(--success);
 }
 .action {
   padding: 1.5rem;

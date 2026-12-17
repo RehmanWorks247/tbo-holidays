@@ -6,9 +6,9 @@ import { useState } from 'react';
 
 import { publicEnvironment } from '@/config/env';
 import styles from '@/features/holidays/holiday-deal.module.css';
-import { lowestRoomRate } from '@/features/holidays/holiday-rate-calendar';
 import { addNights } from '@/features/holidays/itinerary';
 import { boardLabel } from '@/features/hotel-details/utils/board-label';
+import { lowestRoomRate } from '@/features/hotel-details/utils/detail-search';
 import { formatDate } from '@/lib/format-date';
 import { formatMoney } from '@/lib/format-money';
 import { useSitePreferences } from '@/providers/site-preferences-provider';

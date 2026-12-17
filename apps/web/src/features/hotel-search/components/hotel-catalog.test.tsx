@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock('@tanstack/react-query', () => ({
   useQuery: (options: CatalogOptions) => {
+    if (options.queryKey[0] === 'hotel') return { isPending: true };
     state.options = options;
     return {
       data: state.data,

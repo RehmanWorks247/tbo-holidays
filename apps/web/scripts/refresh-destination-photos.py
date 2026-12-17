@@ -125,8 +125,19 @@ def credits_page(items, editorial):
     return """<!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>Photo credits | Best Holidays</title>
-<style>body{max-width:70rem;margin:0 auto;padding:2rem 1rem 4rem;background:#ffffff;color:#25241f;font:1rem/1.6 system-ui,sans-serif}a{color:#006b91}li{padding:.45rem 0;overflow-wrap:anywhere}ul{padding-inline-start:1.3rem}@media(prefers-color-scheme:dark){body{background:#171713;color:#f5f1e7}a{color:#61d0f5}}</style></head>
-<body><main><a href="/">Best Holidays home</a><h1>Destination and hotel photo credits</h1>
+<script>
+  // Match next-themes before the static credits page paints.
+  try {
+    const theme = localStorage.getItem('theme');
+    if (theme === 'light' || theme === 'dark') document.documentElement.style.colorScheme = theme;
+  } catch {
+    // Use the system preference when browser storage is unavailable.
+    document.documentElement.style.colorScheme = 'light dark';
+  }
+</script>
+<link rel="stylesheet" href="/destination-photo-credits.css"></head>
+<body><header><a href="/"><img src="/images/best-holiday-packages-logo.png" alt="Best Holidays home" width="1044" height="653"></a></header>
+<main><h1>Destination and hotel photo credits</h1>
 <h2>Wikimedia Commons</h2><p>The thumbnails are reduced copies of the linked works. Search cards may crop them to fit. Each image and its cropped display retain the licence shown beside its credit.</p><ul>
 """ + "\n".join(credit_item(x) for x in sorted(items, key=lambda x: x["name"])) + """
 </ul><h2>Editorial destination photography</h2><ul>

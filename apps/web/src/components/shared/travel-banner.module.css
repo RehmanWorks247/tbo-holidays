@@ -1,0 +1,59 @@
+.banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 1rem;
+  padding: clamp(1.75rem, 3.4vw, 3.25rem);
+  background: var(--holiday-blue);
+  color: white;
+}
+.banner img {
+  object-fit: cover;
+  object-position: center 52%;
+  z-index: -2;
+}
+.banner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(100deg, rgb(6 40 94 / 94%), rgb(6 48 102 / 75%) 42%, transparent 82%);
+}
+.banner h1 {
+  width: fit-content;
+  max-width: 75%;
+  font: 800 clamp(2.2rem, 4vw, 3.65rem)/1.08 var(--font-editorial);
+  letter-spacing: -0.035em;
+}
+.banner h1::after {
+  content: '';
+  display: block;
+  width: min(10rem, 70%);
+  height: 0.22em;
+  margin-top: 0.12em;
+  border-top: 0.085em solid var(--sun);
+  border-radius: 50%;
+  transform: rotate(-2deg);
+}
+.banner p {
+  margin-top: 0.55rem;
+  max-width: min(50%, 34rem);
+  font-size: 1.15rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+@media (max-width: 760px) {
+  .banner {
+    padding: 1.5rem 1.25rem;
+  }
+  .banner::before {
+    background: linear-gradient(100deg, rgb(6 40 94 / 92%), rgb(6 48 102 / 60%));
+  }
+  .banner h1,
+  .banner p {
+    max-width: 100%;
+  }
+  .banner p {
+    font-size: 1rem;
+  }
+}

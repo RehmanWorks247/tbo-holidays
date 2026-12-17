@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { createBookingRequestSchema } from './bookings';
+import { createBookingRequestSchema, updateBookingGuestsRequestSchema } from './bookings';
 import { currencyMinorDigits, currencySchema, formatMinorAmount } from './common';
 import {
   cancellationPolicySchema,
   hotelCatalogQuerySchema,
   hotelCatalogResponseSchema,
+  hotelMapPricesRequestSchema,
   hotelSearchRequestSchema,
   hotelSearchSuggestionSchema,
   mockHotelSearchRequestSchema,
@@ -13,6 +14,41 @@ import {
 } from './hotels';
 
 describe('public input contracts', () => {
+  it('allows a single optional hotel preference and rejects arbitrary booking notes', () => {
+    const input = {
+      contactEmail: 'guest@example.test',
+      contactPhone: '+12025550123',
+      guests: [
+        {
+          roomIndex: 0,
+          title: 'Ms',
+          firstName: 'Test',
+          lastName: 'Guest',
+          type: 'ADULT',
+          leadGuest: true,
+        },
+      ],
+    };
+    expect(updateBookingGuestsRequestSchema.parse(input)).toEqual(input);
+    for (const specialRequest of ['Quiet room', 'High floor', 'Low floor']) {
+      const request = { ...input, specialRequest };
+      expect(updateBookingGuestsRequestSchema.parse(request)).toEqual(request);
+    }
+    for (const specialRequest of [
+      '',
+      'Quiet room 123',
+      '<b>High floor</b>',
+      'a@example.test',
+      ['Low floor'],
+    ])
+      expect(updateBookingGuestsRequestSchema.safeParse({ ...input, specialRequest }).success).toBe(
+        false,
+      );
+    expect(updateBookingGuestsRequestSchema.safeParse({ ...input, PaymentInfo: {} }).success).toBe(
+      false,
+    );
+  });
+
   it('formats supplier charges with the ISO minor unit and keeps checkout currencies separate', () => {
     expect(formatMinorAmount(1400, 'CHF', 'en-GB', 'code')).toBe('CHF 14.00');
     expect(formatMinorAmount(1500, 'ISK', 'en-GB', 'code')).toBe('ISK 1500');
@@ -105,6 +141,34 @@ describe('public input contracts', () => {
       { totalAmount: 1 },
     ])
       expect(mockHotelSearchRequestSchema.safeParse(invalid).success).toBe(false);
+  });
+
+  it('accepts only a bounded explicit dated map price check', () => {
+    const input = {
+      hotelIds: Array.from({ length: 25 }, (_, i) => String(i + 1)),
+      checkIn: '2099-01-01',
+      checkOut: '2099-01-08',
+      rooms: [{ adults: 2, childrenAges: [6] }],
+      nationality: 'GB',
+      currency: 'GBP',
+      filters: { starRatings: [5] },
+    };
+    expect(hotelMapPricesRequestSchema.parse(input)).toEqual(input);
+    for (const invalid of [
+      { hotelIds: [] },
+      { hotelIds: ['1', '1'] },
+      { hotelIds: ['0'] },
+      { hotelIds: ['01'] },
+      { hotelIds: ['mock-city-01'] },
+      { hotelIds: [...input.hotelIds, '26'] },
+      { rooms: [] },
+      { currency: undefined },
+      { nationality: undefined },
+      { nationality: 'GBR' },
+      { checkOut: input.checkIn },
+      { totalAmount: 1 },
+    ])
+      expect(hotelMapPricesRequestSchema.safeParse({ ...input, ...invalid }).success).toBe(false);
   });
 
   it('rejects browser supplied authoritative prices', () => {

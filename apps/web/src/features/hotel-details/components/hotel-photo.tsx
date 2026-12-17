@@ -1,8 +1,10 @@
 'use client';
 
 import { ImageOff } from 'lucide-react';
-import Image, { type ImageProps } from 'next/image';
+import type { ImageProps } from 'next/image';
 import { useState } from 'react';
+
+import { HotelImage } from '@/features/hotel-search/components/hotel-image';
 
 export function HotelPhoto(props: Omit<ImageProps, 'src'> & { src: string }) {
   const [failed, setFailed] = useState<string>();
@@ -19,5 +21,5 @@ export function HotelPhoto(props: Omit<ImageProps, 'src'> & { src: string }) {
       </span>
     );
   }
-  return <Image {...props} alt={props.alt} onError={() => setFailed(props.src)} />;
+  return <HotelImage {...props} alt={props.alt} onError={() => setFailed(props.src)} />;
 }

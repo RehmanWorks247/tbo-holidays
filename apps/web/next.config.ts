@@ -2,6 +2,23 @@ import type { NextConfig } from 'next';
 
 const config: NextConfig = {
   output: process.env.NEXT_OUTPUT_STANDALONE === 'true' ? 'standalone' : undefined,
+  images: {
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'www.tboholidays.com',
+        port: '',
+        pathname: '//imageresource.aspx',
+      },
+      {
+        protocol: 'https',
+        hostname: 'www.tboholidays.com',
+        port: '',
+        pathname: '/imageresource.aspx',
+      },
+    ],
+    maximumRedirects: 0,
+  },
   agentRules: false,
   devIndicators: false,
   poweredByHeader: false,

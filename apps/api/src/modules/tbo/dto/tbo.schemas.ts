@@ -255,10 +255,16 @@ const staticRoom = z.object({
   RoomDescription: text.nullish(),
   imageURL: z.array(z.string().max(8_192)).nullish(),
 });
+// HotelDetails uses "0" for an unavailable city, even on named properties with
+// photos. Keep hotel codes and the city catalogue's identifiers strictly positive.
+const detailCityId = z
+  .union([tboHotelCodeSchema, z.literal('0').transform(() => undefined)])
+  .optional();
 export const tboDetailsResponseSchema = z.object({
   Status: successStatus,
   HotelDetails: z.array(
     staticHotel.extend({
+      CityId: detailCityId,
       // One incomplete optional room must not make the property itself unavailable.
       RoomDetails: z.array(staticRoom.nullable().catch(null)).nullish(),
     }),
@@ -272,8 +278,7 @@ export const tboUnnamedDetailsResponseSchema = z.object({
   HotelDetails: z.tuple([
     staticHotel.pick({ HotelCode: true, CityId: true, CountryCode: true }).extend({
       HotelName: z.string().trim().length(0).nullish(),
-      // TBO also returns "0" for the missing city on unnamed detail records.
-      CityId: z.union([tboHotelCodeSchema, z.literal('0').transform(() => undefined)]).optional(),
+      CityId: detailCityId,
     }),
   ]),
 });

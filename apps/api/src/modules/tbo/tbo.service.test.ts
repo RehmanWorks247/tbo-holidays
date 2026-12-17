@@ -54,11 +54,16 @@ function preBookRoom(bookingCode = 'rate-100') {
 function setup(settings: Partial<Environment> = {}) {
   const read = vi.fn<TboClient['read']>();
   const getCityHotels = vi.fn<TboCatalogService['getSearchHotels']>().mockResolvedValue(catalog());
+  const getMapHotels = vi.fn<TboCatalogService['getMapHotels']>().mockResolvedValue([]);
   const getHotelDetails = vi.fn<TboCatalogService['getHotelDetails']>();
   const service = new TboService(
     { read } as unknown as TboClient,
     new CurrencyService(),
-    { getSearchHotels: getCityHotels, getHotelDetails } as unknown as TboCatalogService,
+    {
+      getSearchHotels: getCityHotels,
+      getHotelDetails,
+      getMapHotels,
+    } as unknown as TboCatalogService,
     new ConfigService<Environment, true>({
       TBO_BASE_URL: 'https://supplier.example.test/HotelAPI/',
       TBO_USERNAME: 'test-account',
@@ -66,10 +71,74 @@ function setup(settings: Partial<Environment> = {}) {
       ...settings,
     }),
   );
-  return { read, service, getCityHotels, getHotelDetails };
+  return { read, service, getCityHotels, getHotelDetails, getMapHotels };
 }
 
 describe('TBO read service', () => {
+  it('checks selected map properties in one non-retried batch without any city reads', async () => {
+    const { read, service, getMapHotels, getCityHotels, getHotelDetails } = setup();
+    const { destination, ...stay } = criteria;
+    const hotelIds = Array.from({ length: 25 }, (_, i) => String(100 + i));
+    const active = hotelIds.slice(0, -1);
+    getMapHotels.mockResolvedValue(catalog(active));
+    read.mockResolvedValue(searchResult([hotelResult('100'), hotelResult('120')]));
+    const result = await service.searchMapPrices({ ...stay, hotelIds });
+    expect(result.map((entry) => entry.hotel.id)).toEqual(['100', '120']);
+    expect(getMapHotels).toHaveBeenCalledExactlyOnceWith(hotelIds);
+    expect(read).toHaveBeenCalledExactlyOnceWith(
+      'Search',
+      expect.objectContaining({
+        CheckIn: stay.checkIn,
+        CheckOut: stay.checkOut,
+        GuestNationality: stay.nationality,
+        HotelCodes: active.join(','),
+        PaxRooms: [{ Adults: 2, Children: 0, ChildrenAges: [] }],
+      }),
+      expect.any(Number),
+      { retry: false },
+    );
+    expect(getCityHotels).not.toHaveBeenCalled();
+    expect(getHotelDetails).not.toHaveBeenCalled();
+    expect(read.mock.calls[0]?.[1]).not.toHaveProperty('Destination', destination);
+  });
+
+  it('does not use unknown, malformed or excessive map targets in supplier requests', async () => {
+    const { service, getMapHotels, read } = setup();
+    const { destination, ...stay } = criteria;
+    const input = { ...stay, hotelIds: [destination] };
+    await expect(service.searchMapPrices(input)).resolves.toEqual([]);
+    await expect(
+      service.searchMapPrices({
+        ...input,
+        hotelIds: Array.from({ length: 26 }, (_, i) => String(100 + i)),
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_SEARCH' });
+    await expect(service.searchMapPrices({ ...input, nationality: '' })).rejects.toMatchObject({
+      code: 'INVALID_SEARCH',
+    });
+    getMapHotels.mockResolvedValue(catalog(['100']));
+    await expect(service.searchMapPrices(input)).rejects.toMatchObject({
+      code: 'INVALID_SUPPLIER_RESPONSE',
+    });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('rejects mismatched currencies and unsolicited supplier hotels on a map check', async () => {
+    const { service, getMapHotels, read } = setup();
+    const { destination, ...stay } = criteria;
+    const input = { ...stay, hotelIds: [destination] };
+    getMapHotels.mockResolvedValue(catalog(input.hotelIds));
+    read.mockResolvedValueOnce(searchResult([hotelResult('100')]));
+    await expect(service.searchMapPrices(input)).rejects.toMatchObject({
+      code: 'INVALID_SUPPLIER_RESPONSE',
+    });
+    read.mockResolvedValueOnce(searchResult([{ ...hotelResult(destination), Currency: 'GBP' }]));
+    await expect(service.searchMapPrices(input)).rejects.toMatchObject({
+      code: 'SUPPLIER_CURRENCY_MISMATCH',
+      details: { availableCurrency: 'GBP' },
+    });
+  });
+
   it('builds the documented Search request from nationality and each room occupancy', async () => {
     const { read, service, getCityHotels } = setup();
     read.mockResolvedValueOnce({ Status: { Code: 201 } });

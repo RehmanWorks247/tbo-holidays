@@ -4,6 +4,7 @@ import { type FlightOffer, type FlightSearchRequest } from '@hotel/contracts';
 import Link from 'next/link';
 import { useState } from 'react';
 
+import { TravelBanner } from '@/components/shared/travel-banner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { formatMoney } from '@/lib/format-money';
@@ -28,7 +29,15 @@ export function FlightSearch({
   const criteria = parseFlightSearch(fields, currency);
   return (
     <div className={styles.page} lang="en">
-      <h1>Search flights</h1>
+      {submitted ? (
+        <h1>Search flights</h1>
+      ) : (
+        <TravelBanner
+          title="Search flights"
+          photo="dubai.jpg"
+          description="Compare one-way and return flights from your chosen airport."
+        />
+      )}
       <Card>
         <FlightForm key={flightsHref(fields)} initial={fields} />
       </Card>

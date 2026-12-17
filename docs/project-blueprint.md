@@ -14,11 +14,11 @@ Serve travelers who value price and convenience, especially couples, families an
 
 | Product           | Search inputs                                                                                  | Delivery                 |
 | ----------------- | ---------------------------------------------------------------------------------------------- | ------------------------ |
-| Hotels            | Destination or location, check-in and check-out, rooms, adults, children and ages, nationality | First commercial release |
+| Hotels            | Destination or location, check-in and check-out, rooms, adults, children and ages              | First commercial release |
 | Flight plus hotel | Departure and destination airports, travel dates, travelers, cabin and hotel occupancy         | Subsequent release       |
 | Flight only       | TBO Air search, fare review, test checkout and ticketing                       | Staging integration      |
 
-Hotel searches do not require a departure airport. For combined trips, confirm hotel dates against local flight arrival and departure, including overnight flights.
+Hotel searches do not require a departure airport. Travellers provide the lead guest’s nationality only when requesting live TBO rates. For combined trips, confirm hotel dates against local flight arrival and departure, including overnight flights.
 
 Defer loyalty schemes, native apps, complex promotions, multiple suppliers and automated trip recommendations until the core booking operation is dependable.
 

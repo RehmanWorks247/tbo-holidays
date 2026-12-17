@@ -1,20 +1,8 @@
 .planner {
-  max-width: 76rem;
-  margin: 0 auto;
-  padding: 1.5rem 0 4rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem;
 }
-.heading {
-  max-width: 52rem;
-  margin: 0 0 2rem;
-}
-.heading h1 {
-  font-family: var(--font-editorial);
-  font-size: clamp(2.5rem, 5vw, 4.7rem);
-  line-height: 1.07;
-  letter-spacing: -0.022em;
-  font-weight: 640;
-}
-.heading p,
 .aside p,
 .note {
   line-height: 1.65;
@@ -239,7 +227,7 @@
     display: none;
   }
   .planner {
-    padding: 0.8rem 0 2rem;
+    gap: 1.25rem;
   }
   .panel {
     border-radius: 1rem;

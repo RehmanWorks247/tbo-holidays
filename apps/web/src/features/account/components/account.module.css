@@ -10,7 +10,8 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  padding: 0.9rem 1.2rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--border);
   white-space: nowrap;
   border-radius: 999px;
   font-size: 0.95rem;
@@ -18,8 +19,8 @@
   font-weight: 600;
 }
 .navigation a[aria-current='page'] {
-  background: var(--surface-accent);
-  color: var(--text-link);
+  background: var(--holiday-blue);
+  color: white;
 }
 .intro {
   display: flex;
@@ -72,7 +73,7 @@
   border-radius: 50%;
   padding: 0.7rem;
   background: var(--card);
-  color: #b72a55;
+  color: var(--saved);
   box-shadow: var(--shadow-card);
 }
 .content {

@@ -6,12 +6,12 @@ import {
 } from '@hotel/contracts';
 import { expect, type Locator, type Page, type Route, test } from '@playwright/test';
 
-import { expectHolidayResults, openSearchEditor } from './holiday-search-helpers';
+import { expectHolidayResults, mockNoRoomRates, openSearchEditor } from './holiday-search-helpers';
 
 const londonSearch = '/holidays/?departureAirports=LON&nights=7&rooms=2&flexibility=0&sort=POPULAR';
 
 async function mockFlightSearch(page: Page, handler: (route: Route) => Promise<void>) {
-  await page.route('**/api/v1/flights/search', (route) => {
+  await page.route('**/api/v1/flights/search*', (route) => {
     if (route.request().method() === 'OPTIONS')
       return route.fulfill({
         status: 204,
@@ -216,7 +216,9 @@ test('checks return flights for one listed hotel using the selected departure an
     const outbound = offer.segments[0]![0]!;
     const inbound = offer.segments[1]![0]!;
     if (request.origin === 'LHR') {
-      alternativeOfferId = offer.offerId;
+      // Keep the ID for the selected trip separate from length-of-stay comparisons.
+      if (request.departureDate.endsWith('-12') && request.returnDate?.endsWith('-17'))
+        alternativeOfferId = offer.offerId;
       outbound.departure += '+01:00';
       outbound.arrival += '+04:00';
       inbound.departure += '+04:00';
@@ -252,7 +254,9 @@ test('checks return flights for one listed hotel using the selected departure an
   });
   await page.goto('/holidays?' + query);
   await expect(page.getByRole('heading', { name: 'Example Marina Hotel' })).toBeVisible();
-  expect(queries).toContain('42');
+  expect(queries).toEqual([]);
+  expect(hotelSearches[0]?.get('destination')).toBe('42');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(flightSearches).toEqual([]);
   await expect(page.getByRole('button', { name: 'Check return flights' })).toHaveCount(0);
   await page.getByRole('link', { name: 'View deal', exact: true }).click();
@@ -283,7 +287,7 @@ test('checks return flights for one listed hotel using the selected departure an
   await expect(results.getByRole('article')).toContainText('EX14');
   await results.getByRole('button', { name: 'Clear filters' }).click();
   const times = results.getByRole('group', { name: 'Outbound times' });
-  await times.getByRole('checkbox', { name: 'Morning' }).check();
+  await times.getByRole('checkbox', { name: 'Morning', exact: true }).check();
   await expect(results.getByRole('article')).toHaveCount(1);
   await expect(results.getByRole('article')).toContainText('EX12');
   const airlines = results.getByRole('group', { name: 'Airlines' });
@@ -299,7 +303,12 @@ test('checks return flights for one listed hotel using the selected departure an
   await expect(page).toHaveURL(/dealOrigin=LHR/);
   const selectedHref = new URL(page.url());
   expect([...new Set(flightSearches.map((r) => r.origin))].sort()).toEqual(['LHR', 'MAN']);
-  for (const request of flightSearches)
+  const selectedStayFlights = flightSearches.filter((request) => request.returnDate === returnDate);
+  expect([...new Set(selectedStayFlights.map((request) => request.origin))].sort()).toEqual([
+    'LHR',
+    'MAN',
+  ]);
+  for (const request of selectedStayFlights)
     expect(request).toMatchObject({
       destination: 'DXB',
       departureDate: compareDate,
@@ -319,19 +328,17 @@ test('checks return flights for one listed hotel using the selected departure an
   await page.getByRole('link', { name: 'Back to holiday results' }).click();
   await expectHolidayResults(page);
   await expect(results).toHaveCount(0);
-  expect(hotelSearches).toEqual([]);
-  await page.getByLabel('Guest nationality (2-letter code)').fill('GB');
-  await page.getByRole('button', { name: 'Check hotel prices' }).click();
-  await expect.poll(() => hotelSearches.length).toBeGreaterThan(0);
-  for (const request of hotelSearches) {
+  const resultSearches = hotelSearches.filter((q) => !q.has('hotelId'));
+  expect(resultSearches.length).toBeGreaterThan(0);
+  for (const request of resultSearches) {
     expect(request.get('checkIn')).toBe(compareDate);
     expect(request.get('checkOut')).toBe(returnDate);
-    expect(request.get('nationality')).toBe('GB');
     expect(JSON.parse(request.get('rooms')!)).toEqual([
       { adults: 2, childrenAges: [0, 16] },
       { adults: 1, childrenAges: [8] },
     ]);
   }
+  expect(hotelSearches.every((q) => q.get('nationality') === 'GB')).toBe(true);
   const dealLink = page.getByRole('link', { name: 'View deal', exact: true });
   await dealLink.click();
   await expect(page).toHaveURL(/\/holidays\/123\?/);
@@ -463,6 +470,7 @@ test('checks return flights for one listed hotel using the selected departure an
 test('infers the arrival airport from the Kullu hotel despite a stale airport in its link', async ({
   page,
 }) => {
+  await mockNoRoomRates(page);
   const year = new Date().getFullYear() + 1;
   const departure = year + '-12-24';
   await page.route('**/api/v1/hotels/6181519', (route) =>
@@ -546,6 +554,7 @@ test('infers the arrival airport from the Kullu hotel despite a stale airport in
 test('opens the selected London hotel from results and reviews its room and a flight from outside London', async ({
   page,
 }) => {
+  await page.setExtraHTTPHeaders({ 'cf-ipcountry': 'IE' });
   const year = new Date().getFullYear() + 1;
   const date = year + '-05-14';
   const checkOut = year + '-05-17';
@@ -623,7 +632,7 @@ test('opens the selected London hotel from results and reviews its room and a fl
     const request = flightSearchRequestSchema.parse(route.request().postDataJSON());
     searches.push(request);
     const offers = request.origin === 'EDI' ? [returnOffer(request)] : [];
-    if (offers[0]) offerId = offers[0].offerId;
+    if (offers[0] && request.returnDate === checkOut) offerId = offers[0].offerId;
     return route.fulfill(response({ expiresAt, offers }));
   });
   const query = new URLSearchParams({
@@ -643,8 +652,7 @@ test('opens the selected London hotel from results and reviews its room and a fl
   await expect(page).toHaveURL(new RegExp('/holidays/' + hotel.id + '\\?'));
   const summary = page.getByRole('complementary', { name: 'Your holiday' });
   await expect(summary).toContainText(hotel.name);
-  await page.getByLabel('Lead guest nationality (2-letter code)').fill('IE');
-  await page.getByRole('button', { name: 'Check room rates' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   const regional = ['LCY', 'LGW', 'LHR', 'LTN', 'SEN', 'STN'];
   const airports = Object.keys(ukPassengerAirports)
     .filter((code) => !regional.includes(code))
@@ -655,7 +663,7 @@ test('opens the selected London hotel from results and reviews its room and a fl
       .getByRole('button', { name: 'Refresh flights' }),
   ).toBeEnabled();
   expect([...new Set(searches.map((request) => request.origin))].sort()).toEqual(airports);
-  for (const fare of searches)
+  for (const fare of searches.filter((fare) => fare.returnDate === checkOut))
     expect(fare).toMatchObject({
       destination: 'LCY',
       departureDate: date,
@@ -664,7 +672,9 @@ test('opens the selected London hotel from results and reviews its room and a fl
       children: 1,
     });
   await expect(summary.getByRole('combobox', { name: 'Room and board' })).toHaveValue(rateId);
-  const initial = rates.find((request) => request.get('checkIn') === date);
+  const initial = rates.find(
+    (request) => request.get('checkIn') === date && request.get('hotelId') === hotel.id,
+  );
   expect(Object.fromEntries(initial!)).toMatchObject({
     hotelId: hotel.id,
     destination: '555',
@@ -689,6 +699,7 @@ test('opens the selected London hotel from results and reviews its room and a fl
 test('lists return flights for a suggested date when an undated holiday card opens', async ({
   page,
 }) => {
+  await mockNoRoomRates(page);
   const hotel = {
     id: '6181519',
     name: 'Kullu Hills Hotel',
@@ -779,6 +790,64 @@ test('lists return flights for a suggested date when an undated holiday card ope
   ).toBe(departure);
 });
 
+test('keeps flight search available when the selected hotel has no rooms', async ({ page }) => {
+  const hotel = {
+    id: '123456',
+    name: 'Harbour Hotel',
+    source: 'live',
+    countryCode: 'AE',
+    city: 'Dubai',
+    latitude: 25.22,
+    longitude: 55.31,
+    facilities: [],
+    images: [],
+  };
+  const date = new Date().getFullYear() + 1 + '-03-12';
+  await mockNoRoomRates(page);
+  await page.route('**/api/v1/hotels/destinations', (route) =>
+    route.fulfill({
+      json: { requestId: 'destinations', data: { source: 'live', destinations: [] } },
+    }),
+  );
+  await page.route('**/api/v1/hotels/' + hotel.id, (route) =>
+    route.fulfill({ json: { requestId: 'property', data: hotel } }),
+  );
+  const searches: FlightSearchRequest[] = [];
+  await mockFlightSearch(page, (route) => {
+    const request = flightSearchRequestSchema.parse(route.request().postDataJSON());
+    searches.push(request);
+    return route.fulfill({
+      json: {
+        requestId: 'air',
+        data: {
+          expiresAt: new Date(Date.now() + 600000).toISOString(),
+          offers: [returnOffer(request)],
+        },
+      },
+    });
+  });
+  await page.goto(
+    '/holidays?destination=42&hotelId=' +
+      hotel.id +
+      '&departureAirports=LGW&rooms=2&nights=7&date=' +
+      date,
+  );
+  await expect(
+    page.getByRole('heading', { name: 'No rooms available for this stay' }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Check flights and other dates' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Flight results' }).getByRole('article'),
+  ).toHaveCount(1);
+  expect(searches[0]).toMatchObject({
+    origin: 'LGW',
+    destination: 'DXB',
+    departureDate: date,
+    adults: 2,
+  });
+  await expect(page.getByText('No room rates for this stay.')).toBeVisible();
+});
+
 test('uses the same sorted and filtered sample rooms for the list, map and deal link', async ({
   page,
 }) => {
@@ -803,14 +872,107 @@ test('uses the same sorted and filtered sample rooms for the list, map and deal 
   expect(query.get('refundable')).toBe('1');
   expect(query.get('sort')).toBe('PRICE_ASC');
   expect(query.get('priceView')).toBe('total');
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
+  const hotelName = await card.getByRole('heading').first().innerText();
   await page.reload();
   await page.getByRole('button', { name: 'Map', exact: true }).click();
-  const map = page.getByRole('dialog', { name: 'Explore your hotel options' });
+  const map = page.getByRole('dialog', { name: /holidays? found/ });
   await expect(map).toBeVisible();
-  const mapDeal = map.getByRole('link').first();
+  await map
+    .getByRole('region', { name: 'Interactive hotel map' })
+    .getByRole('button', { name: hotelName })
+    .click();
+  const mapDeal = map.getByRole('link', { name: 'View deal at ' + hotelName });
+  await expect(mapDeal).toHaveAttribute('href', link.pathname + link.search);
   expect(new URL((await mapDeal.getAttribute('href'))!, page.url()).searchParams.get('room')).toBe(
     'flexible-balcony',
   );
+});
+
+test('automatically prices the V Luxury Resort and clears the room on an optional country change', async ({
+  page,
+}) => {
+  const hotel = {
+    id: '5021318',
+    name: 'The V Luxury Resort Sahl Hasheesh',
+    city: 'Hurghada',
+    countryCode: 'EG',
+    latitude: 27.05,
+    longitude: 33.9,
+    images: [],
+    facilities: [],
+    source: 'live',
+  };
+  const checked: URLSearchParams[] = [];
+  const response = (data: unknown) => ({ json: { requestId: 'resort-test', data } });
+  await page.route('**/api/v1/hotels/5021318', (route) => route.fulfill(response(hotel)));
+  await page.route('**/api/v1/hotels/destinations', (route) =>
+    route.fulfill(
+      response({
+        source: 'live',
+        destinations: [{ id: '121580', name: 'Hurghada', countryCode: 'EG' }],
+      }),
+    ),
+  );
+  await mockFlightSearch(page, (route) =>
+    route.fulfill(response({ expiresAt: new Date(Date.now() + 600000).toISOString(), offers: [] })),
+  );
+  await page.route('**/api/v1/hotels/search?**', (route) => {
+    const request = new URL(route.request().url()).searchParams;
+    checked.push(request);
+    const amount = request.get('nationality') === 'IE' ? 60000 : 50000;
+    const rate = {
+      rateId: crypto.randomUUID(),
+      mealType: 'All inclusive',
+      roomName: 'Garden room',
+      refundable: false,
+      expiresAt: new Date(Date.now() + 600000).toISOString(),
+      price: {
+        currency: 'GBP',
+        baseAmount: amount,
+        taxAmount: 0,
+        feeAmount: 0,
+        discountAmount: 0,
+        markupAmount: 0,
+        totalAmount: amount,
+      },
+      averagePerTraveller: amount / 2,
+    };
+    return route.fulfill(response({ hotels: [{ hotel, rates: [rate] }] }));
+  });
+  const year = new Date().getFullYear() + 1;
+  await page.goto(
+    '/holidays/l/?date=' + year + '-12-04&boardBasis=&masterId=13208375&rooms=2&nights=7',
+  );
+  await expect(page.getByRole('heading', { name: hotel.name, level: 1 })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Departure airport' })).toHaveValue(
+    'Any airport',
+  );
+  await expect(page.getByRole('group', { name: 'Departure calendar' })).toBeVisible();
+  await expect(page.getByText(/nationality/i)).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const open = page.getByRole('button', { name: 'See live prices' });
+  await expect(open).toHaveCount(0);
+  const calendar = page.getByRole('group', { name: 'Departure calendar' });
+  await expect(calendar.locator('[aria-pressed=true]')).toContainText('£250.00');
+  expect(Object.fromEntries(checked[0]!)).toMatchObject({
+    hotelId: '5021318',
+    checkIn: year + '-12-04',
+    checkOut: year + '-12-11',
+    nationality: 'GB',
+    rooms: JSON.stringify([{ adults: 2, childrenAges: [] }]),
+  });
+  await page.getByRole('combobox', { name: 'Room and board' }).selectOption({ index: 1 });
+  await expect(page).toHaveURL(/dealRoom=/);
+  await page.getByRole('button', { name: 'Rates for United Kingdom' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Ireland', exact: true }).click();
+  await expect(calendar.locator('[aria-pressed=true]')).toContainText('£300.00');
+  await expect(page).not.toHaveURL(/dealRoom=/);
+  await page.getByRole('link', { name: 'Back to holiday results' }).click();
+  await expect
+    .poll(() => checked.some((q) => q.get('nationality') === 'IE' && !q.has('hotelId')))
+    .toBe(true);
+  await expect(open).toHaveCount(0);
 });
 
 test('opens the shared Hurghada deal and rechecks the edited airports, nights, board and party', async ({
@@ -909,8 +1071,7 @@ test('opens the shared Hurghada deal and rechecks the edited airports, nights, b
     )
     .toBe(true);
 
-  await page.getByLabel('Lead guest nationality (2-letter code)').fill('GB');
-  await page.getByRole('button', { name: 'Check room rates' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect
     .poll(() =>
       hotelSearches.some(
@@ -951,6 +1112,7 @@ test('opens the shared Hurghada deal and rechecks the edited airports, nights, b
 test('reports Caves Beach airline connection errors and retries only unchecked airports', async ({
   page,
 }) => {
+  await mockNoRoomRates(page);
   const date = new Date().getFullYear() + 1 + '-01-22';
   await page.route('**/api/v1/hotels/1237162', (route) =>
     route.fulfill({
@@ -1017,7 +1179,7 @@ test('reports Caves Beach airline connection errors and retries only unchecked a
   const retry = panel.getByRole('button', { name: 'Retry unavailable airports' });
   const hotelOnly = summary.getByRole('link', { name: 'Continue with hotel only' });
   await expect(hotelOnly).toBeVisible();
-  await expect(summary).toContainText('Return flights are currently unavailable');
+  await expect(summary).toContainText('Live airline searches are not enabled');
   await expect(panel).toHaveCount(0);
   const dealUrl = page.url();
   await hotelOnly.click();
@@ -1027,7 +1189,10 @@ test('reports Caves Beach airline connection errors and retries only unchecked a
   phase = 'authentication';
   searches.length = 0;
   await page.goto(dealUrl);
-  await expect(summary).toContainText('Return flights are currently unavailable');
+  await expect(summary).toContainText('could not sign in to the airline supplier');
+  await expect(summary).toContainText('HRG');
+  await expect(summary).not.toContainText('No return fares');
+  await expect(summary.getByRole('button', { name: 'Retry flight search' })).toBeVisible();
   await expect(panel).toHaveCount(0);
   await expect(hotelOnly).toBeVisible();
   expect(searches.length).toBeLessThanOrEqual(3);
@@ -1218,14 +1383,14 @@ test('keeps seven hotel nights after an overnight outbound and rechecks the retu
   await expect(review).toHaveCount(0);
 });
 
-test('publishes a whole month of room quotes together and retries unchecked dates', async ({
+test('shows room prices while a nearby date is slow and retries unchecked dates', async ({
   page,
 }) => {
   const year = new Date().getFullYear() + 1;
   const jan = year + '-01-';
   const feb = year + '-02-';
   const departures: string[] = [];
-  const lastBatch = Promise.withResolvers<void>();
+  const slowDate = Promise.withResolvers<void>();
   let rejectFebruary = true;
   const hotel = {
     id: '123',
@@ -1250,7 +1415,7 @@ test('publishes a whole month of room quotes together and retries unchecked date
   await page.route('**/api/v1/hotels/search?**', async (route) => {
     const checkIn = new URL(route.request().url()).searchParams.get('checkIn')!;
     departures.push(checkIn);
-    if (checkIn === jan + '29') await lastBatch.promise;
+    if (checkIn === jan + '14') await slowDate.promise;
     if (rejectFebruary && checkIn === feb + '08')
       return route.fulfill({
         status: 429,
@@ -1293,15 +1458,20 @@ test('publishes a whole month of room quotes together and retries unchecked date
       }),
   );
   const calendar = page.getByRole('group', { name: 'Departure calendar' });
-  await expect.poll(() => departures.includes(jan + '31')).toBe(true);
-  await expect(calendar.locator('button small')).toHaveCount(0);
+  // One of the first requests stays blocked. Even the last date should still populate.
   await expect(
-    page.getByRole('status').filter({ hasText: 'Loading room prices for the month' }),
+    page.getByRole('status').filter({ hasText: 'Checked 30 of 31 dates' }),
   ).toBeVisible();
-  lastBatch.resolve();
-  await expect(calendar.locator('button small')).toHaveCount(31);
+  expect(departures.indexOf(jan + '14')).toBeLessThan(departures.indexOf(jan + '01'));
+  await expect(calendar.getByRole('button', { name: /14 January/ }).locator('small')).toHaveCount(
+    0,
+  );
+  await expect(calendar.getByRole('button', { name: /31 January/ })).toContainText('No rooms');
   await expect(calendar.getByRole('button', { name: /15 January/ })).toContainText('No rooms');
   await expect(calendar.getByRole('button', { name: /17 January/ })).toContainText('£290.00');
+  await expect(calendar.locator('[data-cheapest]')).toHaveCount(0);
+  slowDate.resolve();
+  await expect(calendar.locator('button small')).toHaveCount(31);
   await expect(
     page.getByRole('status').filter({ hasText: 'Rooms available this month' }),
   ).toContainText('£290.00 per person');
@@ -1321,12 +1491,233 @@ test('publishes a whole month of room quotes together and retries unchecked date
   await page.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(calendar.getByRole('button', { name: /, 8 February/ })).toContainText('No rooms');
   const febDays = new Date(Date.UTC(year, 2, 0)).getUTCDate();
-  expect(new Set(departures.filter((date) => date.startsWith(feb))).size).toBe(febDays);
   await expect(calendar.locator('button small')).toHaveCount(febDays);
+  expect(new Set(departures.filter((date) => date.startsWith(feb))).size).toBe(febDays);
   await calendar.getByRole('button', { name: /, 5 February/ }).click();
   const summary = page.getByRole('complementary', { name: 'Your holiday' });
   await expect(summary.getByRole('combobox', { name: 'Room and board' })).toContainText(
     'Double room',
   );
   await expect(summary).toContainText('5 Feb ' + year + ' – 12 Feb ' + year);
+  expect(departures.filter((day) => day === feb + '05')).toHaveLength(1);
+});
+
+async function openAlternativeFlights(page: Page, failComparison = false) {
+  const month = new Date().getFullYear() + 1 + '-12-';
+  const date = month + '04';
+  const hotel = {
+    id: '123',
+    name: 'Example Beach Resort',
+    source: 'live',
+    city: 'Hurghada',
+    countryCode: 'EG',
+    latitude: 27.322,
+    longitude: 33.706,
+    facilities: [],
+    images: [],
+  };
+  const searches: string[] = [];
+  const rooms: string[] = [];
+  const estimates: string[] = [];
+  let details = 0;
+  const expiresAt = new Date(Date.now() + 600000).toISOString();
+  const response = (data: unknown) => ({ json: { requestId: 'browser-test', data } });
+  await page.route('**/api/v1/hotels/123', (route) => {
+    details++;
+    return route.fulfill(response(hotel));
+  });
+  await page.route('**/api/v1/hotels/search?**', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    rooms.push(params.get('checkIn') + '/' + params.get('checkOut'));
+    const day = Number(params.get('checkIn')?.slice(-2));
+    if (day >= 24 && day <= 26) return route.fulfill(response({ hotels: [] }));
+    const amount = day === 4 ? 14844 : day === 19 ? 14630 : 14900 + 2 * ((day * 137) % 1200);
+    return route.fulfill(
+      response({
+        hotels: [
+          {
+            hotel,
+            rates: [
+              {
+                rateId: crypto.randomUUID(),
+                roomName: 'Double room',
+                mealType: 'Breakfast included',
+                refundable: true,
+                expiresAt,
+                averagePerTraveller: amount / 2,
+                price: {
+                  currency: 'GBP',
+                  baseAmount: amount,
+                  totalAmount: amount,
+                  taxAmount: 0,
+                  discountAmount: 0,
+                  markupAmount: 0,
+                  feeAmount: 0,
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+  });
+  await page.route('**/api/v1/holidays/estimate', (route) => {
+    if (route.request().method() === 'POST') estimates.push(route.request().postData()!);
+    return route.fulfill(
+      response({
+        totalAmount: 34844,
+        averagePerTraveller: 17422,
+        currency: 'GBP',
+        expiresAt,
+      }),
+    );
+  });
+  await mockFlightSearch(page, (route) => {
+    const criteria = flightSearchRequestSchema.parse(route.request().postDataJSON());
+    const { origin, returnDate } = criteria;
+    searches.push(origin + '/' + returnDate);
+    if (failComparison && returnDate === month + '07') {
+      failComparison = false;
+      return route.fulfill({
+        status: 429,
+        json: { requestId: 'browser-test', code: 'RATE_LIMIT', message: 'Try again later.' },
+      });
+    }
+    const offers = Array.from({ length: 6 }, (_, i) => {
+      const offer = returnOffer(criteria);
+      const amount =
+        20000 + i * 2000 + (origin === 'MAN' ? 1000 : 0) + (returnDate === month + '10' ? 4000 : 0);
+      const airline = origin === 'MAN' ? 'Example Air' : 'Sample Jet';
+      const hour = 10 + i;
+      return {
+        ...offer,
+        averagePerTraveller: amount / 2,
+        price: { ...offer.price, totalAmount: amount, baseAmount: amount - 10000 },
+        segments: [
+          [
+            {
+              origin,
+              destination: 'HRG',
+              airline,
+              flightNumber: 'SA10' + i,
+              checkedBaggage: '20 KG',
+              departure: date + 'T' + hour + ':05:00Z',
+              arrival: date + 'T' + (hour + 7) + ':30:00+02:00',
+            },
+          ],
+          [
+            {
+              origin: 'HRG',
+              destination: origin,
+              airline,
+              flightNumber: 'SA11' + i,
+              checkedBaggage: '20 KG',
+              departure: returnDate + 'T17:30:00+02:00',
+              arrival: returnDate + 'T21:30:00Z',
+            },
+          ],
+        ],
+      };
+    });
+    return route.fulfill(response({ expiresAt, offers }));
+  });
+  await page.goto(
+    '/holidays/123?' +
+      new URLSearchParams({
+        date,
+        nights: '7',
+        rooms: '2',
+        departureAirports: 'LTN,MAN',
+        nationality: 'GB',
+      }),
+  );
+  const panel = page.getByRole('region', { name: 'Flight results' });
+  const calendar = page.getByRole('group', { name: 'Departure calendar' });
+  await expect(panel.getByRole('article')).toHaveCount(10);
+  await expect(calendar.locator('button small')).toHaveCount(31);
+  await expect(calendar.locator('[data-cheapest]')).toContainText('−£1.07');
+  await expect(calendar.getByText('No rooms', { exact: true })).toHaveCount(3);
+  expect(details).toBe(1);
+  expect([...searches].sort()).toEqual(['LTN/' + month + '11', 'MAN/' + month + '11']);
+  const lengths = panel.getByRole('group', { name: 'Compare lengths of stay' });
+  if (!failComparison) {
+    const monthView = page.getByRole('region', { name: 'Choose your departure date' });
+    await monthView.screenshot({
+      path: test.info().outputPath('calendar.png'),
+      animations: 'disabled',
+    });
+  }
+  await page
+    .getByRole('heading', { name: 'Alternative flights' })
+    .evaluate((node) => node.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  return { panel, lengths, searches, rooms, estimates, month };
+}
+
+test('compares alternative fares, filters and pages without repeating airport or stay searches', async ({
+  page,
+}, testInfo) => {
+  const { panel, lengths, searches, rooms, estimates, month } = await openAlternativeFlights(page);
+  const six = lengths.getByRole('button', { name: '6 nights' });
+  await expect(six).toContainText('+£20 pp');
+  await expect(lengths.getByRole('button', { name: '14 nights' })).toContainText('Same fare');
+  await expect(panel.getByRole('article').nth(1)).toContainText('+£5 pp');
+  await expect(panel.getByRole('article').first()).toContainText('5h 25m');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  await testInfo.attach('Alternative flights', {
+    body: await page.screenshot({
+      path: testInfo.outputPath('flight-list.png'),
+      animations: 'disabled',
+    }),
+    contentType: 'image/png',
+  });
+  await panel.getByRole('button', { name: 'Next flight page' }).click();
+  await expect(panel.getByRole('article')).toHaveCount(2);
+  await showFlightFilters(panel);
+  await panel.getByRole('checkbox', { name: 'Manchester' }).check();
+  await expect(panel.getByRole('article')).toHaveCount(6);
+  await expect(panel.getByRole('button', { name: 'Next flight page' })).toHaveCount(0);
+  await panel.getByRole('checkbox', { name: 'Return to same airport' }).check();
+  await panel.getByRole('button', { name: 'Clear filters' }).click();
+  await panel.getByRole('checkbox', { name: 'Add checked bags for all passengers' }).check();
+  await expect(panel).toContainText('Choose bags and check the cost at review');
+  await page.getByRole('switch', { name: 'Show total price' }).click();
+  await expect(six).toContainText('+£40.00 total');
+  await expect(panel.getByRole('article').nth(1)).toContainText('+£10.00');
+  expect(rooms).toHaveLength(31);
+  expect(new Set(rooms).size).toBe(31);
+  expect(estimates.length).toBeGreaterThan(0);
+  expect(new Set(estimates).size).toBe(estimates.length);
+  expect(searches.filter((key) => key.startsWith('MAN/'))).toHaveLength(1);
+  expect(searches).toHaveLength(7);
+  await six.click();
+  const summary = page.getByRole('complementary', { name: 'Your holiday' });
+  await expect(summary).toContainText('6 nights');
+  await expect(summary).toContainText('£240.00 for all passengers');
+  await expect(panel.getByRole('button', { name: 'Refresh flights' })).toBeEnabled();
+  expect(searches.filter((key) => key === 'LTN/' + month + '10')).toHaveLength(1);
+  const link = panel
+    .getByRole('article')
+    .first()
+    .getByRole('link', { name: /Continue/ });
+  await expect(link).toHaveAttribute('href', /holidays\/review\?/);
+  await link.click();
+  await expect(page).toHaveURL(/holidays\/review\?/);
+  const back = new URL(new URL(page.url()).searchParams.get('returnTo')!, page.url());
+  expect(back.searchParams.get('dealNights')).toBe('6');
+  expect(back.searchParams.get('dealBags')).toBe('all');
+  expect(back.searchParams.get('dealRoom')).toBeTruthy();
+  expect(back.searchParams.get('dealOrigin')).toBe('LTN');
+});
+
+test('an unavailable stay comparison can be searched explicitly', async ({ page }) => {
+  const { panel, lengths, searches, month } = await openAlternativeFlights(page, true);
+  const three = lengths.getByRole('button', { name: '3 nights' });
+  const key = 'LTN/' + month + '07';
+  await expect.poll(() => searches.filter((entry) => entry === key).length).toBe(1);
+  await expect(three).toContainText('Check fares');
+  await three.click();
+  await expect(three).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.getByRole('button', { name: 'Refresh flights' })).toBeEnabled();
+  await expect(panel.getByRole('article').first()).toContainText('London Luton');
+  expect(searches.filter((entry) => entry === key)).toHaveLength(2);
 });

@@ -4,6 +4,7 @@ import { BedDouble, Plane } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 
+import { TravelBanner } from '@/components/shared/travel-banner';
 import { HotelSearchForm } from '@/features/hotel-search/components/hotel-search-form';
 import { useSitePreferences } from '@/providers/site-preferences-provider';
 
@@ -14,10 +15,11 @@ import { addNights } from './itinerary';
 export function CollectionDirectory() {
   return (
     <div lang="en" dir="ltr" className={styles.directory}>
-      <header>
-        <h1>Holiday types</h1>
-        <p>Explore places to stay or build a package enquiry around the way you travel.</p>
-      </header>
+      <TravelBanner
+        title="Holiday types"
+        photo="hotels/palm-resort.jpg"
+        description="Explore places to stay or build a package enquiry around the way you travel."
+      />
       <div className={styles.grid}>
         {holidayTypes.map((category) => (
           <Link
@@ -52,21 +54,12 @@ export function CollectionPage({ category, today }: { category: HolidayType; tod
         <Link href="/">Home</Link> / <Link href="/holiday-types">Holiday types</Link> /{' '}
         {category.title}
       </nav>
-      <header className={styles.feature}>
-        <div className={styles.intro}>
-          <h1>{category.title}</h1>
-          <p>{category.description}</p>
-        </div>
-        <div className={styles.featurePhoto}>
-          <Image
-            src={`/images/${category.photo}`}
-            alt={category.alt}
-            fill
-            sizes="(max-width: 700px) 100vw, 52vw"
-            preload
-          />
-        </div>
-      </header>
+      <TravelBanner
+        title={category.title}
+        photo={category.photo}
+        alt={category.alt}
+        description={category.description}
+      />
       <div className={category.searchByPrice ? styles.budget : styles.body}>
         <section>
           <h2>Planning your stay</h2>

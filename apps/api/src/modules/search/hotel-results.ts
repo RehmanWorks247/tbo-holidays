@@ -1,13 +1,14 @@
-import type { HotelSearchRequest, HotelSearchResponse, HotelSearchResult } from '@hotel/contracts';
+import {
+  type HotelMapResponse,
+  hotelMapResponseSchema,
+  type HotelSearchRequest,
+  type HotelSearchResponse,
+  type HotelSearchResult,
+  hotelSuggestionImageSchema,
+} from '@hotel/contracts';
 
 import { DomainError } from '../../common/errors/domain-error';
-import { assertMinorAmount } from '../pricing/currency.service';
-
-export function averagePerTraveller(total: number, travellers: number): number {
-  assertMinorAmount(total);
-  // Integer division, rounded half up to the nearest minor unit.
-  return Math.floor((total + Math.floor(travellers / 2)) / travellers);
-}
+import { averagePerTraveller } from '../pricing/currency.service';
 
 function counts(values: string[][]): { value: string; count: number }[] {
   const totals = new Map<string, number>();
@@ -22,14 +23,11 @@ function counts(values: string[][]): { value: string; count: number }[] {
 // Each result's eligible rates are sorted once before hotel sorting.
 const minimumPrice = (result: HotelSearchResult) => result.rates[0]?.price.totalAmount ?? Infinity;
 
-/** Reuse the same dated inventory for both budget bases. Checkout always uses the full rate. */
-export function browseHotelResults(
-  inventory: HotelSearchResult[],
-  input: Pick<HotelSearchRequest, 'filters' | 'sort' | 'page' | 'pageSize'> &
-    Partial<Pick<HotelSearchRequest, 'rooms'>>,
-  source: 'mock' | 'live',
-  destination: string,
-): HotelSearchResponse {
+type ResultCriteria = Pick<HotelSearchRequest, 'filters' | 'sort' | 'page' | 'pageSize'> &
+  Partial<Pick<HotelSearchRequest, 'rooms'>>;
+
+/** The list and the map share the same eligible room combinations and budget basis. */
+function matchingHotels(inventory: HotelSearchResult[], input: ResultCriteria) {
   const filters = input.filters ?? {};
   const travellers = input.rooms?.reduce(
     (count, room) => count + room.adults + room.childrenAges.length,
@@ -49,14 +47,6 @@ export function browseHotelResults(
       ? averagePerTraveller(total, travellers)
       : total;
   const available = inventory.filter((result) => result.rates.length > 0);
-  let minPrice = Infinity;
-  let maxPrice = 0;
-  for (const { rates } of available) {
-    for (const { price } of rates) {
-      minPrice = Math.min(minPrice, price.totalAmount);
-      maxPrice = Math.max(maxPrice, price.totalAmount);
-    }
-  }
   const name = filters.name?.trim().toLocaleLowerCase('en');
   const hotels = available.flatMap((result) => {
     const { hotel } = result;
@@ -113,6 +103,58 @@ export function browseHotelResults(
     // Recommended preserves provider ranking, including deterministic fixture curation.
     return comparison || (sort === 'recommended' ? 0 : a.hotel.id.localeCompare(b.hotel.id));
   });
+  return { available, hotels, travellers };
+}
+
+export function mapHotelResults(
+  inventory: HotelSearchResult[],
+  input: ResultCriteria,
+  source: 'mock' | 'live',
+): HotelMapResponse {
+  const { hotels, travellers } = matchingHotels(inventory, input);
+  const markers = hotels.flatMap(({ hotel, rates }) => {
+    const rate = rates[0];
+    if (!rate || hotel.latitude === undefined || hotel.longitude === undefined) return [];
+    return [
+      {
+        ...hotel,
+        image: hotel.images.find((value) => hotelSuggestionImageSchema.safeParse(value).success),
+        price: rate.price,
+        averagePerTraveller:
+          travellers === undefined
+            ? undefined
+            : averagePerTraveller(rate.price.totalAmount, travellers),
+        mealType: rate.mealType,
+        mealTypes: [...new Set(rates.flatMap((item) => (item.mealType ? [item.mealType] : [])))],
+        hasPropertyCharges: rate.terms?.supplements.some((item) => item.payment === 'at-property'),
+      },
+    ];
+  });
+  return hotelMapResponseSchema.parse({
+    source,
+    total: hotels.length,
+    located: markers.length,
+    hotels: markers,
+    clusters: [],
+  });
+}
+
+/** Reuse the same dated inventory for both budget bases. Checkout always uses the full rate. */
+export function browseHotelResults(
+  inventory: HotelSearchResult[],
+  input: ResultCriteria,
+  source: 'mock' | 'live',
+  destination: string,
+): HotelSearchResponse {
+  const { available, hotels, travellers } = matchingHotels(inventory, input);
+  let minPrice = Infinity;
+  let maxPrice = 0;
+  for (const { rates } of available) {
+    for (const { price } of rates) {
+      minPrice = Math.min(minPrice, price.totalAmount);
+      maxPrice = Math.max(maxPrice, price.totalAmount);
+    }
+  }
   const pageSize = input.pageSize ?? 12;
   const totalPages = Math.ceil(hotels.length / pageSize);
   const page = input.page ?? 1;

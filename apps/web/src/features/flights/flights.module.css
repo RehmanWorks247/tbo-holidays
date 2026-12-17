@@ -1,11 +1,9 @@
 .page {
-  max-width: 70rem;
-  margin-inline: auto;
-  padding: clamp(1rem, 3vw, 2.5rem) 0;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 1.5rem;
 }
-.page h1 {
+.page > h1 {
   font-size: clamp(1.8rem, 3.8vw, 3rem);
   line-height: 1.1;
   font-weight: 700;

@@ -95,8 +95,7 @@ export const catalanPage: PageMessages = {
       description: 'Respostes a alguns dels teus dubtes.',
       action: 'Comença a explorar',
       searchQuestion: 'Com trobo un hotel?',
-      searchAnswer:
-        'Introdueix un codi de destinació, les dates d’entrada i sortida i els hostes. Indica la nacionalitat de l’hoste principal al panell d’hostes, tria la moneda a la capçalera i selecciona Cerca.',
+      searchAnswer: 'Tria la destinació, les dates i els hostes i cerca hotels.',
       priceQuestion: 'Quan es confirma el preu?',
       priceAnswer:
         'El preu i la disponibilitat es tornen a comprovar abans de reservar. Pots revisar el total actualitzat i les condicions de cancel·lació abans de continuar.',
@@ -305,9 +304,6 @@ export const catalanPage: PageMessages = {
     nameError: 'Introdueix un nom d’entre 1 i 100 caràcters.',
     optionalPhone: 'Telèfon (opcional)',
     phoneError: 'Introdueix un telèfon d’entre 5 i 30 caràcters.',
-    optionalNationality: 'Nacionalitat (opcional, codi de 2 lletres)',
-    nationalityPlaceholder: 'p. ex., PK',
-    nationalityError: 'Introdueix un codi de país de dues lletres.',
     saving: 'S’està desant…',
     saveProfile: 'Desa el perfil',
     profileSaved: 'Perfil desat.',

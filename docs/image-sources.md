@@ -19,7 +19,12 @@ These destination photographs are served locally under the [Pexels license](http
 
 ## Homepage photography
 
-The homepage uses locally served, optimized JPEGs from Unsplash. These are
+The panoramic banner `apps/web/public/images/holiday-bay.webp` is an original
+AI-generated illustration of a Thai bay and long-tail boat, encoded as a 2172 × 724
+WebP. It represents holiday inspiration. The Paris, Marrakech, Tokyo and New York
+guides reuse local destination photos credited in the sections below.
+
+The homepage also uses locally served, optimized JPEGs from Unsplash. These are
 destination inspiration images, not supplier inventory or depictions of a
 bookable hotel. Image use is governed by the [Unsplash license](https://unsplash.com/license).
 
@@ -34,8 +39,8 @@ bookable hotel. Image use is governed by the [Unsplash license](https://unsplash
 | `apps/web/public/images/pool.jpg`        | Resort swimming pool at dusk                                   | [Unsplash image](https://images.unsplash.com/photo-1571896349842-33c89424de2d)                                                   |
 
 Downloaded on 7 October 2026. Images are served from `/images/` to avoid runtime
-dependency on an external image host. Hero dimensions are 1600 x 950 pixels;
-other images are 900 pixels wide. The hero and Turkey images use landscape crops.
+dependency on an external image host. The Santorini image measures 1600 × 950 pixels.
+Other images are 900 pixels wide. The Santorini and Turkey images use landscape crops.
 
 ## Destination picker photography
 

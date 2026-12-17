@@ -38,7 +38,7 @@ export type HotelTabDraft = Pick<
   | 'departureMonth'
   | 'nights'
   | 'rooms'
-> & { nationality: string };
+>;
 
 export function HotelSearchForm({
   initialSearch,
@@ -106,7 +106,6 @@ export function HotelSearchForm({
       hotelId: initialSearch?.hotelId,
       checkIn: initialSearch?.checkIn ?? '',
       checkOut: initialSearch?.checkOut ?? '',
-      nationality: initialSearch?.nationality ?? '',
       currency: formCurrency,
       rooms: initialSearch?.rooms ?? [{ adults: 2, childrenAges: [] }],
     },
@@ -143,7 +142,6 @@ export function HotelSearchForm({
       departureMonth,
       rooms: fields.rooms ?? [{ adults: 2, childrenAges: [] }],
       nights,
-      nationality: fields.nationality ?? '',
     };
   }
   useImperativeHandle(draftRef, () => readDraft);
@@ -182,14 +180,7 @@ export function HotelSearchForm({
             stay.rooms?.length === 1 &&
             stay.rooms[0]?.adults === 2 &&
             stay.rooms[0].childrenAges.length === 0;
-          if (
-            isMock &&
-            !stay.destination &&
-            !stay.checkIn &&
-            !stay.checkOut &&
-            !stay.nationality &&
-            defaultRooms
-          ) {
+          if (isMock && !stay.destination && !stay.checkIn && !stay.checkOut && defaultRooms) {
             router.push(
               stay.currency === currency && !Object.keys(filters).length && !choices.sort
                 ? '/hotels'
@@ -205,7 +196,7 @@ export function HotelSearchForm({
           }
         },
         (invalidFields) => {
-          if (invalidFields.rooms || invalidFields.nationality || invalidFields.currency) {
+          if (invalidFields.rooms || invalidFields.currency) {
             setGuestsOpen(true);
           }
         },
@@ -331,10 +322,8 @@ export function HotelSearchForm({
                     ? 'Rooms, ' + copy.guestSummary(adults, children, rooms.length)
                     : undefined
                 }
-                data-invalid={Boolean(errors.rooms || errors.nationality)}
-                aria-describedby={
-                  errors.rooms || errors.nationality ? `${formId}-guests-error` : undefined
-                }
+                data-invalid={Boolean(errors.rooms)}
+                aria-describedby={errors.rooms ? `${formId}-guests-error` : undefined}
               >
                 <Users size={22} strokeWidth={1.8} aria-hidden="true" />
                 <span className={styles.fieldText}>
@@ -520,25 +509,6 @@ export function HotelSearchForm({
                 <Plus size={16} aria-hidden="true" /> {copy.addRoom}
               </button>
               <div className={styles.preferences}>
-                <label htmlFor={`${formId}-nationality`}>
-                  {copy.nationality}
-                  <input
-                    id={`${formId}-nationality`}
-                    form={formId}
-                    placeholder={copy.nationalityPlaceholder}
-                    maxLength={2}
-                    autoComplete="country"
-                    {...register('nationality', {
-                      setValueAs: (value: string) => value.toUpperCase(),
-                    })}
-                    aria-invalid={Boolean(errors.nationality)}
-                    aria-describedby={
-                      errors.nationality
-                        ? `${formId}-nationality-error`
-                        : `${formId}-nationality-help`
-                    }
-                  />
-                </label>
                 <label htmlFor={`${formId}-currency`}>
                   {copy.currency}
                   <output id={`${formId}-currency`} dir="ltr">
@@ -546,14 +516,6 @@ export function HotelSearchForm({
                   </output>
                 </label>
               </div>
-              <p id={`${formId}-nationality-help`} className={styles.hint}>
-                {copy.nationalityHelp}
-              </p>
-              {errors.nationality ? (
-                <p id={`${formId}-nationality-error`} className={styles.error}>
-                  {copy.nationalityError}
-                </p>
-              ) : null}
               <PopoverClose asChild>
                 <button type="button" className={styles.doneButton}>
                   {copy.done}
@@ -584,7 +546,7 @@ export function HotelSearchForm({
           {errors.checkIn || errors.checkOut ? (
             <p id={`${formId}-dates-error`}>{copy.datesError}</p>
           ) : null}
-          {errors.nationality || errors.rooms || errors.currency ? (
+          {errors.rooms || errors.currency ? (
             <p id={`${formId}-guests-error`}>{copy.guestsError}</p>
           ) : null}
         </div>

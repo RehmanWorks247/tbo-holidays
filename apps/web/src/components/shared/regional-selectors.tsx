@@ -131,9 +131,7 @@ function RegionalSelectorControls({
           </div>
           <DialogDescription className={styles.description}>
             {hotelRateCurrency ? (
-              <span lang="en">
-                Hotel room searches request prices in {hotelRateCurrency}.
-              </span>
+              <span lang="en">Hotel room searches request prices in {hotelRateCurrency}.</span>
             ) : (
               copy.currencyDescription
             )}
@@ -206,9 +204,7 @@ function RouteRegionalSelectors() {
   const { currency, hotelRateCurrency: accountCurrency } = useSitePreferences();
   const destinations = useHotelDestinations();
   const isHotelSearch = pathname === '/hotels' || pathname.startsWith('/hotels/');
-  const activeSearch = isHotelSearch
-    ? parseHotelSearch(params, destinations.data?.source ?? 'live', currency)
-    : null;
+  const activeSearch = isHotelSearch ? parseHotelSearch(params, 'mock', currency) : null;
   const activeCurrency = activeSearch?.currency ?? currency;
   const hotelRateCurrency =
     isHotelSearch && destinations.data?.source === 'live' ? accountCurrency : undefined;

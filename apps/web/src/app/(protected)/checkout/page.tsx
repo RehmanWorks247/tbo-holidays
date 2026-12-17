@@ -1,3 +1,5 @@
+import type { Metadata } from 'next';
+
 import { LocalizedPageHeading as PageHeading } from '@/components/shared/page-heading';
 import { publicEnvironment } from '@/config/env';
 import { BookingCheckout } from '@/features/checkout/components/booking-checkout';
@@ -21,12 +23,12 @@ export default async function CheckoutPage({
   const staging = publicEnvironment.hotelSupplierEnvironment === 'staging';
   return (
     <>
-      {(!rateId || (staging && !publicEnvironment.hotelStagingCheckout)) && (
+      {((!bookingId && !rateId) || (staging && !publicEnvironment.hotelStagingCheckout)) && (
         <PageHeading title="checkoutTitle" description="checkoutDescription" />
       )}
       {staging ? <HotelStagingNotice /> : null}
       {staging && !publicEnvironment.hotelStagingCheckout ? null : bookingId ? (
-        <BookingCheckout bookingId={bookingId} />
+        <BookingCheckout bookingId={bookingId} returnTo={returnTo} />
       ) : rateId ? (
         <RateReview key={rateId} rateId={rateId} returnTo={returnTo} autoCheck={check === '1'} />
       ) : (
@@ -35,4 +37,3 @@ export default async function CheckoutPage({
     </>
   );
 }
-import type { Metadata } from 'next';

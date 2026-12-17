@@ -100,6 +100,9 @@ test('opens the Hotels tab with the shared stay, updates room options and retain
     )
     .toBe(true);
   await expect(page.getByText('Double room with sea view', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Departure calendar' })).toHaveCount(0);
+  await expect(page.getByRole('switch', { name: 'Show total price' })).toHaveCount(0);
+  expect(requests.map((request) => request.get('checkIn'))).toEqual([checkIn]);
   await expect(panel.getByRole('article')).toHaveCount(3);
   await panel.getByRole('button', { name: 'Show more' }).click();
   await expect(panel.getByRole('article')).toHaveCount(4);

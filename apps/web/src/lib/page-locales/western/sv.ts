@@ -95,8 +95,7 @@ export const swedishPage: PageMessages = {
       description: 'Svar på några av dina frågor.',
       action: 'Börja utforska',
       searchQuestion: 'Hur hittar jag ett hotell?',
-      searchAnswer:
-        'Ange resmålskod, in- och utcheckningsdatum och gäster. Välj huvudgästens nationalitet i gästpanelen och valuta överst på sidan. Välj sedan Sök.',
+      searchAnswer: 'Välj resmål, datum och gäster och sök efter hotell.',
       priceQuestion: 'När bekräftas mitt pris?',
       priceAnswer:
         'Rumspris och tillgänglighet kontrolleras igen före bokningen. Du kan granska aktuellt totalpris och avbokningsvillkor innan du fortsätter.',
@@ -302,9 +301,6 @@ export const swedishPage: PageMessages = {
     nameError: 'Ange ett namn med 1 till 100 tecken.',
     optionalPhone: 'Telefon (valfritt)',
     phoneError: 'Ange ett telefonnummer med 5 till 30 tecken.',
-    optionalNationality: 'Nationalitet (valfritt, kod med 2 bokstäver)',
-    nationalityPlaceholder: 't.ex. PK',
-    nationalityError: 'Ange en landskod med två bokstäver.',
     saving: 'Sparar…',
     saveProfile: 'Spara profil',
     profileSaved: 'Profilen har sparats.',

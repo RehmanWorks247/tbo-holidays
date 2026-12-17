@@ -4,7 +4,10 @@ import { ConfigService } from '@nestjs/config';
 import { DomainError } from '../../common/errors/domain-error';
 import type { Environment } from '../../config/environment';
 import { tboEmptyHotelCatalogSchema, tboStatusSchema } from './dto/tbo.schemas';
-import { tboEmptyCitiesResponseSchema } from './dto/tbo-catalog.schemas';
+import {
+  tboEmptyCitiesResponseSchema,
+  tboHotelCodesResponseSchema,
+} from './dto/tbo-catalog.schemas';
 import { readSupplierJson } from './tbo-response';
 
 const readOperations = [
@@ -14,6 +17,7 @@ const readOperations = [
   'TBOHotelCodeList',
   'CountryList',
   'CityList',
+  'hotelcodelist',
 ] as const;
 
 export type TboReadOperation = (typeof readOperations)[number];
@@ -113,6 +117,7 @@ export class TboClient {
         503,
       );
     }
+    const get = operation === 'CountryList' || operation === 'hotelcodelist';
     const retries =
       options?.retry === false ? 0 : this.config.get('TBO_MAX_RETRIES', { infer: true });
     for (let attempt = 0; attempt <= retries; attempt += 1) {
@@ -133,13 +138,13 @@ export class TboClient {
       const startedAt = Date.now();
       try {
         const response = await fetch(`${baseUrl.replace(/\/$/, '')}/${operation}`, {
-          method: operation === 'CountryList' ? 'GET' : 'POST',
+          method: get ? 'GET' : 'POST',
           headers: {
             Authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`,
             'Content-Type': 'application/json',
             Accept: 'application/json',
           },
-          ...(operation === 'CountryList' ? {} : { body: JSON.stringify(body) }),
+          ...(get ? {} : { body: JSON.stringify(body) }),
           signal: controller.signal,
           redirect: 'error',
         });
@@ -157,6 +162,13 @@ export class TboClient {
           throw error;
         }
         const envelope = tboStatusSchema.safeParse(payload);
+        // Only the global code list documents a success payload without Status.
+        if (operation === 'hotelcodelist') {
+          if (envelope.success) assertSupplierStatus(operation, envelope.data.Status.Code);
+          const codes = tboHotelCodesResponseSchema.safeParse(payload);
+          if (!codes.success) throw invalidResponse();
+          return codes.data;
+        }
         if (!envelope.success) throw invalidResponse();
         if (operation === 'CityList' && envelope.data.Status.Code === 500) {
           const empty = tboEmptyCitiesResponseSchema.safeParse(payload);

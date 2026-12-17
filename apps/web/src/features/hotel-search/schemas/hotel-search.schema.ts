@@ -3,13 +3,20 @@ import {
   mockHotelSearchRequestSchema,
   validateStay,
 } from '@hotel/contracts';
+import { z } from 'zod';
 
 import { publicEnvironment } from '@/config/env';
 
-export const hotelSearchFormSchema = hotelSearchRequestSchema.superRefine((value, context) => {
-  const error = validateStay(value.checkIn, value.checkOut, publicEnvironment.maxStayNights);
-  if (error) context.addIssue({ code: 'custom', path: ['checkOut'], message: error });
-});
+// The visitor country is resolved outside the form for live price requests.
+export const hotelSearchFormSchema = z
+  .strictObject({
+    ...hotelSearchRequestSchema.shape,
+    nationality: hotelSearchRequestSchema.shape.nationality.optional(),
+  })
+  .superRefine((value, context) => {
+    const error = validateStay(value.checkIn, value.checkOut, publicEnvironment.maxStayNights);
+    if (error) context.addIssue({ code: 'custom', path: ['checkOut'], message: error });
+  });
 
 export function createHotelSearchFormSchema(mode: 'live' | 'mock' | 'browse') {
   return mockHotelSearchRequestSchema.superRefine((value, context) => {

@@ -6,10 +6,11 @@ import {
   type HotelSearchRequest,
   type HotelSearchResponse,
 } from '@hotel/contracts';
-import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, type QueryKey, useQuery } from '@tanstack/react-query';
 import { CalendarSearch } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
+import { lowestRoomRate } from '@/features/hotel-details/utils/detail-search';
 import { hotelSearchKey } from '@/features/hotel-search/queries/use-hotel-search';
 import { formatDate } from '@/lib/format-date';
 import type { SiteLocale } from '@/lib/site-preferences';
@@ -20,13 +21,6 @@ import styles from './holiday-deal.module.css';
 import { CalendarPriceToggle, HolidayDepartureCalendar } from './holiday-departure-calendar';
 import { addNights } from './itinerary';
 
-export function lowestRoomRate(rates: HotelRate[], board: string) {
-  return rates.reduce<HotelRate | undefined>((lowest, rate) => {
-    if (board && rate.mealType !== board) return lowest;
-    return !lowest || rate.price.totalAmount < lowest.price.totalAmount ? rate : lowest;
-  }, undefined);
-}
-
 function daysInMonth(month: string, today: string) {
   const last = new Date(month + '-01T12:00:00Z');
   last.setUTCMonth(last.getUTCMonth() + 1, 0);
@@ -36,48 +30,81 @@ function daysInMonth(month: string, today: string) {
   ).filter((date) => date >= today);
 }
 
+const MAX_CALENDAR_SEARCHES = 5;
+const RATE_FRESHNESS_MS = 30_000;
+
 async function checkRoomRates(
   cache: QueryClient,
+  queryKey: QueryKey,
   requests: HotelSearchRequest[],
   signal: AbortSignal,
 ) {
   const ratesByCheckIn: Record<string, HotelRate[]> = {};
-  const batchSize = 3;
-  let stop = false;
-  for (let start = 0; start < requests.length && !stop; start += batchSize) {
-    signal.throwIfAborted();
-    await Promise.all(
-      requests.slice(start, start + batchSize).map(async (request) => {
-        const key = hotelSearchKey(request);
-        const state = cache.getQueryState<HotelSearchResponse>(key);
-        try {
-          let result = state?.data;
-          if (
-            !result ||
-            !state ||
-            state.status !== 'success' ||
-            Date.now() - state.dataUpdatedAt >= 30000
-          ) {
-            result = await hotelsApi.search(request, signal);
-            signal.throwIfAborted();
-            if (cache.getQueryState(key)?.fetchStatus !== 'fetching')
-              cache.setQueryData(key, result);
-          }
-          const hotel = result.hotels.find((row) => row.hotel.id === request.hotelId);
-          ratesByCheckIn[request.checkIn] = hotel?.rates ?? [];
-        } catch (error) {
-          signal.throwIfAborted();
-          // Leave failed dates unchecked. Stop scheduling batches if the service is unavailable.
-          if (
-            !(error instanceof ApiError) ||
-            [401, 403, 429].includes(error.status) ||
-            error.status >= 500
-          )
-            stop = true;
-        }
-      }),
-    );
+  const pending: HotelSearchRequest[] = [];
+
+  function record(request: HotelSearchRequest, result: HotelSearchResponse) {
+    const hotel = result.hotels.find((row) => row.hotel.id === request.hotelId);
+    ratesByCheckIn[request.checkIn] = hotel?.rates ?? [];
   }
+
+  function publish() {
+    // An interrupted month must resume on return, even if its first dates are fresh.
+    cache.setQueryData(queryKey, { ...ratesByCheckIn }, { updatedAt: 0 });
+  }
+
+  for (const request of requests) {
+    const state = cache.getQueryState<HotelSearchResponse>(hotelSearchKey(request));
+    if (
+      state?.data &&
+      state.status === 'success' &&
+      !state.isInvalidated &&
+      Date.now() - state.dataUpdatedAt < RATE_FRESHNESS_MS
+    )
+      record(request, state.data);
+    else pending.push(request);
+  }
+  if (pending.length) publish();
+
+  async function worker() {
+    while (pending.length) {
+      signal.throwIfAborted();
+      const request = pending.shift()!;
+      const key = hotelSearchKey(request);
+      // The selected stay and the calendar can need the same in-flight search.
+      // Leave it running if the selected stay has taken over observation.
+      const stop = () => {
+        void cache.cancelQueries({ queryKey: key, exact: true, type: 'inactive' });
+      };
+      signal.addEventListener('abort', stop, { once: true });
+      let result: HotelSearchResponse;
+      try {
+        result = await cache.fetchQuery({
+          queryKey: key,
+          queryFn: ({ signal }) => hotelsApi.search(request, signal),
+          staleTime: RATE_FRESHNESS_MS,
+          retry: false,
+        });
+      } catch (error) {
+        signal.throwIfAborted();
+        // Stop new searches on service or quota failures. Keep completed dates visible.
+        if (
+          !(error instanceof ApiError) ||
+          [401, 403, 429].includes(error.status) ||
+          error.status >= 500
+        )
+          pending.length = 0;
+        continue;
+      } finally {
+        signal.removeEventListener('abort', stop);
+      }
+      signal.throwIfAborted();
+      record(request, result);
+      publish();
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(MAX_CALENDAR_SEARCHES, pending.length) }, worker),
+  );
   return ratesByCheckIn;
 }
 
@@ -87,6 +114,8 @@ export function HolidayRateCalendar({
   checkIn,
   today,
   selectedRate,
+  showPerPerson,
+  onPriceBasisChange,
   selectedChecked,
   board,
   search,
@@ -100,6 +129,8 @@ export function HolidayRateCalendar({
   checkIn: string;
   today: string;
   selectedRate?: HotelRate;
+  showPerPerson: boolean;
+  onPriceBasisChange: (perPerson: boolean) => void;
   selectedChecked: boolean;
   board: string;
   search?: HotelSearchRequest;
@@ -108,45 +139,48 @@ export function HolidayRateCalendar({
   onSelect: (day: string) => void;
   children?: ReactNode;
 }) {
-  const cache = useQueryClient();
-  const [priceBasis, setPriceBasis] = useState<'group' | 'person'>('person');
   const [month, setMonth] = useState(day.slice(0, 7));
   const arrivalOffset = (Date.parse(checkIn) - Date.parse(day)) / 86400000;
   const monthDates = daysInMonth(month, today);
-  const requests = search
-    ? monthDates
-        .filter((date) => date !== day)
-        .map((date) => {
-          const arrival = addNights(date, arrivalOffset);
-          return { ...search, checkIn: arrival, checkOut: addNights(arrival, nights) };
-        })
-    : [];
   const comparison = useQuery({
     queryKey: ['holiday-month-rates', month, today, search, day, arrivalOffset, nights],
     enabled: Boolean(search && selectedChecked),
-    queryFn: ({ signal }) => checkRoomRates(cache, requests, signal),
-    staleTime: 30000,
+    queryFn: ({ client, queryKey, signal }) => {
+      const selectedTime = Date.parse(day);
+      const distance = (date: string) => Math.abs(Date.parse(date) - selectedTime);
+      const requests = search
+        ? monthDates
+            .filter((date) => date !== day)
+            .sort((a, b) => distance(a) - distance(b))
+            .map((date) => {
+              const arrival = addNights(date, arrivalOffset);
+              return { ...search, checkIn: arrival, checkOut: addNights(arrival, nights) };
+            })
+        : [];
+      return checkRoomRates(client, queryKey, requests, signal);
+    },
+    // Revisit each stay's own freshness window, including interrupted months.
+    staleTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
   });
-  // Publish one completed snapshot. Individual stay searches can warm the room cache independently.
   const known = new Map<string, HotelRate | null>();
-  if (selectedChecked && comparison.data) {
+  if (selectedChecked) {
     for (const date of monthDates) {
       if (date === day) known.set(date, selectedRate ?? null);
       else {
-        const rates = comparison.data[addNights(date, arrivalOffset)];
+        const rates = comparison.data?.[addNights(date, arrivalOffset)];
         if (rates) known.set(date, lowestRoomRate(rates, board) ?? null);
       }
     }
   }
   const currency = selectedRate?.price.currency ?? search?.currency;
-  const priced = [...known.values()].filter(
+  const priced = [selectedRate, ...known.values()].filter(
     (rate): rate is HotelRate => !!rate && rate.price.currency === currency,
   );
   const canShowPerPerson =
     priced.length > 0 && priced.every((rate) => rate.averagePerTraveller !== undefined);
-  const perPerson = priceBasis === 'person' && canShowPerPerson;
+  const perPerson = showPerPerson && canShowPerPerson;
   function amount(rate?: HotelRate | null) {
     if (!rate || rate.price.currency !== currency) return;
     return perPerson ? rate.averagePerTraveller : rate.price.totalAmount;
@@ -162,8 +196,9 @@ export function HolidayRateCalendar({
   );
   const checking = comparison.isFetching;
   const incomplete =
-    (selectedChecked && comparison.isSuccess && known.size < monthDates.length) ||
-    comparison.isError;
+    !checking &&
+    selectedChecked &&
+    (comparison.isError || (comparison.isSuccess && known.size < monthDates.length));
   const knownCount = known.size;
   const unit = perPerson ? ' per person' : ' for your group';
   function money(value: number) {
@@ -192,7 +227,7 @@ export function HolidayRateCalendar({
           <strong>{heading}</strong>
           <p>
             {checking ? (
-              'Loading room prices for the month…'
+              `Checked ${knownCount} of ${monthDates.length} dates…`
             ) : lowest && (lower || selectedAmount === undefined) ? (
               <>
                 <button type="button" onClick={() => onSelect(lowest.date)}>
@@ -203,7 +238,11 @@ export function HolidayRateCalendar({
                   : ' saves ' + money(selectedAmount - lowest.value) + unit + ' on the hotel.'}
               </>
             ) : !selectedChecked ? (
-              'Check room rates for your stay to compare dates.'
+              search ? (
+                'Checking your selected stay…'
+              ) : (
+                'Choose a departure date to compare prices for your stay.'
+              )
             ) : knownCount === 0 ? (
               'Room prices for this month are unavailable.'
             ) : !lowest ? (
@@ -223,6 +262,7 @@ export function HolidayRateCalendar({
               </>
             )}
           </p>
+          {!search && children}
         </div>
       </div>
       <section className={styles.calendarPanel} aria-label="Choose your departure date">
@@ -244,6 +284,7 @@ export function HolidayRateCalendar({
           dayNote={dayNote}
           onMonthChange={setMonth}
           isCheapest={(date) =>
+            !checking &&
             knownCount > 1 &&
             checked.some((option) => option.date === date && option.value === lowest?.value)
           }
@@ -251,17 +292,14 @@ export function HolidayRateCalendar({
         />
         <div className={styles.calendarFooter}>
           {canShowPerPerson && (
-            <CalendarPriceToggle
-              perPerson={perPerson}
-              onChange={(next) => setPriceBasis(next ? 'person' : 'group')}
-            />
+            <CalendarPriceToggle perPerson={perPerson} onChange={onPriceBasisChange} />
           )}
-          {lowest && knownCount > 1 && (
+          {!checking && lowest && knownCount > 1 && (
             <span className={styles.lowestPriceLegend}>Lowest checked price</span>
           )}
           <p>
             {selectedAmount === undefined
-              ? 'Amounts show the whole hotel stay' + unit + '.'
+              ? 'Prices depend on availability and will be checked again before booking.'
               : 'Amounts compare hotel prices' + unit + ' with your selected date.'}
             {arrivalOffset !== 0 && ' Stays use the arrival day of your selected outbound flight.'}
           </p>
@@ -276,7 +314,7 @@ export function HolidayRateCalendar({
             {checking ? 'Checking this month…' : 'Refresh this month'}
           </button>
         )}
-        {children}
+        {search && children}
       </section>
     </div>
   );

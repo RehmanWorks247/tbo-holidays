@@ -1,15 +1,17 @@
 'use client';
 
-import { type FlightOffer, formatMinorAmount, ukPassengerAirports } from '@hotel/contracts';
+import { type FlightOffer, ukPassengerAirports } from '@hotel/contracts';
 import {
-  Check,
+  CalendarCheck,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleCheck,
   Clock3,
   Luggage,
   Moon,
   Plane,
+  PlaneLanding,
   PlaneTakeoff,
   RotateCw,
   SlidersHorizontal,
@@ -20,6 +22,7 @@ import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
 
 import { FlightError } from '@/features/flights/flight-error';
 import {
+  FlightCarrier,
   flightDurationMinutes,
   FlightItinerary,
   formatFlightDuration,
@@ -28,23 +31,25 @@ import { formatMoney } from '@/lib/format-money';
 import type { SiteLocale } from '@/lib/site-preferences';
 import { useSitePreferences } from '@/providers/site-preferences-provider';
 
+import { flightDifference } from './flight-difference';
 import styles from './holiday-flight-list.module.css';
 import type { HolidayFlightOffer, HolidayFlightOffers } from './use-holiday-flight-offers';
 
 const filterGroups = [
-  { id: 'connections', title: 'Connections', icon: Plane },
+  { id: 'returnTo', title: 'Return to', icon: PlaneLanding },
   { id: 'baggage', title: 'Checked baggage', icon: Luggage },
   { id: 'airports', title: 'Departure airports', icon: PlaneTakeoff },
   { id: 'airlines', title: 'Airlines', icon: TicketsPlane },
-  { id: 'times', title: 'Outbound times', icon: Clock3 },
-  { id: 'inboundTimes', title: 'Inbound times', icon: Clock3 },
+  { id: 'connections', title: 'Connections', icon: Plane },
+  { id: 'times', title: 'Outbound times', icon: PlaneTakeoff },
+  { id: 'inboundTimes', title: 'Inbound times', icon: PlaneLanding },
 ] as const;
 type FilterGroup = (typeof filterGroups)[number]['id'];
 type Filters = Partial<Record<FilterGroup, string[]>> & {
   hideRedEye?: boolean;
   maximumMinutes?: number;
 };
-const batchSize = 12;
+export const flightPageSize = 10;
 const airportLabels: Readonly<Record<string, string>> = ukPassengerAirports;
 const times = [
   { name: 'Early morning', start: '00:00', end: '06:59' },
@@ -86,6 +91,7 @@ function describeOffer(offer: HolidayFlightOffer) {
       ? Math.max(...durations)
       : undefined;
   const facets = {
+    returnTo: offer.segments[1]?.at(-1)?.destination === airport ? ['same'] : [],
     airports: [airport],
     connections: [String(connections)],
     airlines,
@@ -98,36 +104,41 @@ function describeOffer(offer: HolidayFlightOffer) {
 
 type Row = ReturnType<typeof describeOffer>;
 
-function matchesFilters(row: Row, filters: Filters, except?: FilterGroup) {
-  if (filters.hideRedEye && row.redEye) return false;
-  if (
-    filters.maximumMinutes !== undefined &&
-    (row.longestJourney === undefined || row.longestJourney > filters.maximumMinutes)
-  )
-    return false;
-  return filterGroups.every(({ id }) => {
-    const choices = filters[id];
-    return (
-      id === except || !choices?.length || choices.some((value) => row.facets[id].includes(value))
-    );
-  });
-}
-
-// Option prices account for the other active filters. An airport with no
-// matching itinerary stays visible so the traveller can change their filters.
-function facetOptions(rows: Row[], group: FilterGroup, filters: Filters) {
-  const options = new Map<string, FlightOffer['price'] | undefined>();
+// Calculate all of the minimum fares in one pass. A fare can contribute to a
+// filter's options if it matches every other active filter.
+function filterFlights(rows: Row[], filters: Filters) {
+  const options = new Map<FilterGroup, Map<string, FlightOffer | undefined>>();
+  for (const { id } of filterGroups) {
+    const values = new Map<string, FlightOffer | undefined>();
+    if (id === 'times' || id === 'inboundTimes')
+      times.forEach((_, i) => values.set(String(i), undefined));
+    if (id === 'returnTo') values.set('same', undefined);
+    options.set(id, values);
+  }
+  const filtered: Row[] = [];
+  let daytime: FlightOffer | undefined;
   for (const row of rows) {
-    const matches = matchesFilters(row, filters, group);
-    for (const value of row.facets[group]) {
-      if (!options.has(value)) options.set(value, undefined);
-      const lowest = options.get(value);
-      if (matches && (!lowest || row.offer.price.totalAmount < lowest.totalAmount)) {
-        options.set(value, row.offer.price);
+    const misses = filterGroups.filter(({ id }) => {
+      const choices = filters[id];
+      return choices?.length && !choices.some((value) => row.facets[id].includes(value));
+    });
+    const tooLong =
+      filters.maximumMinutes !== undefined &&
+      (row.longestJourney === undefined || row.longestJourney > filters.maximumMinutes);
+    if (!tooLong && !misses.length && !row.redEye && !daytime) daytime = row.offer;
+    const hidden = tooLong || (filters.hideRedEye && row.redEye);
+    if (!misses.length && !hidden) filtered.push(row);
+    // Offers are already sorted by ascending fare.
+    for (const { id } of filterGroups) {
+      const group = options.get(id)!;
+      const matches = !hidden && (!misses.length || (misses.length === 1 && misses[0]?.id === id));
+      for (const value of row.facets[id]) {
+        if (matches && !group.get(value)) group.set(value, row.offer);
+        else if (!group.has(value)) group.set(value, undefined);
       }
     }
   }
-  return [...options].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }));
+  return { filtered, options, daytime };
 }
 
 function flightCount(search: HolidayFlightOffers, matching: number) {
@@ -142,19 +153,10 @@ function flightCount(search: HolidayFlightOffers, matching: number) {
       : 'No return flights are available for this stay.';
 }
 
-function priceDifference(
-  price: FlightOffer['price'],
-  reference: FlightOffer['price'] | undefined,
-  locale: SiteLocale,
-) {
-  if (!reference || reference.currency !== price.currency) return;
-  const amount = price.totalAmount - reference.totalAmount;
-  if (amount === 0) return;
-  return (amount > 0 ? '+' : '−') + formatMinorAmount(Math.abs(amount), price.currency, locale);
-}
-
 function optionLabel(group: FilterGroup, value: string) {
   switch (group) {
+    case 'returnTo':
+      return 'Return to same airport';
     case 'airports':
       return airportLabels[value] || value;
     case 'connections':
@@ -177,37 +179,48 @@ type Props = {
   onChoose?: (offer: HolidayFlightOffer) => void;
   onCurrencyChange?: (currency: HolidayFlightOffers['currency']) => void;
   lengths?: ReactNode;
+  showPerPerson?: boolean;
+  groupBags: boolean;
+  onGroupBagsChange: (checked: boolean) => void;
 };
 
 function FlightFilterGroup({
   group: { id, title, icon: Icon },
-  rows,
+  options,
   filters,
+  perPerson,
   reference,
   locale,
   onToggle,
+  children,
 }: {
   group: (typeof filterGroups)[number];
-  rows: Row[];
+  options: Map<string, FlightOffer | undefined>;
   filters: Filters;
-  reference?: FlightOffer['price'];
+  perPerson: boolean;
+  reference?: FlightOffer;
   locale: SiteLocale;
   onToggle: (group: FilterGroup, value: string) => void;
+  children?: ReactNode;
 }) {
   const groupId = useId();
-  const options = facetOptions(rows, id, filters);
-  if (!options.length) return null;
+  if (id === 'connections' && options.size === 1 && options.has('0')) return null;
+  const sorted = [...options].sort(([a], [b]) =>
+    optionLabel(id, a).localeCompare(optionLabel(id, b), 'en', { numeric: true }),
+  );
+  if (id === 'times' || id === 'inboundTimes') sorted.sort(([a], [b]) => Number(a) - Number(b));
   return (
     <details className={styles.group} open>
       <summary>
-        {title}
+        {id === 'baggage' ? 'Luggage' : id === 'airports' ? 'Departure from' : title}
         <Icon size={17} aria-hidden="true" />
         <ChevronDown className={styles.chevron} size={16} aria-hidden="true" />
       </summary>
       <fieldset aria-label={title}>
-        {options.map(([value, lowest], index) => {
+        {children}
+        {sorted.map(([value, lowest], index) => {
           const checked = filters[id]?.includes(value) ?? false;
-          const difference = lowest && priceDifference(lowest, reference, locale);
+          const difference = lowest && flightDifference(lowest, reference, locale, perPerson);
           const band = id === 'times' || id === 'inboundTimes' ? times[Number(value)] : undefined;
           const range = band && band.start + '–' + band.end;
           const label = optionLabel(id, value);
@@ -226,13 +239,15 @@ function FlightFilterGroup({
                 onChange={() => onToggle(id, value)}
               />
               <span>
-                {label}
+                {id === 'airlines' ? <FlightCarrier airline={value} /> : label}
                 {range && <small id={hintId + '-time'}>{range}</small>}
               </span>
               {difference && (
                 <span className={styles.filterPrice} id={hintId + '-price'}>
                   {difference}
-                  <span className="sr-only"> for your whole party</span>
+                  <span className="sr-only">
+                    {perPerson ? ' per person' : ' for your whole party'}
+                  </span>
                 </span>
               )}
             </label>
@@ -244,7 +259,8 @@ function FlightFilterGroup({
 }
 
 function FlightOfferCard({
-  row: { offer, airport, departure },
+  row: { offer, airport, departure, facets },
+  perPerson,
   selected,
   airportNames,
   onChoose,
@@ -252,11 +268,13 @@ function FlightOfferCard({
   locale,
 }: Pick<Props, 'selected' | 'airportNames' | 'onChoose'> & {
   row: Row;
+  perPerson: boolean;
   href: string;
   locale: SiteLocale;
 }) {
   const isSelected = selected?.offerId === offer.offerId;
-  const difference = priceDifference(offer.price, selected?.price, locale);
+  const fareOnly = href.startsWith('/flights/review?');
+  const difference = flightDifference(offer, selected, locale, perPerson);
   const name = airportLabels[airport] ?? airportNames?.get(airport) ?? airport;
   return (
     <article className={styles.card} aria-label={'Return flight from ' + name + ' at ' + departure}>
@@ -269,35 +287,54 @@ function FlightOfferCard({
         />
       </div>
       <div className={styles.action}>
-        {offer.refundable && <span className={styles.fareTerm}>Refundable fare</span>}
+        <div className={styles.badges}>
+          <span className={styles.fareTerm} data-restricted={!offer.refundable || undefined}>
+            <CalendarCheck size={14} aria-hidden="true" />
+            {offer.refundable ? 'Refundable fare' : 'Non-refundable fare'}
+          </span>
+          <span className={styles.fareTerm}>
+            <CircleCheck size={14} aria-hidden="true" />
+            {facets.returnTo.length ? 'Same airport return' : 'Different return airport'}
+          </span>
+        </div>
         <div className={styles.price}>
-          {isSelected ? (
-            <strong className={styles.selected}>
-              <Check size={19} aria-hidden="true" />
-              Selected
-            </strong>
-          ) : (
-            difference && <strong>{difference}</strong>
-          )}
-          {isSelected || difference ? (
-            <span>{formatMoney(offer.price, locale)} total</span>
-          ) : (
-            <strong>{formatMoney(offer.price, locale)} total</strong>
-          )}
+          <strong>
+            {isSelected ? (
+              'Selected'
+            ) : difference ? (
+              <>
+                {difference}
+                {perPerson && <small> pp</small>}
+              </>
+            ) : selected ? (
+              'Same price'
+            ) : (
+              formatMoney(offer.price, locale)
+            )}
+          </strong>
+          <span>
+            {selected ? formatMoney(offer.price, locale) + ' total' : 'Flight total'}
+            {!isSelected && onChoose && (
+              <button type="button" className={styles.select} onClick={() => onChoose(offer)}>
+                Select flight
+              </button>
+            )}
+          </span>
         </div>
         <Link
           prefetch={false}
           className={styles.continue}
           href={href}
-          aria-label={'Continue with ' + departure + ' flight from ' + name}
+          aria-label={
+            'Continue with ' +
+            departure +
+            ' flight from ' +
+            name +
+            (fareOnly ? ' only' : ' and hotel')
+          }
         >
-          Continue
+          {fareOnly ? 'Continue with flight only' : 'Continue'}
         </Link>
-        {!isSelected && onChoose && (
-          <button type="button" className={styles.select} onClick={() => onChoose(offer)}>
-            Select flight
-          </button>
-        )}
       </div>
     </article>
   );
@@ -349,7 +386,7 @@ function JourneyDurationFilter({
           <span>{formatFlightDuration(shortest)}</span>
           <span>{formatFlightDuration(longest)}</span>
         </div>
-        <small id={hintId}>
+        <small className="sr-only" id={hintId}>
           Includes connections in each direction. A time limit shows journeys with confirmed
           durations.
         </small>
@@ -366,6 +403,9 @@ export function HolidayFlightList({
   onChoose,
   onCurrencyChange,
   lengths,
+  showPerPerson = true,
+  groupBags,
+  onGroupBagsChange,
 }: Props) {
   const { locale, setCurrency } = useSitePreferences();
   const [filters, setFilters] = useState<Filters>({});
@@ -375,7 +415,13 @@ export function HolidayFlightList({
   const filterId = useId();
   const redEyeHint = useId();
   const rows = useMemo(() => search.offers.map(describeOffer), [search.offers]);
-  const filtered = rows.filter((row) => matchesFilters(row, filters));
+  const { filtered, options, daytime } = useMemo(
+    () => filterFlights(rows, filters),
+    [rows, filters],
+  );
+  const perPerson =
+    showPerPerson && rows.every(({ offer }) => offer.averagePerTraveller !== undefined);
+  const daytimeDifference = daytime && flightDifference(daytime, selected, locale, perPerson);
   const active =
     filterGroups.reduce((count, { id }) => count + (filters[id]?.length ?? 0), 0) +
     Number(Boolean(filters.hideRedEye)) +
@@ -386,11 +432,8 @@ export function HolidayFlightList({
         ...filtered.filter((row) => row.offer.offerId !== selected.offerId),
       ]
     : filtered;
-  const pageCount = Math.ceil(ordered.length / batchSize);
+  const pageCount = Math.ceil(ordered.length / flightPageSize);
   const page = Math.min(requestedPage, Math.max(1, pageCount));
-  const pages = [...new Set([1, page - 1, page, page + 1, pageCount])]
-    .filter((n) => n >= 1 && n <= pageCount)
-    .sort((a, b) => a - b);
   function changePage(next: number) {
     setPage(next);
     resultsRef.current?.scrollIntoView({ block: 'start' });
@@ -428,6 +471,27 @@ export function HolidayFlightList({
           {active ? ' (' + active + ')' : ''}
         </button>
       )}
+      <div className={styles.toolbar}>
+        <p role="status">{flightCount(search, filtered.length)}</p>
+        {hasOffers && (
+          <span className={styles.caption}>
+            {search.staging && 'Staging fares · '}Flight differences{' '}
+            {perPerson ? 'per person' : 'for your group'}
+            {selected && ' · Stay lengths from ' + selected.segments[0]?.[0]?.origin} · Local times
+          </span>
+        )}
+        {!search.loading && !validationError && (
+          <button
+            type="button"
+            className={styles.textAction}
+            disabled={search.searching}
+            onClick={search.refresh}
+          >
+            <RotateCw size={14} aria-hidden="true" />
+            {search.failures.length ? 'Retry unavailable airports' : 'Refresh flights'}
+          </button>
+        )}
+      </div>
       <div className={styles.layout} data-has-offers={hasOffers || undefined}>
         {hasOffers && (
           <aside
@@ -440,12 +504,29 @@ export function HolidayFlightList({
               <FlightFilterGroup
                 key={group.id}
                 group={group}
-                rows={rows}
+                options={options.get(group.id)!}
                 filters={filters}
-                reference={selected?.price}
+                perPerson={perPerson}
+                reference={selected}
                 locale={locale}
                 onToggle={toggleFilter}
-              />
+              >
+                {group.id === 'baggage' && (
+                  <>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={groupBags}
+                        onChange={(event) => onGroupBagsChange(event.target.checked)}
+                      />
+                      Add checked bags for all passengers
+                    </label>
+                    {groupBags && (
+                      <small>Choose bags and check the cost at review, where available.</small>
+                    )}
+                  </>
+                )}
+              </FlightFilterGroup>
             ))}
             <JourneyDurationFilter
               rows={rows}
@@ -464,6 +545,7 @@ export function HolidayFlightList({
                 <label>
                   <input
                     type="checkbox"
+                    aria-label="Hide red-eye flights"
                     checked={filters.hideRedEye ?? false}
                     disabled={!filters.hideRedEye && !rows.some((row) => row.redEye)}
                     aria-describedby={redEyeHint}
@@ -474,8 +556,11 @@ export function HolidayFlightList({
                     }}
                   />
                   Hide red-eye flights
+                  {daytimeDifference && (
+                    <span className={styles.filterPrice}>{daytimeDifference}</span>
+                  )}
                 </label>
-                <small id={redEyeHint}>
+                <small className="sr-only" id={redEyeHint}>
                   Excludes flights with a segment leaving at or after 21:00 and arriving before
                   09:00 on a later local date.
                 </small>
@@ -533,26 +618,6 @@ export function HolidayFlightList({
               Couldn’t check flights from {failedAirports.join(', ')}.
             </p>
           )}
-          <div className={styles.toolbar}>
-            <p role="status">{flightCount(search, filtered.length)}</p>
-            {!search.loading && !validationError && (
-              <button
-                type="button"
-                className={styles.textAction}
-                disabled={search.searching}
-                onClick={search.refresh}
-              >
-                <RotateCw size={14} aria-hidden="true" />
-                {search.failures.length ? 'Retry unavailable airports' : 'Refresh flights'}
-              </button>
-            )}
-          </div>
-          {hasOffers && (
-            <p className={styles.caption}>
-              {search.staging && 'Staging fares. '}Flight fares and price differences are for your
-              whole party. All times are local.
-            </p>
-          )}
           {hasOffers && !filtered.length && (
             <div className={styles.notice}>
               <p>
@@ -565,10 +630,11 @@ export function HolidayFlightList({
               </button>
             </div>
           )}
-          {ordered.slice((page - 1) * batchSize, page * batchSize).map((row) => (
+          {ordered.slice((page - 1) * flightPageSize, page * flightPageSize).map((row) => (
             <FlightOfferCard
               key={row.offer.offerId}
               row={row}
+              perPerson={perPerson}
               selected={selected}
               airportNames={airportNames}
               locale={locale}
@@ -576,41 +642,57 @@ export function HolidayFlightList({
               href={continueHref(row.offer)}
             />
           ))}
-          {pageCount > 1 && (
-            <nav className={styles.pages} aria-label="Flight results pages">
-              <button
-                type="button"
-                aria-label="Previous flight page"
-                disabled={page === 1}
-                onClick={() => changePage(page - 1)}
-              >
-                <ChevronLeft size={17} />
-              </button>
-              {pages.map((n, i) => (
-                <span key={n}>
-                  {i > 0 && n - pages[i - 1]! > 1 && <span aria-hidden="true">…</span>}
-                  <button
-                    type="button"
-                    aria-current={n === page ? 'page' : undefined}
-                    aria-label={'Flight page ' + n}
-                    onClick={() => changePage(n)}
-                  >
-                    {n}
-                  </button>
-                </span>
-              ))}
-              <button
-                type="button"
-                aria-label="Next flight page"
-                disabled={page === pageCount}
-                onClick={() => changePage(page + 1)}
-              >
-                <ChevronRight size={17} />
-              </button>
-            </nav>
-          )}
+          <FlightPages page={page} pageCount={pageCount} onChange={changePage} />
         </div>
       </div>
     </section>
+  );
+}
+
+export function FlightPages({
+  page,
+  pageCount,
+  onChange,
+}: {
+  page: number;
+  pageCount: number;
+  onChange: (page: number) => void;
+}) {
+  if (pageCount <= 1) return null;
+  const pages = [...new Set([1, page - 1, page, page + 1, pageCount])]
+    .filter((n) => n >= 1 && n <= pageCount)
+    .sort((a, b) => a - b);
+  return (
+    <nav className={styles.pages} aria-label="Flight results pages">
+      <button
+        type="button"
+        aria-label="Previous flight page"
+        disabled={page === 1}
+        onClick={() => onChange(page - 1)}
+      >
+        <ChevronLeft size={17} />
+      </button>
+      {pages.map((n, i) => (
+        <span key={n}>
+          {i > 0 && n - pages[i - 1]! > 1 && <span aria-hidden="true">…</span>}
+          <button
+            type="button"
+            aria-current={n === page ? 'page' : undefined}
+            aria-label={'Flight page ' + n}
+            onClick={() => onChange(n)}
+          >
+            {n}
+          </button>
+        </span>
+      ))}
+      <button
+        type="button"
+        aria-label="Next flight page"
+        disabled={page === pageCount}
+        onClick={() => onChange(page + 1)}
+      >
+        <ChevronRight size={17} />
+      </button>
+    </nav>
   );
 }

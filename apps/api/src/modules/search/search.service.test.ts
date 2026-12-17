@@ -44,7 +44,7 @@ const rate: SupplierRate = {
 };
 const price = { ...rate.price, markupAmount: 1000, discountAmount: 0, totalAmount: 12000 };
 
-function setup(cacheScope?: string) {
+function setup(cacheScope?: string, readsEnabled = true) {
   const set = vi.fn();
   const get = vi.fn();
   const saveInventory = vi.fn().mockResolvedValue('OK');
@@ -53,10 +53,17 @@ function setup(cacheScope?: string) {
     client: { get, set: saveInventory, pipeline: () => ({ set, exec }) },
   } as unknown as RedisService;
   const recheckPrice = vi.fn().mockResolvedValue(rate);
+  const searchMapPrices = vi.fn<NonNullable<HotelSupplier['searchMapPrices']>>().mockResolvedValue([
+    {
+      hotel: { ...hotel, latitude: 0, longitude: 45 },
+      rates: [rate, { ...rate, mealType: 'Breakfast' }, { ...rate, mealType: 'Breakfast' }],
+    },
+  ]);
   const supplier = {
     name: 'TBO',
     ...(cacheScope ? { cacheScope } : {}),
     searchHotels: vi.fn().mockResolvedValue([{ hotel, rates: [rate] }]),
+    searchMapPrices,
     recheckPrice,
   } as unknown as HotelSupplier;
   const createQuote = vi.fn().mockResolvedValue({
@@ -68,13 +75,92 @@ function setup(cacheScope?: string) {
     supplier,
     pricing,
     redis,
-    new ConfigService<Environment, true>({ MAX_STAY_NIGHTS: 30 }),
+    new ConfigService<Environment, true>({ MAX_STAY_NIGHTS: 30, TBO_READS_ENABLED: readsEnabled }),
   );
-  return { service, get, set, createQuote, recheckPrice, supplier, saveInventory, exec };
+  return {
+    service,
+    get,
+    set,
+    createQuote,
+    recheckPrice,
+    supplier,
+    saveInventory,
+    exec,
+    searchMapPrices,
+  };
 }
 
 describe('opaque hotel rates', () => {
   afterEach(() => vi.useRealTimers());
+  it('coalesces equivalent map checks, applies retail filters and never creates room references', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2099-12-01T00:00:00Z'));
+    const { service, get, set, saveInventory, searchMapPrices, supplier, createQuote } = setup();
+    const inventory = new Map<string, string>();
+    get.mockImplementation(async (key: string) => inventory.get(key) ?? null);
+    saveInventory.mockImplementation(async (key: string, value: string) => {
+      inventory.set(key, value);
+      return 'OK';
+    });
+    const { destination, ...stay } = criteria;
+    const input = { ...stay, hotelIds: [hotel.id, destination] };
+    const [all, board] = await Promise.all([
+      service.searchMapPrices(input),
+      service.searchMapPrices({
+        ...input,
+        hotelIds: [destination, hotel.id],
+        filters: { mealTypes: ['Breakfast'] },
+      }),
+    ]);
+    expect(searchMapPrices).toHaveBeenCalledOnce();
+    expect(supplier.searchHotels).not.toHaveBeenCalled();
+    expect(all.hotels).toHaveLength(1);
+    expect(all.hotels[0]).toMatchObject({
+      id: hotel.id,
+      price: { currency: 'USD', totalAmount: 12000 },
+      averagePerTraveller: 6000,
+      mealTypes: ['Room_Only', 'Breakfast'],
+      hasPropertyCharges: true,
+    });
+    expect(board.hotels[0]?.mealTypes).toEqual(['Breakfast']);
+    expect(JSON.stringify(all)).not.toMatch(/rateId|supplier|markupAmount|supplements|expiresAt/i);
+    expect(saveInventory.mock.calls[0]?.slice(2)).toEqual(['EX', 30]);
+    expect([...inventory.values()].join('')).not.toContain(rate.supplierRateId);
+    const filtered = await service.searchMapPrices({ ...input, filters: { maxPrice: 11999 } });
+    expect(filtered.total).toBe(0);
+    expect(searchMapPrices).toHaveBeenCalledOnce();
+    await service.searchMapPrices({ ...input, nationality: 'GB' });
+    await service.searchMapPrices({ ...input, rooms: [{ adults: 1, childrenAges: [] }] });
+    await service.searchMapPrices({ ...input, checkOut: '2100-01-04' });
+    await service.searchMapPrices({ ...input, hotelIds: [hotel.id] });
+    expect(searchMapPrices).toHaveBeenCalledTimes(5);
+    vi.advanceTimersByTime(31_000);
+    await service.searchMapPrices(input);
+    expect(searchMapPrices).toHaveBeenCalledTimes(6);
+    expect(set).not.toHaveBeenCalled();
+    expect(createQuote).not.toHaveBeenCalled();
+    await service.searchHotels(criteria);
+    expect(supplier.searchHotels).toHaveBeenCalledOnce();
+    expect(set).toHaveBeenCalledOnce();
+  });
+
+  it('checks the read gate and stay before any map cache or supplier access', async () => {
+    const { destination, ...stay } = criteria;
+    const input = { ...stay, hotelIds: [destination] };
+    const off = setup(undefined, false);
+    await expect(off.service.searchMapPrices(input)).rejects.toMatchObject({
+      code: 'SUPPLIER_NOT_CONFIGURED',
+    });
+    expect(off.get).not.toHaveBeenCalled();
+    expect(off.searchMapPrices).not.toHaveBeenCalled();
+    const enabled = setup();
+    await expect(
+      enabled.service.searchMapPrices({ ...input, checkIn: '2000-01-01' }),
+    ).rejects.toMatchObject({ code: 'INVALID_STAY' });
+    expect(enabled.get).not.toHaveBeenCalled();
+    expect(enabled.searchMapPrices).not.toHaveBeenCalled();
+  });
+
   it('returns the available rate’s opaque static room references through the public inventory', async () => {
     const { service, supplier } = setup();
     const roomTypeKeys = ['6c223bc6c9556f27b8235cc14827305f'];
@@ -142,6 +228,44 @@ describe('opaque hotel rates', () => {
     const fresh = await service.searchHotels(criteria);
     expect(supplier.searchHotels).toHaveBeenCalledTimes(2);
     expect(fresh.hotels[0]?.rates[0]?.rateId).not.toBe(first.hotels[0]?.rates[0]?.rateId);
+  });
+
+  it('projects cached public map results after filters without duplicating supplier or rate writes', async () => {
+    const { service, get, set, saveInventory, supplier, exec } = setup();
+    vi.mocked(supplier.searchHotels).mockResolvedValue([
+      { hotel: { ...hotel, latitude: 0, longitude: -1 }, rates: [rate] },
+      { hotel: { ...hotel, id: '456' }, rates: [{ ...rate, hotelId: '456' }] },
+    ]);
+    exec.mockResolvedValue([
+      [null, 'OK'],
+      [null, 'OK'],
+    ]);
+    await service.searchHotels(criteria);
+    get.mockResolvedValue(saveInventory.mock.calls[0]![1]);
+    const result = await service.searchMap({ ...criteria, page: 2, pageSize: 1 });
+    expect(result).toMatchObject({
+      source: 'live',
+      total: 2,
+      located: 1,
+      clusters: [],
+      hotels: [
+        {
+          id: hotel.id,
+          latitude: 0,
+          longitude: -1,
+          price: { currency: 'USD', totalAmount: price.totalAmount },
+          averagePerTraveller: 6000,
+          hasPropertyCharges: true,
+          mealType: 'Room_Only',
+        },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toMatch(/rateId|supplier|markupAmount|supplements/i);
+    const filtered = await service.searchMap({ ...criteria, filters: { refundable: true } });
+    expect(filtered).toMatchObject({ total: 0, located: 0, hotels: [] });
+    expect(supplier.searchHotels).toHaveBeenCalledTimes(1);
+    expect(saveInventory).toHaveBeenCalledTimes(1);
+    expect(set).toHaveBeenCalledTimes(2);
   });
 
   it('does not share cached inventory across hotel, stay, occupancy, nationality or currency changes', async () => {
@@ -364,6 +488,7 @@ describe('opaque hotel rates', () => {
     );
     expect(result).not.toHaveProperty('supplierRateId');
     const publicQuote = quoteResponseSchema.parse(result);
+    expect(publicQuote.rateCountry).toBe(criteria.nationality);
     expect(publicQuote.terms).toEqual(rate.terms);
     expect(publicQuote.cancellationPolicies).toEqual([]);
     expect(publicQuote.refundable).toBe(false);

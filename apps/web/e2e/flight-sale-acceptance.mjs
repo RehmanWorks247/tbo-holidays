@@ -15,7 +15,8 @@ export async function verifyFlightSale({ page, web, api, date, services, onStage
   await search.getByLabel('Depart', { exact: true }).fill(date(30));
   const searching = page.waitForResponse(
     (response) =>
-      response.url() === api + '/flights/search' && response.request().method() === 'POST',
+      response.url().split('?')[0] === api + '/flights/search' &&
+      response.request().method() === 'POST',
   );
   await search.getByRole('button', { name: 'Search flights' }).click();
   const searchResponse = await searching;

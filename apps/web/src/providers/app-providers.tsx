@@ -4,9 +4,13 @@ import { ClerkProvider, useAuth } from '@clerk/nextjs';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 
-import { publicEnvironment } from '@/config/env';
-import { FavoritesProvider } from '@/features/account/components/favorites-provider';
+import { publicEnvironment, shoppingPreview } from '@/config/env';
+import {
+  FavoritesProvider,
+  SessionFavoritesProvider,
+} from '@/features/account/components/favorites-provider';
 import { type ClerkLocalization, loadClerkLocale } from '@/features/authentication/clerk-locales';
+import { LeadGuestProvider } from '@/features/hotel-search/queries/lead-guest';
 import { ApiError } from '@/services/api/api-client';
 
 import { usePageMessages } from './use-page-messages';
@@ -37,7 +41,11 @@ function QueryScope({ children }: { children: ReactNode }) {
         },
       }),
   );
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <LeadGuestProvider>{children}</LeadGuestProvider>
+    </QueryClientProvider>
+  );
 }
 
 function AuthenticatedQueries({ children }: { children: ReactNode }) {
@@ -122,7 +130,13 @@ export function AppProviders({
           {children}
         </LocalizedAuthentication>
       ) : (
-        <QueryScope>{children}</QueryScope>
+        <QueryScope>
+          {shoppingPreview ? (
+            <SessionFavoritesProvider>{children}</SessionFavoritesProvider>
+          ) : (
+            children
+          )}
+        </QueryScope>
       )}
     </AuthenticationContext.Provider>
   );

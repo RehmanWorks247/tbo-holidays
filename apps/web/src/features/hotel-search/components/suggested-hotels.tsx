@@ -1,6 +1,6 @@
 'use client';
 
-import { hotelSearchRequestSchema, type MockHotelSearchRequest } from '@hotel/contracts';
+import type { MockHotelSearchRequest } from '@hotel/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { CircleX } from 'lucide-react';
 import Link from 'next/link';
@@ -8,9 +8,8 @@ import Link from 'next/link';
 import { RequestError } from '@/components/shared/request-error';
 import { hotelsApi } from '@/services/api/hotels.api';
 
-import { useHotelSearch } from '../queries/use-hotel-search';
 import type { useSavedHotels } from '../queries/use-saved-hotels';
-import { hotelCatalogRequest, serializeHotelSearch } from '../utils/search-params';
+import { hotelCatalogRequest, serializeHotelLink } from '../utils/search-params';
 import { HotelCard } from './hotel-card';
 import styles from './hotel-results.module.css';
 
@@ -37,20 +36,16 @@ export function SuggestedHotels({
   allHref: string;
 }) {
   const destinationSearch = { ...search, hotelId: undefined, page: 1, pageSize: 4 };
-  const priced = hotelSearchRequestSchema.safeParse(destinationSearch).data;
-  const rates = useHotelSearch(priced ?? null);
+  // A small page size on an availability search still prices the entire
+  // city. Browse three alternatives and price the chosen stay on opening.
   const request = hotelCatalogRequest(destinationSearch);
-  const catalog = useQuery({
+  const query = useQuery({
     queryKey: ['hotel-catalog', request],
     queryFn: ({ signal }) => hotelsApi.catalog(request, signal),
-    enabled: !priced,
     staleTime: 30_000,
     retry: false,
   });
-  const query = priced ? rates : catalog;
-  const results = priced
-    ? rates.data?.hotels
-    : catalog.data?.hotels.map((hotel) => ({ hotel, rates: [] }));
+  const results = query.data?.hotels.map((hotel) => ({ hotel, rates: [] }));
   const suggestions = results?.filter(({ hotel }) => hotel.id !== search.hotelId).slice(0, 3);
   return (
     <section className={styles.suggestions} aria-label="Other suggested hotels">
@@ -60,7 +55,7 @@ export function SuggestedHotels({
       </div>
       {query.error ? (
         <div>
-          <RequestError error={query.error} />
+          <RequestError context="hotel-search" error={query.error} />
           <button onClick={() => void query.refetch()}>Retry suggestions</button>
         </div>
       ) : !suggestions || query.isPlaceholderData ? (
@@ -72,14 +67,15 @@ export function SuggestedHotels({
           <HotelCard
             key={item.hotel.id}
             result={item}
-            search={search}
+            search={{ ...search, hotelId: item.hotel.id }}
+            holidayQuery={holidayQuery}
             dealHref={
               holidayQuery
                 ? '/holidays/' + encodeURIComponent(item.hotel.id) + '?' + holidayQuery
                 : '/hotels/' +
                   encodeURIComponent(item.hotel.id) +
                   '?' +
-                  serializeHotelSearch({ ...search, hotelId: item.hotel.id, page: 1 })
+                  serializeHotelLink({ ...search, hotelId: item.hotel.id, page: 1 })
             }
             saved={saved.ids.includes(item.hotel.id)}
             saving={saved.pending}

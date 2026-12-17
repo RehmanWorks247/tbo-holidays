@@ -6,6 +6,16 @@ import { apiRequest, requireSessionToken } from './api-client';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('API boundary', () => {
+  it('skips a lookup cancelled before dispatch', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const controller = new AbortController();
+    const request = apiRequest('/hotels/search', z.unknown(), { signal: controller.signal });
+    controller.abort();
+    await expect(request).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('validates response data and sends the session token only as a header', async () => {
     const fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ data: { id: '123' }, requestId: 'request-1' }), {

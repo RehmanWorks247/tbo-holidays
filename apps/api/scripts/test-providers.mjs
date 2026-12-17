@@ -109,6 +109,7 @@ try {
   await suite(
     [
       'src/modules/tbo/tbo-booking.test.ts',
+      'src/modules/tbo/tbo-hotel-settlement.test.ts',
       'src/modules/payments/providers/stripe-payment.provider.test.ts',
       'src/modules/notifications/notifications.test.ts',
       'src/config/environment.test.ts',

@@ -1,0 +1,40 @@
+ALTER TYPE "OutboxKind" ADD VALUE 'ENQUIRY_RECEIVED_EMAIL';
+ALTER TYPE "OutboxKind" ADD VALUE 'ENQUIRY_ANSWERED_EMAIL';
+ALTER TYPE "OutboxKind" ADD VALUE 'HOTEL_REMINDER_EMAIL';
+ALTER TYPE "OutboxKind" ADD VALUE 'FLIGHT_REMINDER_EMAIL';
+ALTER TYPE "OutboxKind" ADD VALUE 'PACKAGE_REMINDER_EMAIL';
+ALTER TYPE "OutboxKind" ADD VALUE 'PACKAGE_EXPIRY_EMAIL';
+ALTER TYPE "OutboxKind" ADD VALUE 'HOTEL_CANCELLATION_QUOTE_EMAIL';
+ALTER TYPE "OutboxKind" ADD VALUE 'FLIGHT_CANCELLATION_QUOTE_EMAIL';
+ALTER TYPE "OutboxKind" ADD VALUE 'PAYMENT_FAILED_EMAIL';
+ALTER TYPE "OutboxKind" ADD VALUE 'HOTEL_CHECKOUT_EMAIL';
+ALTER TYPE "OutboxKind" ADD VALUE 'FLIGHT_CHECKOUT_EMAIL';
+ALTER TYPE "OutboxKind" ADD VALUE 'DEAL_EMAIL';
+
+CREATE TABLE "EmailPreferences" (
+  "userId" UUID PRIMARY KEY REFERENCES "User"(id) ON DELETE CASCADE ON UPDATE CASCADE,
+  "reminders" BOOLEAN NOT NULL DEFAULT true,
+  "dealsSince" TIMESTAMP(3),
+  "checkoutSince" TIMESTAMP(3),
+  "recipientHash" VARCHAR(64),
+  "unsubscribeToken" UUID NOT NULL UNIQUE,
+  "updatedAt" TIMESTAMP(3) NOT NULL
+);
+
+CREATE TABLE "EmailDeal" (
+  "id" UUID PRIMARY KEY,
+  "collection" VARCHAR(40) NOT NULL,
+  "subject" VARCHAR(100) NOT NULL,
+  "message" VARCHAR(600) NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "expiresAt" TIMESTAMP(3) NOT NULL,
+  "queued" INTEGER NOT NULL DEFAULT 0
+);
+
+ALTER TABLE "NotificationDelivery"
+  ADD COLUMN "userId" UUID REFERENCES "User"(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  ADD COLUMN "recipientHash" VARCHAR(64),
+  DROP CONSTRAINT "NotificationDelivery_booking_owner_check",
+  ADD CONSTRAINT "NotificationDelivery_booking_owner_check"
+    CHECK (num_nonnulls("bookingId","flightBookingId","packageOfferId","userId") = 1);
+CREATE INDEX "NotificationDelivery_recipientHash_status_idx" ON "NotificationDelivery"("recipientHash", "status");

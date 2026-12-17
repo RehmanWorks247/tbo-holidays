@@ -34,6 +34,7 @@ import { useExpiredHotelQuote } from '@/features/checkout/utils/hotel-checkout-s
 import { HotelPhoto } from '@/features/hotel-details/components/hotel-photo';
 import { boardLabel } from '@/features/hotel-details/utils/board-label';
 import { HotelStagingNotice } from '@/features/hotel-search/components/hotel-staging-notice';
+import { LivePriceCheck } from '@/features/hotel-search/components/live-price-check';
 import { formatMoney } from '@/lib/format-money';
 import type { SiteLocale } from '@/lib/site-preferences';
 import { useSitePreferences } from '@/providers/site-preferences-provider';
@@ -316,11 +317,13 @@ function RoomCard({
           </li>
           {rate.terms?.withTransfers && <li>Transfers included</li>}
           {supplements.length > 0 && <li>Charges payable at the property</li>}
-          {rate.terms?.inclusion && (
-            <li className={styles.inclusion} lang="und" dir="auto">
-              {rate.terms.inclusion}
-            </li>
-          )}
+          {rate.terms?.inclusion &&
+            rate.terms.inclusion.trim().toLowerCase() !==
+              boardLabel(rate.mealType)?.trim().toLowerCase() && (
+              <li className={styles.inclusion} lang="und" dir="auto">
+                {rate.terms.inclusion}
+              </li>
+            )}
         </ul>
       </div>
       <div className={styles.selection}>
@@ -348,11 +351,13 @@ function CatalogueRoom({
   hotel,
   index,
   unavailable,
+  unchecked,
 }: {
   room: HotelRoomType;
   hotel: Hotel;
   index: number;
   unavailable: boolean;
+  unchecked: boolean;
 }) {
   return (
     <article className={styles.option} aria-label={room.name}>
@@ -377,23 +382,31 @@ function CatalogueRoom({
         )}
       </div>
       <div className={styles.selection}>
-        <p className={styles.noRate}>
-          {unavailable ? 'No rate for this stay' : 'Price unavailable'}
-        </p>
-        <a
-          className={styles.addFlights}
-          href="#hotel-stay-dates"
-          onClick={(event) => {
-            const picker = document.getElementById('hotel-stay-dates');
-            if (picker) {
-              event.preventDefault();
-              picker.focus();
-              picker.click();
-            }
-          }}
-        >
-          Change dates
-        </a>
+        {unchecked ? (
+          <a className={styles.addFlights} href="#rooms">
+            See live prices
+          </a>
+        ) : (
+          <>
+            <p className={styles.noRate}>
+              {unavailable ? 'No rate for this stay' : 'Price unavailable'}
+            </p>
+            <a
+              className={styles.addFlights}
+              href="#hotel-stay-dates"
+              onClick={(event) => {
+                const picker = document.getElementById('hotel-stay-dates');
+                if (picker) {
+                  event.preventDefault();
+                  picker.focus();
+                  picker.click();
+                }
+              }}
+            >
+              Change dates
+            </a>
+          </>
+        )}
       </div>
     </article>
   );
@@ -402,15 +415,17 @@ function CatalogueRoom({
 function RoomList(props: HotelTabRoomsProps) {
   const { locale } = useSitePreferences();
   const [visible, setVisible] = useState(3);
-  const options = props.error
-    ? []
-    : props.rates
-        .filter((rate) => !props.board || rate.mealType === props.board)
-        .sort((a, b) => a.price.totalAmount - b.price.totalAmount);
+  const unchecked = !props.isMock && !props.nationality;
+  const options =
+    props.error || unchecked
+      ? []
+      : props.rates
+          .filter((rate) => !props.board || rate.mealType === props.board)
+          .sort((a, b) => a.price.totalAmount - b.price.totalAmount);
   const nights = (Date.parse(props.checkOut) - Date.parse(props.checkIn)) / 86400000;
   const seen = new Set<string>();
   const catalogue =
-    !props.error && props.rates.length
+    !unchecked && !props.error && props.rates.length
       ? []
       : [...(props.hotel.roomTypes ?? [])]
           .sort((a, b) => Number(b.images.length > 0) - Number(a.images.length > 0))
@@ -420,7 +435,7 @@ function RoomList(props: HotelTabRoomsProps) {
             seen.add(name);
             return true;
           });
-  if (props.error && !catalogue.length) return null;
+  if ((unchecked || props.error) && !catalogue.length) return null;
   if (!options.length && !catalogue.length)
     return (
       <p className={styles.notice} role="status">
@@ -431,7 +446,7 @@ function RoomList(props: HotelTabRoomsProps) {
     );
   return (
     <>
-      {catalogue.length > 0 && !props.error && (
+      {catalogue.length > 0 && !props.error && !unchecked && (
         <p className={styles.partyNote} role="status">
           No prices for this stay. Explore the hotel’s room types or change your dates.
         </p>
@@ -444,6 +459,7 @@ function RoomList(props: HotelTabRoomsProps) {
             hotel={props.hotel}
             index={index}
             unavailable={!props.error}
+            unchecked={unchecked}
           />
         ))}
         {options.slice(0, visible).map((rate, index) => (
@@ -501,7 +517,7 @@ export function HotelTabRooms(props: HotelTabRoomsProps) {
       )}
       {error && (
         <div className={styles.notice}>
-          <RequestError error={error} />
+          <RequestError context="hotel-search" error={error} />
           {availableCurrency && onAcceptCurrency ? (
             <button type="button" onClick={() => onAcceptCurrency(availableCurrency)}>
               Show room rates in {availableCurrency}
@@ -513,32 +529,8 @@ export function HotelTabRooms(props: HotelTabRoomsProps) {
           )}
         </div>
       )}
-      {!nationality && !isMock ? (
-        <form
-          className={styles.nationality}
-          onSubmit={(event) => {
-            event.preventDefault();
-            props.onNationality(
-              String(new FormData(event.currentTarget).get('nationality')).toUpperCase(),
-            );
-          }}
-        >
-          <label>
-            Lead guest nationality{' '}
-            <input
-              name="nationality"
-              required
-              pattern="[A-Za-z]{2}"
-              maxLength={2}
-              placeholder="e.g. GB"
-              aria-label="Lead guest nationality (2-letter code)"
-            />
-          </label>
-          <button type="submit" className={styles.more}>
-            Check room rates
-          </button>
-        </form>
-      ) : loading && !error ? (
+      {!isMock && <LivePriceCheck current={nationality} onConfirm={props.onNationality} />}
+      {loading && !error ? (
         <div className={styles.loading} role="status">
           <p>Checking room availability…</p>
           <Skeleton className="h-40 rounded-lg" />

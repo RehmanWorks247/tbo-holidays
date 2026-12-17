@@ -5,6 +5,7 @@ import { ArrowRight, MapPin } from 'lucide-react';
 import Link from 'next/link';
 
 import { RequestError } from '@/components/shared/request-error';
+import { TravelBanner } from '@/components/shared/travel-banner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useHotelDestinations } from '@/features/hotel-search/queries/use-hotel-destinations';
@@ -17,17 +18,12 @@ export function DestinationDirectory({ initialData }: { initialData?: HotelDesti
   const { currency } = useSitePreferences();
   return (
     <div className="space-y-10" lang="en">
-      <header className="space-y-4 rounded-2xl border bg-card p-6 sm:p-10">
-        <p className="text-sm font-semibold uppercase tracking-widest text-primary">
-          Find your next stay
-        </p>
-        <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">Explore destinations</h1>
-        <p className="max-w-2xl leading-7 text-muted-foreground">
-          Search a country, city or hotel to explore places to stay. Add dates and guests when
-          you’re ready to check current room availability and prices.
-        </p>
-        <HotelSearchForm />
-      </header>
+      <TravelBanner
+        title="Explore destinations"
+        photo="hero-greece.jpg"
+        description="Search a country, city or hotel to explore places to stay. Add dates and guests to check room availability and prices."
+      />
+      <HotelSearchForm />
       <section className="space-y-5" aria-labelledby="destinations-heading">
         <h2 id="destinations-heading" className="text-2xl font-semibold">
           Places to start
@@ -43,7 +39,7 @@ export function DestinationDirectory({ initialData }: { initialData?: HotelDesti
         ) : null}
         {destinations.error ? (
           <div className="space-y-3">
-            <RequestError error={destinations.error} />
+            <RequestError context="hotel-search" error={destinations.error} />
             <Button variant="outline" onClick={() => void destinations.refetch()}>
               Try again
             </Button>

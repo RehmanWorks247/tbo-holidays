@@ -25,6 +25,7 @@
 !apps/web/src/**/*.tsx
 !apps/web/src/features/holidays/airport-route-directories.json
 !apps/web/src/features/hotel-search/data/world-city-photos.json
+!apps/web/src/features/hotel-search/data/time-zone-countries.json
 !apps/web/src/**/*.css
 !apps/web/public/destination-photo-credits.html
 !packages/contracts/data/flight-airports.tsv

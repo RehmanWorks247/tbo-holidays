@@ -1,19 +1,18 @@
 .page {
-  --holiday-surface: color-mix(in srgb, var(--card) 92%, #aa946e);
-  --holiday-map: #096cb6;
-  --holiday-deal: #087642;
   min-height: 72vh;
   color: var(--foreground);
-  background: var(--holiday-surface);
+  background: var(--surface-subtle);
 }
 .inner,
 .results,
 .message {
-  width: min(1410px, calc(100% - clamp(32px, 6vw, 90px)));
+  width: var(--page-width);
   margin-inline: auto;
 }
 .searchBand {
+  padding-block: 0.4rem 0.2rem;
   background: var(--card);
+  border-bottom: 1px solid var(--border);
 }
 .linkNotice {
   display: grid;
@@ -25,26 +24,6 @@
 .linkNotice strong {
   font-size: 1.2rem;
 }
-@media (min-width: 641px) {
-  .searchBand form {
-    position: relative;
-  }
-  .searchBand form::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 100vw;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: -1;
-    background: var(--package-panel);
-  }
-  .searchBand {
-    isolation: isolate;
-    overflow-x: clip;
-  }
-}
 .results,
 .message {
   padding-block: clamp(26px, 3vw, 48px) 56px;
@@ -52,7 +31,6 @@
 .heading,
 .tools,
 .pagination,
-.inlineForm,
 .filterButton {
   display: flex;
   align-items: center;
@@ -78,7 +56,7 @@
   padding-inline: 1.5rem;
   border: 0;
   border-radius: 0.5rem;
-  background: var(--holiday-map);
+  background: var(--holiday-blue);
   color: white;
 }
 .priceNote {
@@ -148,16 +126,13 @@
   align-items: center;
   gap: 0.65rem;
 }
-.catalogFilters > label,
-.inlineForm label {
+.catalogFilters > label {
   display: grid;
   gap: 0.3rem;
   font-size: 0.875rem;
   font-weight: 600;
 }
-.catalogFilters input[type='search'],
-.inlineForm input,
-.inlineForm select {
+.catalogFilters input[type='search'] {
   padding: 0.5rem 0.65rem;
   min-height: 40px;
   min-width: 0;
@@ -176,7 +151,7 @@
   color: var(--text-secondary);
   font-size: 0.92rem;
 }
-.context button,
+.context button:not([aria-haspopup]),
 .message button,
 .empty button,
 .empty a,
@@ -185,27 +160,6 @@
   width: fit-content;
   text-decoration: underline;
   font-weight: 600;
-}
-.inlineForm {
-  align-items: end;
-  flex-wrap: wrap;
-}
-.inlineForm input,
-.inlineForm select {
-  width: 100%;
-  font-weight: 400;
-}
-.inlineForm > label {
-  max-width: 100%;
-}
-.inlineForm button {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  text-decoration: none;
-  border-radius: 7px;
-  padding: 0.6rem 1rem;
-  min-height: 40px;
-  font-weight: 650;
 }
 .card > article {
   border: 0;
@@ -253,9 +207,5 @@
   }
   .tools {
     gap: 0.45rem;
-  }
-  .inlineForm {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
   }
 }

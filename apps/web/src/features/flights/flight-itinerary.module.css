@@ -6,8 +6,10 @@
 }
 .leg {
   display: grid;
-  grid-template-columns: minmax(7rem, 1fr) minmax(0, 2.8fr);
-  gap: 0.9rem;
+  grid-template-columns: minmax(8rem, 28.5%) minmax(0, 1fr);
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+  font-size: clamp(0.9rem, 2.7cqi, 1.025rem);
 }
 .leg + .leg {
   margin-top: 1rem;
@@ -23,6 +25,16 @@
   flex: none;
   margin-top: 0.1rem;
 }
+.direction time {
+  display: block;
+  text-wrap: balance;
+}
+.itinerary:not([data-compact]) .direction svg {
+  transform: rotate(45deg);
+}
+.itinerary:not([data-compact]) .direction svg[data-inbound] {
+  transform: rotate(-135deg);
+}
 .direction span,
 .direction small,
 .carrier span {
@@ -30,7 +42,7 @@
   color: var(--text-secondary);
 }
 .direction strong,
-.carrier strong {
+.carrier > strong:not(.airline) {
   font-weight: 650;
 }
 .segment {
@@ -50,8 +62,35 @@
   overflow-wrap: anywhere;
   font-size: 0.85rem;
 }
-.carrier strong {
+.carrier > strong:not(.airline) {
   color: var(--text-link);
+}
+.airline {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.1rem 0.34rem;
+  text-align: center;
+  border-radius: 0.2rem;
+  color: var(--text-link);
+  background: var(--muted);
+  font-size: 0.87rem;
+  font-weight: 750;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.airline[data-airline='easyjet'] {
+  color: white;
+  background: #bd4900;
+}
+.airline:is([data-airline='wizz air'], [data-airline='wizz']) {
+  color: #58388e;
+  background: #f5eafa;
+  font-style: italic;
+}
+.airline:is([data-airline='jet2'], [data-airline='jet2.com']) {
+  color: #b72222;
+  background: #fff0ef;
+  font-style: italic;
 }
 .timeline {
   grid-area: timeline;
@@ -127,11 +166,96 @@
 .itinerary[data-compact] .leg {
   grid-template-columns: minmax(0, 1fr);
   gap: 0.55rem;
+  font-size: inherit;
 }
-@container (max-width: 27rem) {
+.itinerary:not([data-compact]) {
+  .segment {
+    grid-template-columns: minmax(0, 1fr) minmax(5.35rem, 25%);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: 'timeline carrier' 'timeline terms';
+    gap: 0 0.5rem;
+  }
+  .carrier {
+    font-size: 0.95em;
+  }
+  .terms {
+    text-align: end;
+    padding-top: 0;
+  }
+  .terms[open] {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+  .terms summary {
+    min-height: 1.5rem;
+    color: var(--text-link);
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+  .terms ul {
+    text-align: start;
+    padding: 0.5rem 0.75rem;
+    background: var(--surface-subtle);
+    border-radius: 0.35rem;
+  }
+  .timeline {
+    align-self: start;
+    gap: 0.32rem;
+    padding-inline-start: 1.2rem;
+  }
+  .stop::before {
+    inset-inline-start: -1.2rem;
+    inset-block-start: 0.66em;
+    width: 4px;
+    height: 4px;
+  }
+  .timeline::before {
+    grid-row: 1 / 3;
+    inset-inline-start: 1.5px;
+    inset-block: 0.88em -0.9rem;
+  }
+  .stop {
+    display: grid;
+    grid-template-columns: 4em minmax(0, 1fr);
+    column-gap: 0.14em;
+  }
+  .stop time {
+    font-size: 1.12em;
+    font-weight: 750;
+    white-space: nowrap;
+  }
+  .badges {
+    margin-inline-start: -0.2rem;
+  }
+  .badges span {
+    padding: 0.11rem 0.42rem;
+    border-radius: 0.22rem;
+    font-size: 0.9em;
+  }
+}
+@container (max-width: 29rem) {
   .leg {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.55rem;
+  }
+  .itinerary:not([data-compact]) .direction > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem 0.65rem;
+  }
+}
+@container (max-width: 18rem) {
+  .itinerary:not([data-compact]) .segment {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: 'carrier' 'timeline' 'terms';
+    gap: 0.35rem;
+  }
+  .itinerary:not([data-compact]) .carrier {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
   }
 }
 @container (max-width: 16rem) {

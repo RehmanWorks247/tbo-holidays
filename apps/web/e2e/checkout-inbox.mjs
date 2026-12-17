@@ -8,6 +8,8 @@ const run = promisify(execFile);
 const subjects = {
   'payment-receipt': 'Your hotel payment receipt',
   confirmation: 'Your hotel booking is confirmed',
+  cancellation: 'Your hotel booking is cancelled',
+  refund: 'Your hotel refund has completed',
   'flight-receipt': 'Your flight payment receipt',
   'flight-ticket': 'Your flight is ticketed',
   'package-offer': 'Your package quote is ready',

@@ -1,13 +1,13 @@
 'use client';
 
 import { Building2, Globe2, MapPin, Search, Sun } from 'lucide-react';
-import Image from 'next/image';
 import { useState } from 'react';
 
 import { destinationPresentation } from '@/features/hotel-search/data/destination-presentation';
 import type { DestinationVisual } from '@/features/hotel-search/utils/destination-options';
 
 import styles from './destination-option.module.css';
+import { HotelImage } from './hotel-image';
 
 export function DestinationOption({
   option,
@@ -68,7 +68,7 @@ export function DestinationOption({
     >
       <span className={styles.photo} aria-hidden="true">
         {showImage ? (
-          <Image
+          <HotelImage
             src={image}
             width={52}
             height={48}

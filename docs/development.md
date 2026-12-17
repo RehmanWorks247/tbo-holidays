@@ -142,7 +142,7 @@ For Resend, set `EMAIL_PROVIDER=resend`, API key, verified plain-email sender an
 webhook secret. The production API checks the webhook secret at startup when
 Resend is enabled. Configure the provider to send authenticated delivery events to
 the notification webhook. Verify sender-domain DNS and delivery before live use.
-Messages distinguish payment receipt, hotel confirmation, cancellation and refund.
+For local testing without a domain, [configure the temporary sender](booking-flow.md#resend-setup-and-email-preferences). The account page controls reminders and opt-in emails.
 
 `GOOGLE_PLACES_API_KEY` is backend-only. Enable Places API (New), restrict the key
 and configure quotas/budgets. Google suggestions are a selection aid, not hotel

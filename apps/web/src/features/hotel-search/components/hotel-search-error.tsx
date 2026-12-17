@@ -5,7 +5,7 @@ import Link from 'next/link';
 
 import { RequestError } from '@/components/shared/request-error';
 import { Button } from '@/components/ui/button';
-import { serializeHotelSearch } from '@/features/hotel-search/utils/search-params';
+import { serializeHotelLink } from '@/features/hotel-search/utils/search-params';
 import { replaceCurrencyInUrl } from '@/lib/site-preferences';
 import { useSitePreferences } from '@/providers/site-preferences-provider';
 import { ApiError } from '@/services/api/api-client';
@@ -29,7 +29,7 @@ export function HotelSearchError({
           variant="outline"
           onClick={() => {
             const url =
-              window.location.pathname + '?' + serializeHotelSearch(request) + window.location.hash;
+              window.location.pathname + '?' + serializeHotelLink(request) + window.location.hash;
             window.history.replaceState(null, '', replaceCurrencyInUrl(url, currency));
             acceptHotelRateCurrency(currency);
           }}
@@ -49,13 +49,12 @@ export function HotelSearchError({
           </Link>
           .
         </p>
-        {error.requestId ? <p>Search reference: {error.requestId}</p> : null}
       </div>
     );
   }
   return (
     <>
-      <RequestError error={error} />
+      <RequestError context="hotel-search" error={error} />
       {retry ? (
         <button onClick={retry} lang="en">
           Try again

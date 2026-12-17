@@ -21,6 +21,9 @@
   --color-accent-foreground: var(--foreground);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-search: var(--search-button);
+  --color-search-hover: var(--search-button-hover);
+  --color-search-foreground: var(--search-button-foreground);
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
   --font-sans: var(--font-family);
@@ -28,60 +31,66 @@
 
 :root {
   color-scheme: light;
-  --content-width: 1200px;
+  --content-width: clamp(1200px, 80vw, 1440px);
+  --gutter: 1.5rem;
+  --page-width: min(calc(100% - 2 * var(--gutter)), var(--content-width));
+  --header-height: 4.85rem;
+  --holiday-blue: #2466c8;
+  --sun: #ffd044;
+  --primary: var(--holiday-blue);
+  --primary-foreground: #fff;
+  --search-button: #007841;
+  --search-button-hover: #005f35;
+  --search-button-foreground: #fff;
   --font-family: 'Source Sans 3', 'Segoe UI', system-ui, sans-serif;
   --font-editorial: 'Bricolage Grotesque', 'Source Sans 3', system-ui, sans-serif;
-  --background: #ffffff;
-  --foreground: #25241f;
-  --card: #ffffff;
-  --accent-brand: #00a7e1;
-  --primary: var(--text-link);
-  --primary-foreground: #ffffff;
-  --brand: #25241f;
-  --muted: #f2f7f9;
-  --muted-foreground: #625e53;
-  --border: #dbe5e9;
-  --input: #a8b8c0;
-  --ring: #006b91;
+  --background: #fff;
+  --foreground: #11243e;
+  --card: #fff;
+  --muted: #edf3fb;
+  --muted-foreground: #52657b;
+  --border: #d9e2ef;
+  --input: #97a8be;
+  --ring: #155dc2;
   --destructive: #b42318;
-  --surface-subtle: #f5fafc;
-  --surface-accent: #e5f6fc;
-  --surface-warm: #eef9fd;
-  --text-secondary: #514d43;
-  --text-subtle: #6d685b;
-  --text-link: #006b91;
-  --image-overlay: linear-gradient(180deg, transparent 30%, rgb(16 35 46 / 74%));
-  --shadow-card: 0 4px 20px rgb(16 35 46 / 8%);
-  --search-button: var(--accent-brand);
-  --search-button-hover: #0099ce;
-  --search-button-foreground: #171713;
+  --surface-subtle: #f4f7fc;
+  --surface-accent: #e5efff;
+  --text-secondary: #415267;
+  --text-subtle: #596a80;
+  --text-link: #155dc2;
+  --success: #126440;
+  --success-surface: #e2f3eb;
+  --saved: #ca2457;
+  --shadow-card: 0 4px 20px rgb(18 48 91 / 8%);
 }
 .dark {
   color-scheme: dark;
-  --background: #171713;
-  --foreground: #f5f1e7;
-  --card: #22221d;
-  --accent-brand: #00a7e1;
-  --primary: var(--accent-brand);
-  --primary-foreground: var(--background);
-  --brand: #25241f;
-  --muted: #232c31;
-  --muted-foreground: #bab5a7;
-  --border: #38464d;
-  --input: #586d77;
-  --ring: #61d0f5;
+  --background: #0d1829;
+  --foreground: #f5f9ff;
+  --card: #16263e;
+  --primary: #8bc7ff;
+  --primary-foreground: #0d1829;
+  --muted: #20334e;
+  --muted-foreground: #b8c9dd;
+  --border: #354962;
+  --input: #637b98;
+  --ring: #8bc7ff;
   --destructive: #ff9990;
-  --surface-subtle: #192126;
-  --surface-accent: #163440;
-  --surface-warm: #1b303a;
-  --text-secondary: #d0cabb;
-  --text-subtle: #b3ac9b;
-  --text-link: #61d0f5;
-  --image-overlay: linear-gradient(180deg, rgb(0 0 0 / 5%) 20%, rgb(9 20 26 / 84%));
-  --shadow-card: 0 4px 24px rgb(0 0 0 / 25%);
-  --search-button: var(--primary);
-  --search-button-hover: #37bce9;
-  --search-button-foreground: var(--primary-foreground);
+  --surface-subtle: #101e32;
+  --surface-accent: #1e3c62;
+  --text-secondary: #cad7e7;
+  --text-subtle: #a4b9d0;
+  --text-link: #8bc7ff;
+  --success: #8edfb4;
+  --success-surface: #134333;
+  --saved: #ff8fae;
+  --shadow-card: 0 4px 24px rgb(0 0 0 / 20%);
+}
+@media (max-width: 960px) {
+  :root {
+    --gutter: 1rem;
+    --header-height: 4.2rem;
+  }
 }
 * {
   border-color: var(--border);
@@ -99,7 +108,9 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 /* Give page titles a common display face while keeping dense controls and prices in the UI face. */
-:where(main h1) {
+:where(main h1, main h2, footer h2) {
+  letter-spacing: -0.02em;
+  font-weight: 750;
   font-family: var(--font-editorial);
   text-wrap: balance;
   overflow-wrap: anywhere;
@@ -148,13 +159,12 @@ summary:focus-visible {
 }
 .site-main {
   width: 100%;
-  max-width: 1248px;
+  max-width: calc(var(--content-width) + 2 * var(--gutter));
   min-height: 75vh;
   margin-inline: auto;
-  padding: 32px 24px 64px;
+  padding: 32px var(--gutter) 64px;
 }
-.site-main:has([data-hotel-results]),
-.site-main:has([data-ui-preview]) {
+.site-main:has([data-home], [data-hotel-results], [data-ui-preview]) {
   max-width: none;
   padding: 0;
 }
@@ -175,8 +185,4 @@ summary:focus-visible {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-.site-main:has([data-home]) {
-  max-width: none;
-  padding: 0;
 }

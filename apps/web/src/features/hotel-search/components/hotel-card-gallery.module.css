@@ -1,0 +1,139 @@
+.link,
+.viewer {
+  position: absolute;
+  inset: 0;
+  touch-action: pan-y pinch-zoom;
+}
+.link:focus-visible {
+  outline-offset: -4px;
+}
+.cover {
+  object-fit: cover;
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .link .cover {
+    transition: transform 200ms ease;
+  }
+  .link:hover .cover {
+    transform: scale(1.035);
+  }
+}
+.unavailable {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  color: var(--text-subtle);
+  background: var(--surface-accent);
+  font-size: 0.875rem;
+}
+.caption {
+  position: absolute;
+  bottom: 0.875rem;
+  inset-inline: 0.875rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  gap: 0.4rem;
+}
+.arrow,
+.trigger,
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  background: #fff;
+  color: #11243e;
+  border-radius: 2rem;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 16%);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+}
+.previous {
+  left: 0.75rem;
+}
+.next {
+  right: 0.75rem;
+}
+.trigger {
+  pointer-events: auto;
+  min-height: 2.375rem;
+  padding-inline: 0.875rem;
+}
+.arrow:hover,
+.trigger:hover {
+  color: #155dc2;
+  background: #edf3fb;
+}
+.count {
+  min-height: 1.8rem;
+  padding-inline: 0.65rem;
+  color: #fff;
+  background: rgb(10 25 45 / 78%);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.header {
+  padding: 0.9rem 1.25rem;
+  padding-inline-end: 4rem;
+}
+.stage {
+  position: relative;
+  background: #0b1522;
+  height: min(68dvh, 46rem);
+}
+.expanded {
+  object-fit: contain;
+}
+.stage .arrow {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+.thumbnails {
+  display: flex;
+  justify-content: center;
+  gap: clamp(0.375rem, 1.25vw, 0.75rem);
+  padding: 0.875rem;
+}
+.thumbnails button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: min(18%, 5.25rem);
+  aspect-ratio: 4 / 3;
+  min-height: 2.75rem;
+  border-radius: 0.5rem;
+  background: var(--muted);
+  color: var(--foreground);
+}
+.thumbnails [aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--primary);
+}
+@media (max-width: 640px) {
+  .stage {
+    height: min(58dvh, 115vw);
+  }
+  .arrow,
+  .trigger {
+    min-height: 2.75rem;
+  }
+  .arrow {
+    width: 2.75rem;
+  }
+}

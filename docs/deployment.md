@@ -35,11 +35,11 @@ An empty Clerk publishable key supports browsing with the account controls disab
 
 Provide PostgreSQL and Redis on addresses reachable by the API. Both application containers run as the `node` user. Put a TLS terminator in front of the web and API services, route to ports 3000 and 4000 respectively, and allow the API to contact enabled providers. Keep the Next.js cache directory writable when using a read-only container filesystem.
 
-| Deployment unit | Required configuration |
-| --- | --- |
-| Migration job | `DATABASE_URL` for the target database, with schema migration permissions. |
-| API | `DATABASE_URL`, `REDIS_URL`, the canonical HTTPS `WEB_ORIGIN`, matching `CLERK_AUTHORIZED_PARTIES` and a production Clerk verification secret or public JWT key. The root environment example documents provider and worker switches. |
-| Web | `CLERK_SECRET_KEY` for the same Clerk instance when authentication is enabled. Set `API_INTERNAL_URL` to a server-reachable API URL including `/api/v1`. The browser uses the public URL supplied at build time. |
+| Deployment unit | Required configuration                                                                                                                                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migration job   | `DATABASE_URL` for the target database, with schema migration permissions.                                                                                                                                                            |
+| API             | `DATABASE_URL`, `REDIS_URL`, the canonical HTTPS `WEB_ORIGIN`, matching `CLERK_AUTHORIZED_PARTIES` and a production Clerk verification secret or public JWT key. The root environment example documents provider and worker switches. |
+| Web             | `CLERK_SECRET_KEY` for the same Clerk instance when authentication is enabled. Set `API_INTERNAL_URL` to a server-reachable API URL including `/api/v1`. The browser uses the public URL supplied at build time.                      |
 
 Run the single migration job to successful completion before rolling out the API, then start the web service. Keep secret-manager exports outside the checkout. Example commands below assume a pre-existing `omra-app` network with managed database and Redis endpoints reachable from it. Publish the loopback ports through the host's TLS reverse proxy or use equivalent internal service routing on a container host.
 
@@ -82,7 +82,6 @@ On 8 December 2026, the web, API and migration images built for Linux ARM64. A f
 
 Set the storefront’s canonical HTTPS origin at build and runtime, and preserve the public hostname at the TLS proxy. The web middleware uses the configured public origin for Clerk sign-in redirects and the return to a private booking, even when Next.js listens over HTTP on an internal port.
 
-
 On 25 November 2026 all three targets built with Docker BuildKit for Linux ARM64. The smoke deployment used a private container network, fresh PostgreSQL 17 and Redis 7 instances, a temporary verification public key and disabled supplier/payment/email providers.
 
 - The migration image applied all five migrations to an empty database. A second run reported no pending migrations.
@@ -91,3 +90,68 @@ On 25 November 2026 all three targets built with Docker BuildKit for Linux ARM64
 - Both running services used UID 1000. An exported Docker build context contained only the allowlisted inputs.
 
 These checks cover container assembly, migrations, process startup and basic HTTP routing. Live identity, supplier certification, customer payment, email delivery and public DNS/TLS each require target-environment verification.
+
+## Vercel team preview
+
+Use a dedicated Vercel project with deployment protection. Check that the
+project already supports Preview deployments. [Vercel assigns the first
+deployment of a new project to Production](https://vercel.com/docs/domains/working-with-domains/deploying-and-redirecting).
+The CLI can reject an explicit Preview deploy to an empty project. Keep the
+storefront export on the Preview target at all times.
+
+Build a clean web
+directory from the current working tree with Node 24 and pnpm. The export
+contains the storefront, public assets, compiled API contracts and airport
+data. It excludes local environment files, the database, supplier adapters,
+test results and the NestJS API.
+
+```sh
+preview_dir="$(node scripts/prepare-vercel-preview.mjs)"
+cd "$preview_dir"
+vercel link --project tbo-holidays-staging
+```
+
+The [shopping gateway](staging-api.md) must be running at a reachable HTTPS
+origin. Set these variables **only for Preview** in the linked project.
+Keep Vercel's automatic system environment variables enabled. The web app
+uses `VERCEL_URL` for the preview origin and rejects a production build of
+this export. No Clerk, supplier, database or payment credentials belong here.
+
+| Variable                                 | Preview value                                               |
+| ---------------------------------------- | ----------------------------------------------------------- |
+| `NEXT_PUBLIC_API_URL`                    | `/api/v1`                                                   |
+| `NEXT_PUBLIC_HOTEL_SUPPLIER_ENVIRONMENT` | `staging`                                                   |
+| `NEXT_PUBLIC_HOTEL_STAGING_CHECKOUT`     | `false`                                                     |
+| `NEXT_PUBLIC_HOTEL_RATE_CURRENCY`        | Verified supplier currency, e.g. `GBP`                      |
+| `API_INTERNAL_URL`                       | Server-only HTTPS gateway URL ending in `/api/v1`           |
+| `STAGING_GATEWAY_KEY`                    | Sensitive, server-only gateway key shared with the API host |
+
+```sh
+vercel deploy --environment preview
+vercel inspect <deployment-url>
+```
+
+Verify the deployment is **Ready** with a **Preview** target. Check the
+homepage, airport list, a live hotel preview, room totals and flight search
+before sharing the protected link with teammates. No production domains or
+aliases are needed. A temporary gateway requires the API host to stay awake.
+For persistent staging use a stable HTTPS gateway and an egress address
+approved by the suppliers. Redeploy after changing the gateway URL or key.
+
+Vercel supplies the visitor's country for hotel rate requests. Flight
+searches forward the validated visitor address through the authenticated
+gateway. The agency IP used for Air authentication belongs to the API host.
+See [the gateway configuration](staging-api.md#https-tunnel).
+
+The shopping preview stores a shortlist of hotel IDs and recently viewed
+searches for the current tab. It has no authenticated account access,
+supplier mutations, guest submission or payment collection. Opening a saved
+stay requests current availability with the visitor's current rate country.
+The browser never receives the gateway key. The gateway strips authorization
+headers and cookies, accepts only shopping routes and validates supplier
+results against the public contracts. See [browser checks](../apps/web/e2e/README.md#tbo-staging-hotel-rates)
+and run the launcher checks after building the API and contracts.
+
+```sh
+node --test scripts/start-staging-api.test.mjs scripts/staging-gateway.test.mjs
+```

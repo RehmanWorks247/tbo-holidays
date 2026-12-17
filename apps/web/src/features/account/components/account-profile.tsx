@@ -74,20 +74,6 @@ function ProfileForm({ user }: { user: UserResponse }) {
           />
           {errors.phone ? <p className="field-error">{messages.phoneError}</p> : null}
         </div>
-        <div>
-          <label className="field-label" htmlFor="profile-nationality">
-            {messages.optionalNationality}
-          </label>
-          <Input
-            id="profile-nationality"
-            maxLength={2}
-            placeholder={messages.nationalityPlaceholder}
-            {...register('nationality', {
-              setValueAs: (value: string) => (value ? value.toUpperCase() : undefined),
-            })}
-          />
-          {errors.nationality ? <p className="field-error">{messages.nationalityError}</p> : null}
-        </div>
         <Button type="submit" disabled={save.isPending}>
           {save.isPending ? messages.saving : messages.saveProfile}
         </Button>

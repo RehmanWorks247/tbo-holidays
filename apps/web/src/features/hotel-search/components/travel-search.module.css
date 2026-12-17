@@ -1,28 +1,7 @@
 .tabs {
   display: flex;
   align-items: center;
-  gap: 1.75rem;
-}
-.tabs a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  border-bottom: 2px solid transparent;
-  color: var(--foreground);
-  font-size: 1rem;
-  font-weight: 400;
-  cursor: pointer;
-}
-.tabs a[aria-selected='true'] {
-  border-color: currentColor;
-}
-.tabs a:hover {
-  color: var(--text-link);
-}
-.tabs a:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  gap: 2rem;
 }
 .mobileSummary {
   display: none;
@@ -62,5 +41,50 @@
     gap: 0.3rem;
     color: var(--text-link);
     font-weight: 600;
+  }
+}
+
+.productBar,
+.productBar a {
+  display: flex;
+  align-items: center;
+}
+.productBar {
+  gap: 2rem;
+  border-bottom: 1px solid var(--border);
+}
+.productBar a {
+  color: var(--text-secondary);
+  font-size: 1.2rem;
+  font-weight: 450;
+  line-height: 1.2;
+}
+.productBar .tabs a {
+  min-height: 3.25rem;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+}
+.productBar a:hover {
+  color: var(--text-link);
+}
+.productBar a[aria-selected='true'] {
+  color: var(--foreground);
+  font-weight: 500;
+  border-color: currentColor;
+}
+.inspire {
+  padding-inline-start: 2rem;
+  border-inline-start: 1px solid var(--border);
+}
+@media (max-width: 600px) {
+  .productBar,
+  .productBar .tabs {
+    gap: 0.9rem;
+  }
+  .productBar a {
+    font-size: 1rem;
+  }
+  .inspire {
+    padding-inline-start: 0.85rem;
   }
 }

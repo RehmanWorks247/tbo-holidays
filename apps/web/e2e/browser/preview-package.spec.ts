@@ -76,11 +76,31 @@ test('filters fixture flights and keeps the chosen group price through checkout'
   await page.getByRole('radio', { name: 'Shuttle, £26 return' }).check();
   await expect(summary).toContainText('£2,268');
   await page.getByRole('button', { name: 'Continue to passengers' }).click();
-  await page.getByLabel('First name').fill('Fixture');
-  await page.getByLabel('Last name').fill('Guest');
+  const travellers = page.getByRole('textbox', { name: 'First name', exact: true });
+  await expect(travellers).toHaveCount(4);
+  for (let i = 0; i < 4; i++) {
+    await travellers.nth(i).fill('Fixture ' + (i + 1));
+    await page.getByLabel('Surname', { exact: true }).nth(i).fill('Guest');
+  }
+  await page.getByLabel('Contact number').fill('+447700900123');
   await page.getByLabel('Email address').fill('fixture@example.invalid');
+  const hotelRequest = page.getByLabel('Special request for the hotel');
+  await hotelRequest.selectOption('Quiet room');
   await page.getByRole('button', { name: 'Continue to payment' }).click();
-  await expect(page.getByRole('button', { name: 'Pay £2,268' })).toBeDisabled();
+  await expect(page.getByText('Quiet room (subject to availability)')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pay £2,268 today' })).toBeDisabled();
+  await expect(page.getByRole('radio', { name: 'Pay in full' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Low deposit' })).toBeDisabled();
+  await expect(page.getByRole('radio', { name: 'Standard deposit' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /PayPal/i })).toBeDisabled();
+  await page.getByRole('button', { name: 'Amend passenger details' }).click();
+  await expect(travellers.nth(3)).toHaveValue('Fixture 4');
+  await expect(hotelRequest).toHaveValue('Quiet room');
+  await hotelRequest.selectOption('');
+  await travellers.first().fill('Updated');
+  await page.getByRole('button', { name: 'Continue to payment' }).click();
+  await expect(page.getByText('Mr Updated Guest', { exact: true })).toBeVisible();
+  await expect(page.getByText('Hotel request', { exact: true })).toHaveCount(0);
 });
 
 test('changing sample destination keeps compatible UK departures in the result and hotel detail', async ({
@@ -136,6 +156,8 @@ test('keeps a different airport, flight and length of stay through room selectio
   await page.goto('/preview/hotels/dubai-palm?' + search);
   const alternatives = page.getByRole('region', { name: 'Alternative flights' });
   await alternatives.getByRole('button', { name: /^5 nights/ }).click();
+  const toggle = alternatives.getByRole('button', { name: 'Flight filters' });
+  if (await toggle.isVisible()) await toggle.click();
   await alternatives.getByRole('checkbox', { name: 'London Gatwick (LGW)' }).check();
   await alternatives.getByRole('checkbox', { name: '08:35' }).check();
   await expect(alternatives.getByRole('listitem')).toHaveCount(1);
@@ -156,6 +178,41 @@ test('keeps a different airport, flight and length of stay through room selectio
   expect(params.get('nights')).toBe('5');
   expect(params.get('flightId')).toBe('early');
   expect(params.get('departureAirport')).toBe('LGW');
+});
+
+test('pages sample alternatives and narrows inbound times without reloading the deal', async ({
+  page,
+}) => {
+  const params = new URLSearchParams({
+    product: 'hotel-flights',
+    departureAirport: 'any',
+    checkIn: '2030-01-08',
+    nights: '7',
+    rooms: JSON.stringify([{ adults: 2, childrenAges: [] }]),
+  });
+  await page.goto('/preview/hotels/dubai-palm?' + params);
+  const alternatives = page.getByRole('region', { name: 'Alternative flights' });
+  const flights = alternatives.getByRole('listitem');
+  await expect(flights).toHaveCount(10);
+  await expect(flights.first()).toContainText('Selected');
+  await expect(flights.first()).toContainText('7h');
+  await alternatives.getByRole('button', { name: 'Next flight page' }).click();
+  await expect(flights).toHaveCount(5);
+  await expect(flights.first()).toContainText('+£30 pp');
+  const toggle = alternatives.getByRole('button', { name: 'Flight filters' });
+  if (await toggle.isVisible()) await toggle.click();
+  await alternatives.getByRole('checkbox', { name: '09:50' }).check();
+  await expect(flights).toHaveCount(5);
+  await expect(flights.first()).toContainText('08:35');
+  await expect(flights.first()).toContainText('+£20 pp');
+  await expect(alternatives.getByRole('button', { name: 'Next flight page' })).toHaveCount(0);
+  await alternatives.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(flights).toHaveCount(10);
+  await expect(flights.first()).toContainText('Selected');
+  await alternatives.getByRole('checkbox', { name: 'Hide overnight flights' }).check();
+  // In January, the 13:35 and 19:35 departures both reach Dubai on the next day.
+  await expect(alternatives.getByRole('status')).toContainText('5 sample itineraries');
+  await expect(flights.first()).toContainText('08:35');
 });
 
 test('keeps the chosen calendar date, duration and alternative flight through room checkout', async ({

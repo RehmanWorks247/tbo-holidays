@@ -179,7 +179,7 @@ export const holidayTypes: HolidayType[] = [
     alt: 'The exterior of a city hotel',
     description: 'Compare available hotel prices from lowest to highest for your chosen dates.',
     guidance:
-      'Start with a three-night stay in Dubai or change the destination, dates and guests below. Add the guest nationality for a live availability check. Compare the total for your party, room terms and amounts payable at the property.',
+      'Start with a three-night stay in Dubai or change the destination, dates and guests below. Compare the total for your party, room terms and amounts payable at the property.',
     choices: [],
     searchByPrice: true,
   },

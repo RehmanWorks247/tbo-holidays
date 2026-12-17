@@ -185,7 +185,9 @@ export function holidayDealResultsParams(params: URLSearchParams) {
     'dealArrival',
     'dealOffer',
     'dealRoom',
+    'dealBags',
     'dealNationality',
+    'nationality',
     'dealReturn',
     'dealBoard',
     'dealCurrency',
@@ -211,11 +213,18 @@ export function linkedHolidayHref(supplied: Record<string, string | string[] | u
     else if (value !== undefined) query.set(key, value);
   }
   // Verified by hotel name and city in the two catalogues. The numeric namespaces differ.
-  if (supplied.masterId === '449586') {
+  const hurghadaHotel =
+    supplied.masterId === '449586'
+      ? '1237162'
+      : supplied.masterId === '13208375'
+        ? '5021318'
+        : undefined;
+  if (hurghadaHotel) {
+    if (!query.has('departureAirports')) query.set('departureAirports', 'ANY');
     query.set('destination', '121580');
     query.set('destinationLabel', 'Hurghada');
     query.set('destinationCountryCode', 'EG');
-    return '/holidays/1237162?' + query;
+    return '/holidays/' + hurghadaHotel + '?' + query;
   }
   query.set('chooseHotel', '1');
   return '/holidays?' + query;
@@ -223,7 +232,15 @@ export function linkedHolidayHref(supplied: Record<string, string | string[] | u
 
 export function editedHolidayDealParams(current: URLSearchParams, draft: HolidaySearchDraft) {
   const next = new URLSearchParams(current);
-  for (const key of ['dealRoom', 'dealOffer', 'dealOrigin', 'dealArrival', 'dealReturn'])
+  for (const key of [
+    'dealRoom',
+    'dealOffer',
+    'dealOrigin',
+    'dealArrival',
+    'dealReturn',
+    'nationality',
+    'dealNationality',
+  ])
     next.delete(key);
   next.set('dealDate', draft.checkIn);
   next.set('dealNights', String(draft.nights));

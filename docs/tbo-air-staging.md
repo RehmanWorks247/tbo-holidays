@@ -18,7 +18,100 @@ Holiday searches use the hotel's country and its known destination gateway where
 pnpm --filter @hotel/api tbo:air:verify --case 6 --origin LHR --destination JED --currency GBP
 ```
 
-On 10 December 2026, the Gatwick–Hurghada staging probe timed out after 30 seconds during Authenticate. A separate HTTPS POST to the assigned authentication endpoint returned HTTP 403 with an HTML access-denied response. The configured server IPv4 matched the outbound public IPv4. No agency token was issued, so TBO received no fare search for this itinerary. Earlier staging checks on 6 and 8 December also failed during authentication. TBO US needs to confirm that the agency and its outbound IP can use the assigned Air endpoints. [TBO Air authentication requirements](https://dealint.tboair.com/APIDocument/Authentication.aspx)
+## Staging diagnosis on 17 December 2026
+
+### Follow-up at 08:33 UTC
+
+The credentials worked. The saved agency address differed from the public
+outbound IPv4 observed on the API host. With that current address and
+`TBO_AIR_TIMEOUT_MS=90000` applied to the staging process, authentication
+returned HTTP 200 and an agency token after 44.461 seconds in a direct
+check and 54.350 seconds in the application. Both exceeded the 30-second
+default. These observations do not establish which addresses TBO allows.
+Use a stable, approved outbound IP for ongoing testing. Verify the assigned
+address before restarting a preview on a different network. Keep the
+timeout below the outer gateway deadline and reuse the agency session.
+
+The application search returned 13 options for the three-adult LGW–HRG
+certification probe. None matched all case 8 requirements. The two-adult
+Flight + Hotel check with `E2E_TBO_AIR_EXPECTED=fares` displayed live
+options on both desktop and mobile. This verifies shopping only.
+
+The LHR–DXB search returned HTTP 200 with 40 results. For one offer the
+published total was one penny below the sum of the base fare and tax after
+conversion to GBP minor units. Our adapter previously failed the whole
+search. It now excludes a single-minor-unit shortfall only from search
+results, with no price adjustments. If every matching offer fails the check,
+the search reports an invalid supplier response. Review and booking still
+reject any shortfall. Confirm rounding rules with TBO before accepting such
+an offer.
+
+### Earlier authentication failures
+
+The read-only team preview requested LGW–HRG return flights for two adults on
+12–14 January 2027. Desktop and mobile both showed the five JAZ Aquamarine
+room rates, sent the flight request and retained the stay when continuing with
+hotel only. The API returned HTTP 503 with `FLIGHT_AUTHENTICATION_FAILED`.
+
+Two separate case 8 shopping probes recorded transport timeouts at
+`ValidateAgency` after 30,006 ms and 30,003 ms. The first used the configured
+agency IPv4, which differed from the host's public IPv4. The second supplied
+the observed public IPv4 for that process only. Neither attempt received an
+HTTP status or an agency token. No inventory request could follow.
+
+An independent read-only case 8 check then used the observed outbound IPv4
+and a 100-second timeout for that process. The client established TLS and
+sent the request. TBO's authentication endpoint returned **HTTP 500 after
+60,972 ms**. Increasing the timeout exposed the upstream error and did not
+restore flight data. The application timeout remains unchanged.
+
+### Evidence for TBO Air support
+
+| Field | Value |
+| --- | --- |
+| Date and time | 17 December 2026, 08:19:32 to 08:20:33 UTC |
+| Staging request | `POST https://xmloutapi.tboair.com/API/V1/Authenticate/ValidateAgency` |
+| Result | HTTP 500 after 60.972 seconds. No agency token issued. |
+| Effect on shopping | The application returned HTTP 503 with `FLIGHT_AUTHENTICATION_FAILED`. No fare search was possible. |
+
+Ask TBO Air to check the agency's staging entitlement, the assigned
+authentication URL and the allowlist for the API host's outbound IPv4. Ask
+their team to trace the HTTP 500 during the UTC interval above. The error
+does not identify which of those settings, if any, caused the failure.
+Supply account details only through the approved support channel.
+The hotel integration, the browser's country and the Vercel frontend use
+separate paths. An authenticated search is still required to verify fares.
+
+## Staging diagnosis on 13 December 2026
+
+The desktop and mobile [Flight + Hotel checks](../apps/web/e2e/README.md#tbo-staging-hotel-rates)
+loaded JAZ Aquamarine rooms and sent the expected Gatwick–Hurghada return
+request for two adults. The API returned HTTP 503 with
+`FLIGHT_AUTHENTICATION_FAILED`. The hotel-only journey remained available.
+
+Reproduce the separate read-only agency check from the staging host with
+certification case 8 (three adults).
+
+```sh
+pnpm --filter @hotel/api tbo:air:verify --case 8 --origin LGW --destination HRG --currency GBP
+```
+
+Both case 8 attempts timed out after 30 seconds during `Authenticate`. The
+configured `TBO_AIR_SERVER_IP` differed from the verified outbound public
+IPv4. The second probe used the verified address through a process-only
+override. No saved settings changed. The adapter received no agency token,
+so it could not submit a fare search. Flight availability remains unknown.
+
+A separate HTTPS POST with an empty JSON object to `ValidateAgency` returned
+HTTP 403 and an HTML response. This check cannot establish whether the
+agency credentials or network permissions are valid. Authentication also
+failed on 6, 8 and 10 December. The configured and outbound IPv4 addresses
+matched on 10 December.
+
+Ask TBO US to confirm the assigned staging authentication endpoint, agency
+access and allowlisting of the staging host's outbound IPv4. Then repeat the
+agency check and the browser journey with `E2E_TBO_AIR_EXPECTED=fares`.
+[TBO Air authentication requirements](https://dealint.tboair.com/APIDocument/Authentication.aspx)
 
 To check the holiday page's fare request through the running local API, use `postman collection run postman/collections/holiday-flights`. The default request checks Gatwick to Hurghada for two adults, returning after seven nights. Override `departureDate` and `returnDate` with `--env-var` to test other dates. A successful inventory response can contain zero offers. To verify the distinct HTTP 503 returned when the Air login fails, add `--env-var expectedResult=authentication-failed`. This mode verifies the error response only.
 

@@ -3,7 +3,8 @@ import { cancellationPolicySchema, currencySchema, hotelRateTermsSchema } from '
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 
-import { hotelDocumentEnvironment } from '../booking-snapshots';
+import { averagePerTraveller } from '../../pricing/currency.service';
+import { customerSnapshotSchema, hotelDocumentEnvironment } from '../booking-snapshots';
 
 export type BookingWithDetails = Prisma.BookingGetPayload<{
   include: { rooms: true; guests: true };
@@ -58,10 +59,17 @@ export function toBookingResponse(
       terms: hotelRateTermsSchema.optional(),
     })
     .parse(booking.policySnapshot);
-  const contact = z
-    .object({ email: z.email(), phone: z.string() })
-    .nullable()
-    .parse(booking.customerSnapshot);
+  const contact = customerSnapshotSchema.nullable().parse(booking.customerSnapshot);
+  const rooms = booking.rooms.map((room) => ({
+    roomIndex: room.roomIndex,
+    name: policy.terms?.roomNames[room.roomIndex] ?? room.roomName,
+    adults: room.adults,
+    childrenAges: z.array(z.number()).parse(room.childrenAges),
+  }));
+  const travellers = rooms.reduce(
+    (count, room) => count + room.adults + room.childrenAges.length,
+    0,
+  );
   return {
     ...policy,
     ...(supplierSettlementReview ? { supplierSettlementReview: true } : {}),
@@ -71,6 +79,7 @@ export function toBookingResponse(
       ? { hotelConfirmationNumber: booking.hotelConfirmationNumber }
       : {}),
     ...(contact ? { contactEmail: contact.email, contactPhone: contact.phone } : {}),
+    ...(contact?.specialRequest ? { specialRequest: contact.specialRequest } : {}),
     ...(booking.quote ? { quoteExpiresAt: booking.quote.expiresAt.toISOString() } : {}),
     timeline:
       booking.auditLogs?.map((item) => ({
@@ -78,7 +87,14 @@ export function toBookingResponse(
         at: item.createdAt.toISOString(),
       })) ?? [],
     payments:
-      booking.payments?.map((item) => ({ ...item, createdAt: item.createdAt.toISOString() })) ?? [],
+      booking.payments?.map((payment) => ({
+        id: payment.id,
+        provider: payment.provider,
+        status: payment.status,
+        amount: payment.amount,
+        currency: payment.currency,
+        createdAt: payment.createdAt.toISOString(),
+      })) ?? [],
     ...(booking.cancellation
       ? {
           cancellation: {
@@ -100,7 +116,10 @@ export function toBookingResponse(
       : {}),
     refunds:
       booking.refunds?.map((refund) => ({
-        ...refund,
+        id: refund.id,
+        amount: refund.amount,
+        currency: refund.currency,
+        status: refund.status,
         createdAt: refund.createdAt.toISOString(),
       })) ?? [],
     refundedAmount:
@@ -112,12 +131,10 @@ export function toBookingResponse(
     hotel: { id: booking.hotelCode, name: booking.hotelName, images: [], facilities: [] },
     checkIn: booking.checkIn.toISOString().slice(0, 10),
     checkOut: booking.checkOut.toISOString().slice(0, 10),
-    rooms: booking.rooms.map((room) => ({
-      roomIndex: room.roomIndex,
-      name: policy.terms?.roomNames[room.roomIndex] ?? room.roomName,
-      adults: room.adults,
-      childrenAges: z.array(z.number()).parse(room.childrenAges),
-    })),
+    rooms,
+    ...(travellers > 0
+      ? { averagePerTraveller: averagePerTraveller(booking.totalAmount, travellers) }
+      : {}),
     guests: booking.guests.map((guest) => ({
       roomIndex: guest.roomIndex,
       title: z.enum(['Mr', 'Mrs', 'Ms', 'Miss', 'Master']).parse(guest.title),

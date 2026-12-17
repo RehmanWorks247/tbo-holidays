@@ -326,9 +326,12 @@ describe('agent-quoted TBO packages over authenticated routes', () => {
       where: { aggregateId: { in: [v1.id, v2.id] } },
     });
     expect(events.map((x) => x.kind).sort()).toEqual([
+      'PACKAGE_EXPIRY_EMAIL',
+      'PACKAGE_EXPIRY_EMAIL',
       'PACKAGE_OFFER_EMAIL',
       'PACKAGE_OFFER_EMAIL',
       'PACKAGE_OUTCOME_EMAIL',
+      'PACKAGE_REMINDER_EMAIL',
       'PACKAGE_REQUEST_EMAIL',
     ]);
     const audits = await db.auditLog.findMany({ where: { userId: { in: userIds } } });

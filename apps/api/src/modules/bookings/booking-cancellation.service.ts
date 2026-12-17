@@ -6,7 +6,7 @@ import { DomainError } from '../../common/errors/domain-error';
 import type { Environment } from '../../config/environment';
 import { DatabaseService } from '../../database/database.service';
 import { HOTEL_SUPPLIER, type HotelSupplier } from '../hotels/hotel-supplier';
-import { assertBookingSupplierEnvironment } from './booking-snapshots';
+import { assertBookingSupplierEnvironment, supplierMetadataSchema } from './booking-snapshots';
 
 @Injectable()
 export class BookingCancellationService {
@@ -28,6 +28,7 @@ export class BookingCancellationService {
       assertBookingSupplierEnvironment(
         booking,
         this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+        { cacheScope: this.supplier.cacheScope },
       );
       if (
         booking.cancellation?.status === 'processing' ||
@@ -119,6 +120,7 @@ export class BookingCancellationService {
       assertBookingSupplierEnvironment(
         booking,
         this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+        { cacheScope: this.supplier.cacheScope },
       );
       if (
         input.currency !== booking.currency ||
@@ -139,6 +141,12 @@ export class BookingCancellationService {
           refundAmount: booking.totalAmount - input.penaltyAmount,
           penaltyExpiresAt: new Date(input.expiresAt),
         },
+      });
+      const dedupeKey = 'hotel-cancellation-quote:' + bookingId + ':' + Date.parse(input.expiresAt);
+      await tx.outboxEvent.upsert({
+        where: { dedupeKey },
+        update: {},
+        create: { kind: 'HOTEL_CANCELLATION_QUOTE_EMAIL', aggregateId: bookingId, dedupeKey },
       });
       await tx.auditLog.create({
         data: {
@@ -180,6 +188,7 @@ export class BookingCancellationService {
     assertBookingSupplierEnvironment(
       booking,
       this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+      { cacheScope: this.supplier.cacheScope },
     );
     let cancelled = false;
     if (!cancellation.attemptedAt) {
@@ -224,6 +233,7 @@ export class BookingCancellationService {
       if (cancellation.attemptedAt.getTime() + 120000 > Date.now())
         throw new DomainError('CANCELLATION_PENDING', 'Cancellation is being checked.', 503);
       const result = await this.supplier.getBooking({
+        fundingMethod: supplierMetadataSchema.parse(booking.quote.supplierMetadata).funding?.method,
         clientReference: booking.id,
         bookingReference: booking.supplierReferenceId ?? booking.id,
         supplierBookingId: booking.supplierBookingId,

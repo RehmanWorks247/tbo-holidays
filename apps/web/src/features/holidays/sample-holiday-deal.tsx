@@ -24,7 +24,7 @@ import { CalendarPriceToggle, HolidayDepartureCalendar } from './holiday-departu
 import { type HolidaySearchDraft } from './holiday-results-query';
 import { HolidayTripEditor } from './holiday-trip-editor';
 import { addNights, travelDate } from './itinerary';
-import { SampleAlternativeFlights, SampleFlightLeg } from './sample-alternative-flights';
+import { SampleAlternativeFlights, SampleItinerary } from './sample-alternative-flights';
 import styles from './sample-holiday-deal.module.css';
 
 export function SampleHolidayDeal({
@@ -210,8 +210,7 @@ export function SampleHolidayDeal({
               Hotel stay · {travelDate(stayDates.checkIn)} – {travelDate(stayDates.checkOut)}
             </p>
             <section className={styles.itinerary} aria-label="Your sample return flights">
-              <SampleFlightLeg leg={flight.outbound} airline={flight.airline} compact />
-              <SampleFlightLeg leg={flight.inbound} airline={flight.airline} inbound compact />
+              <SampleItinerary flight={flight} compact />
               <a href="#alternative-flights">
                 <Pencil size={16} aria-hidden="true" />
                 Change flights

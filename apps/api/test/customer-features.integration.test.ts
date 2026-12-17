@@ -107,7 +107,16 @@ describe('customer accounts, favorites and booking history persistence', () => {
   it('persists the authenticated profile without accepting role or owner changes', async () => {
     const owner = await user();
     const other = await user();
-    await users.updateProfile(owner, { firstName: 'Amina', lastName: 'Khan', nationality: 'PK' });
+    const profile = { firstName: 'Amina', lastName: 'Khan' };
+    expect(updateProfileRequestSchema.safeParse({ ...profile, nationality: 'PK' }).success).toBe(
+      false,
+    );
+    await users.updateProfile(owner, profile);
+    await database.customerProfile.update({
+      where: { userId: owner.id },
+      data: { nationality: 'PK' },
+    });
+    expect((await users.getProfile(owner)).profile).toEqual(profile);
     expect(await users.getProfile(owner)).toMatchObject({
       role: 'USER',
       profile: { firstName: 'Amina', lastName: 'Khan' },

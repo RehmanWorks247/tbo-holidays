@@ -4,6 +4,22 @@ import { tboHotelCodeSchema } from './tbo.schemas';
 
 const successStatus = z.object({ Code: z.literal(200), Description: z.string().optional() });
 const name = z.string().trim().min(1).max(250);
+// The full directory can contain millions of IDs. Check in one pass, aborting
+// on the first invalid ID instead of allocating a validation issue per element.
+export const tboHotelCodesResponseSchema = z.object({
+  Status: successStatus.optional(),
+  HotelCodes: z.custom<number[]>((codes) => {
+    if (!Array.isArray(codes)) return false;
+    const seen = new Set<number>();
+    for (const code of codes) {
+      if (typeof code !== 'number' || !Number.isSafeInteger(code) || code <= 0 || seen.has(code))
+        return false;
+      seen.add(code);
+    }
+    return true;
+  }),
+});
+
 export const tboCountriesResponseSchema = z.object({
   Status: successStatus,
   CountryList: z

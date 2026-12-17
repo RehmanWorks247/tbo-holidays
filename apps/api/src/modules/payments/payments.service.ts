@@ -14,6 +14,7 @@ import {
 } from '../bookings/booking-snapshots';
 import { flightQuoteMatchesCabin } from '../flights/flight-lookup';
 import { FLIGHT_SUPPLIER, type FlightSupplier } from '../flights/flight-supplier';
+import { HOTEL_SUPPLIER, type HotelSupplier } from '../hotels/hotel-supplier';
 import { PackagePaymentsService } from './package-payments.service';
 import type {
   BookingProduct,
@@ -23,6 +24,23 @@ import type {
 } from './providers/payment-provider';
 import { PAYMENT_PROVIDER } from './providers/payment-provider';
 
+function matchesBooking(
+  payment: Payment,
+  evidence: Pick<VerifiedPaymentEvent, 'bookingId' | 'merchantAccountId'>,
+) {
+  if (payment.packageOfferId)
+    return (
+      evidence.bookingId === payment.packageOfferId &&
+      evidence.merchantAccountId === payment.merchantAccountId
+    );
+  if (payment.provider !== 'stripe') return true;
+  return (
+    evidence.bookingId !== undefined &&
+    evidence.merchantAccountId === undefined &&
+    evidence.bookingId === (payment.bookingId ?? payment.flightBookingId)
+  );
+}
+
 @Injectable()
 export class PaymentsService {
   constructor(
@@ -31,6 +49,7 @@ export class PaymentsService {
     private readonly config?: ConfigService<Environment, true>,
     @Inject(FLIGHT_SUPPLIER) private readonly flightSupplier?: FlightSupplier,
     private readonly packages?: PackagePaymentsService,
+    @Inject(HOTEL_SUPPLIER) private readonly hotelSupplier?: HotelSupplier,
   ) {}
 
   async methods(userId: string, bookingId: string): Promise<PaymentMethodsResponse> {
@@ -39,6 +58,14 @@ export class PaymentsService {
       include: { quote: true },
     });
     if (!booking) throw new DomainError('BOOKING_NOT_FOUND', 'Booking not found.', 404);
+    if (this.provider.name === 'paypal')
+      return {
+        provider: 'paypal',
+        checkoutAvailable: false,
+        methods: [],
+        eligibility: 'confirmed_at_checkout',
+        reason: 'CHECKOUT_UNAVAILABLE',
+      };
     const response = this.provider.methods?.(booking.currency) ?? {
       provider: 'disabled' as const,
       checkoutAvailable: false,
@@ -50,6 +77,7 @@ export class PaymentsService {
       !bookingMatchesSupplierEnvironment(
         booking,
         this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+        this.hotelSupplier,
       )
     )
       return {
@@ -61,9 +89,10 @@ export class PaymentsService {
     if (
       booking.bookingStatus !== 'BOOKING_PENDING' ||
       booking.paymentStatus !== 'PAYMENT_PENDING' ||
+      booking.totalAmount <= 0 ||
       booking.quote.expiresAt <= new Date()
     )
-      return { ...response, checkoutAvailable: false, reason: 'BOOKING_NOT_PAYABLE' };
+      return { ...response, checkoutAvailable: false, methods: [], reason: 'BOOKING_NOT_PAYABLE' };
     return response;
   }
 
@@ -124,6 +153,8 @@ export class PaymentsService {
     request: CheckoutRequest,
     product: BookingProduct = 'hotel',
   ): Promise<CheckoutResponse> {
+    if (product === 'hotel' && this.provider.name === 'paypal')
+      throw new DomainError('CHECKOUT_UNAVAILABLE', 'Hotel card checkout is unavailable.', 503);
     this.provider.assertConfigured(product);
     const merchantAccountId =
       product === 'package'
@@ -161,14 +192,16 @@ export class PaymentsService {
             requestHash,
           },
         });
+        // A lost Stripe response needs lookup while the short hotel quote
+        // is still resumable. The worker only reads the existing session.
+        const earlyLookup =
+          this.provider.captureApproved || (product === 'hotel' && this.provider.name === 'stripe');
         await tx.outboxEvent.create({
           data: {
             kind: 'PAYMENT_RECONCILIATION',
             aggregateId: created.id,
             dedupeKey: `payment-reconciliation:${created.id}`,
-            availableAt: new Date(
-              Date.now() + (this.provider.captureApproved ? 15_000 : 5 * 60_000),
-            ),
+            availableAt: new Date(Date.now() + (earlyLookup ? 15_000 : 5 * 60_000)),
           },
         });
         if (product === 'flight' && created.checkoutExpiresAt)
@@ -209,6 +242,7 @@ export class PaymentsService {
       const saved = await this.database.payment.updateMany({
         where: {
           id: payment.id,
+          status: 'PAYMENT_PENDING',
           OR: [{ providerPaymentId: null }, { providerPaymentId: checkout.providerPaymentId }],
         },
         data: {
@@ -217,15 +251,27 @@ export class PaymentsService {
           checkoutExpiresAt: expiresAt,
         },
       });
-      if (!saved.count) throw new Error('Checkout identity conflict');
+      if (!saved.count) {
+        // A verified webhook may have settled this checkout before its HTTP reply.
+        const current = await this.database.payment.findUniqueOrThrow({
+          where: { id: payment.id },
+          select: { status: true, providerPaymentId: true },
+        });
+        if (
+          current.providerPaymentId !== checkout.providerPaymentId ||
+          current.status === 'PAYMENT_PENDING'
+        )
+          throw new Error('Checkout identity conflict');
+        return { paymentId: payment.id, status: current.status };
+      }
       return {
         paymentId: payment.id,
         status: payment.status,
         ...(expiresAt > new Date() ? { redirectUrl: checkout.redirectUrl } : {}),
       };
     } catch {
-      await this.database.payment.update({
-        where: { id: payment.id },
+      await this.database.payment.updateMany({
+        where: { id: payment.id, status: 'PAYMENT_PENDING', checkoutUrl: null },
         data: { requiresReconciliation: true },
       });
       throw new DomainError(
@@ -245,7 +291,14 @@ export class PaymentsService {
     assertBookingSupplierEnvironment(
       booking,
       this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+      this.hotelSupplier,
     );
+    if (booking.totalAmount <= 0)
+      throw new DomainError(
+        'BOOKING_NOT_PAYABLE',
+        'Checkout requires a positive hotel booking total.',
+        409,
+      );
     if (!booking.guestsCapturedAt)
       throw new DomainError(
         'GUEST_DETAILS_REQUIRED',
@@ -278,7 +331,7 @@ export class PaymentsService {
       bookingId: booking.id,
       amount: booking.totalAmount,
       currency: booking.currency,
-      ...(this.provider.captureApproved ? { checkoutExpiresAt: booking.quote.expiresAt } : {}),
+      checkoutExpiresAt: booking.quote.expiresAt,
     };
   }
 
@@ -351,7 +404,12 @@ export class PaymentsService {
             },
           },
         },
-        booking: { select: { supplier: true, quote: { select: { supplierMetadata: true } } } },
+        booking: {
+          select: {
+            supplier: true,
+            quote: { select: { supplierMetadata: true, expiresAt: true } },
+          },
+        },
       },
     });
     if (!previous) return null;
@@ -379,6 +437,7 @@ export class PaymentsService {
       assertBookingSupplierEnvironment(
         previous.booking,
         this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+        this.hotelSupplier,
       );
     if (
       previous.idempotencyKey !== request.idempotencyKey ||
@@ -393,9 +452,11 @@ export class PaymentsService {
     const now = new Date();
     const usableCheckout =
       previous.status === 'PAYMENT_PENDING' &&
+      previous.amount > 0 &&
       !previous.requiresReconciliation &&
       previous.checkoutExpiresAt &&
       previous.checkoutExpiresAt > now &&
+      (!previous.booking || previous.booking.quote.expiresAt > now) &&
       (!previous.flightBooking || previous.flightBooking.quote.expiresAt > now) &&
       previous.checkoutUrl;
     return {
@@ -534,7 +595,10 @@ export class PaymentsService {
   async reconcile(paymentId: string, notification = false): Promise<void> {
     const payment = await this.database.payment.findUniqueOrThrow({
       where: { id: paymentId },
-      include: { packageOffer: { select: { supplierEnvironment: true } } },
+      include: {
+        packageOffer: { select: { supplierEnvironment: true } },
+        booking: { select: { quote: { select: { expiresAt: true } } } },
+      },
     });
     if (
       payment.status !== 'PAYMENT_PENDING' &&
@@ -563,9 +627,7 @@ export class PaymentsService {
         503,
       );
     if (
-      (payment.packageOfferId &&
-        (outcome.bookingId !== payment.packageOfferId ||
-          outcome.merchantAccountId !== payment.merchantAccountId)) ||
+      !matchesBooking(payment, outcome) ||
       (this.provider.captureApproved &&
         outcome.bookingId !== (payment.bookingId ?? payment.flightBookingId)) ||
       outcome.paymentId !== payment.id ||
@@ -614,6 +676,7 @@ export class PaymentsService {
           assertBookingSupplierEnvironment(
             booking,
             this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+            this.hotelSupplier,
           );
         } else if (payment.flightBookingId) {
           const flight = await this.database.flightBooking.findUniqueOrThrow({
@@ -665,6 +728,15 @@ export class PaymentsService {
       }
     }
     if (outcome.status === 'pending') {
+      // Restoring the original link must not extend either deadline. A
+      // possible later settlement still needs verification and fulfilment.
+      const expiresAt = Math.min(
+        payment.booking?.quote.expiresAt.getTime() ?? Infinity,
+        payment.checkoutExpiresAt?.getTime() ?? Infinity,
+        outcome.openCheckout?.expiresAt.getTime() ?? Infinity,
+      );
+      const hotelCheckout = payment.booking && payment.provider === 'stripe';
+      const canResume = (payment.packageOfferId || hotelCheckout) && expiresAt > Date.now();
       await this.database.payment.updateMany({
         where: {
           id: payment.id,
@@ -673,13 +745,15 @@ export class PaymentsService {
         },
         data: {
           providerPaymentId: outcome.providerPaymentId,
-          ...(payment.packageOfferId && outcome.openCheckout
+          ...(canResume && outcome.openCheckout
             ? {
                 checkoutUrl: outcome.openCheckout.redirectUrl,
-                checkoutExpiresAt: outcome.openCheckout.expiresAt,
+                checkoutExpiresAt: new Date(expiresAt),
                 requiresReconciliation: false,
               }
-            : {}),
+            : hotelCheckout
+              ? { checkoutUrl: null }
+              : {}),
         },
       });
       if (notification) return;
@@ -693,9 +767,8 @@ export class PaymentsService {
       return;
     }
     const event: VerifiedPaymentEvent = {
-      ...(outcome.merchantAccountId
-        ? { merchantAccountId: outcome.merchantAccountId, bookingId: outcome.bookingId }
-        : {}),
+      ...(outcome.bookingId ? { bookingId: outcome.bookingId } : {}),
+      ...(outcome.merchantAccountId ? { merchantAccountId: outcome.merchantAccountId } : {}),
       id: `reconcile:${payment.id}:${outcome.status}`,
       paymentId: payment.id,
       providerPaymentId: outcome.providerPaymentId,
@@ -723,13 +796,36 @@ export class PaymentsService {
         'The original payment must be reconciled first.',
         503,
       );
+    if (
+      refund.bookingId !== refund.payment.bookingId ||
+      refund.flightBookingId !== refund.payment.flightBookingId ||
+      refund.packageOfferId !== refund.payment.packageOfferId ||
+      refund.currency !== refund.payment.currency ||
+      refund.amount <= 0 ||
+      refund.amount > refund.payment.amount
+    )
+      throw new DomainError(
+        'REFUND_PAYMENT_MISMATCH',
+        'The refund does not match the original payment.',
+        409,
+      );
     if (refund.packageOffer)
       await this.packages!.verifyMerchant(
         refund.payment.merchantAccountId,
         refund.packageOffer.supplierEnvironment,
       );
+    const bookingId = refund.bookingId ?? refund.flightBookingId;
     const input = {
       providerPaymentId: refund.payment.providerPaymentId,
+      ...(bookingId
+        ? {
+            originalBooking: {
+              paymentId: refund.paymentId,
+              bookingId,
+              grossAmount: refund.payment.amount,
+            },
+          }
+        : {}),
       ...(refund.packageOfferId && refund.payment.merchantAccountId
         ? {
             originalPackage: {
@@ -870,6 +966,9 @@ export class PaymentsService {
   ) {
     try {
       await this.database.$transaction(async (tx) => {
+        // Serialize the first session binding with checkout creation, recovery
+        // and other verified events before testing the provider identity.
+        await tx.$queryRaw`SELECT id FROM "Payment" WHERE id=${event.paymentId}::uuid FOR UPDATE`;
         const payment = await tx.payment.findUnique({
           where: { id: event.paymentId },
         });
@@ -877,9 +976,7 @@ export class PaymentsService {
           throw new DomainError('PAYMENT_NOT_FOUND', 'Payment not found.', 404);
         }
         if (
-          (payment.packageOfferId &&
-            (event.merchantAccountId !== payment.merchantAccountId ||
-              event.bookingId !== payment.packageOfferId)) ||
+          !matchesBooking(payment, event) ||
           payment.amount !== event.amount ||
           payment.currency !== event.currency ||
           (payment.providerPaymentId !== null &&
@@ -973,6 +1070,15 @@ export class PaymentsService {
               requiresReconciliation: false,
             },
           });
+          if (applied.count === 1)
+            await tx.outboxEvent.create({
+              data: {
+                kind: 'PAYMENT_FAILED_EMAIL',
+                aggregateId: payment.id,
+                dedupeKey: 'payment-failed-email:' + payment.id,
+                availableAt: new Date(Date.now() + 5 * 60_000),
+              },
+            });
           if (applied.count === 1 && payment.flightBookingId)
             await tx.flightBooking.update({
               where: { id: payment.flightBookingId },

@@ -7,10 +7,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useId, useState } from 'react';
 
+import { TravelBanner } from '@/components/shared/travel-banner';
 import { Button } from '@/components/ui/button';
+import { savedHotelsPath, shoppingPreview } from '@/config/env';
 import { HotelDestinationPicker } from '@/features/hotel-search/components/hotel-destination-picker';
 import { PreviewGuestsPicker } from '@/features/hotel-search/components/preview-guests-picker';
 import { useHotelDestinations } from '@/features/hotel-search/queries/use-hotel-destinations';
+import { useHydrated } from '@/lib/use-hydrated';
 
 import { addNights, editedItinerary, initialPlan, planHref, shareablePlanHref } from './itinerary';
 import { ItinerarySummary } from './itinerary-summary';
@@ -31,6 +34,7 @@ export function HolidayPlanner({
   invalid: boolean;
 }) {
   const router = useRouter();
+  const hydrated = useHydrated();
   const id = useId();
   const [plan, setPlan] = useState<HolidayPlan>(saved ?? draft ?? initialPlan(today));
   const directory = useHotelDestinations();
@@ -42,6 +46,7 @@ export function HolidayPlanner({
   const [error, setError] = useState('');
   const [shared, setShared] = useState('');
   const [manualLink, setManualLink] = useState('');
+  const canShare = shareablePlanHref(planHref(plan));
   function changeStop(index: number, patch: Partial<HolidayPlan['stops'][number]>) {
     setPlan({ ...plan, stops: plan.stops.map((s, i) => (i === index ? { ...s, ...patch } : s)) });
   }
@@ -69,6 +74,7 @@ export function HolidayPlanner({
     const url = new URL(planHref(plan), location.origin).href;
     try {
       await navigator.clipboard.writeText(url);
+      setManualLink('');
       setShared('Itinerary link copied.');
     } catch {
       setManualLink(url);
@@ -77,13 +83,15 @@ export function HolidayPlanner({
   }
   return (
     <div className={styles.planner} lang="en">
-      <header className={styles.heading}>
-        <h1>Plan a flight + hotel holiday</h1>
-        <p>
-          Choose your departure airport, build your stay and send the itinerary to our travel team
-          for a tailored package enquiry.
-        </p>
-      </header>
+      <TravelBanner
+        title="Plan a flight + hotel holiday"
+        photo="italy.jpg"
+        description={
+          shoppingPreview
+            ? 'Choose your departure airport, plan your stay and share your itinerary with a link.'
+            : 'Choose your departure airport, build your stay and send the itinerary to our travel team for a tailored package enquiry.'
+        }
+      />
       {invalid && (
         <p role="alert" className={styles.notice}>
           This itinerary link is incomplete. You can start a new plan below.
@@ -315,7 +323,7 @@ export function HolidayPlanner({
                 </label>
               </div>
               {error && <p role="alert">{error}</p>}
-              <Button size="lg" type="submit">
+              <Button size="lg" type="submit" disabled={!hydrated}>
                 Review itinerary
               </Button>
             </form>
@@ -324,19 +332,30 @@ export function HolidayPlanner({
               <h2>Your itinerary</h2>
               <ItinerarySummary plan={plan} hotelLinks />
               <p className={styles.note}>
-                Your travel team can check fares and hotel options for these preferences. Sending an
-                enquiry creates no reservation or charge.
+                {shoppingPreview
+                  ? canShare
+                    ? 'Copy the link to reopen or share your itinerary. Enquiries and bookings are disabled in this preview.'
+                    : 'This itinerary is too long to share by link. Edit your preferences to shorten it.'
+                  : 'Your travel team can check fares and hotel options for these preferences. Sending an enquiry creates no reservation or charge.'}
               </p>
               <div className={styles.actions}>
-                <RequestHolidayButton plan={plan} label="Request a package" />
-                <SaveHolidayButton plan={plan} />
-                <Button variant="outline" onClick={() => setEditing(true)}>
+                {!shoppingPreview && (
+                  <>
+                    <RequestHolidayButton plan={plan} label="Request a package" />
+                    <SaveHolidayButton plan={plan} />
+                  </>
+                )}
+                <Button variant="outline" disabled={!hydrated} onClick={() => setEditing(true)}>
                   Edit itinerary
                 </Button>
-                {shareablePlanHref(planHref(plan)) && (
-                  <Button variant="ghost" onClick={share}>
+                {canShare && (
+                  <Button
+                    variant={shoppingPreview ? 'action' : 'ghost'}
+                    disabled={!hydrated}
+                    onClick={share}
+                  >
                     <Copy size={15} />
-                    Copy link
+                    {shoppingPreview ? 'Copy itinerary link' : 'Copy link'}
                   </Button>
                 )}
               </div>
@@ -361,10 +380,16 @@ export function HolidayPlanner({
           <div>
             <h2>Planning your route</h2>
             <p>
-              Spend the whole trip in one place or split your nights between two cities. Browse
-              hotels for each stop, or ask our team about the whole journey.
+              Spend the whole trip in one place or split your nights between two cities.{' '}
+              {shoppingPreview
+                ? 'Browse hotels for each stop and save your favourites in this tab.'
+                : 'Browse hotels for each stop, or ask our team about the whole journey.'}
             </p>
-            <Link href="/account/enquiries">My package enquiries</Link>
+            {shoppingPreview ? (
+              <Link href={savedHotelsPath}>Saved hotels</Link>
+            ) : (
+              <Link href="/account/enquiries">My package enquiries</Link>
+            )}
           </div>
         </aside>
       </div>

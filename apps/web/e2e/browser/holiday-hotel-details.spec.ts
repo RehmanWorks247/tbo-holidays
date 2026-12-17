@@ -1,6 +1,8 @@
 import type { Hotel } from '@hotel/contracts';
 import { expect, type Page, test } from '@playwright/test';
 
+import { mockNoRoomRates } from './holiday-search-helpers';
+
 const property: Hotel = {
   id: '2345',
   name: 'Example Hotel',
@@ -18,6 +20,7 @@ const property: Hotel = {
 };
 
 async function openHotel(page: Page, hotel: Hotel) {
+  await mockNoRoomRates(page);
   await page.route('**/api/v1/hotels/' + hotel.id, (route) =>
     route.fulfill({ json: { requestId: 'property-test', data: hotel } }),
   );

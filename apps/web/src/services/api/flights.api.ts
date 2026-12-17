@@ -15,13 +15,15 @@ import {
 import { apiRequest } from './api-client';
 
 export const flightsApi = {
-  search: (criteria: FlightSearchRequest, signal?: AbortSignal) =>
-    apiRequest('/flights/search', flightSearchResponseSchema, {
+  search: (criteria: FlightSearchRequest, signal?: AbortSignal, searchSessionId?: string) => {
+    const query = searchSessionId ? '?' + new URLSearchParams({ searchSessionId }) : '';
+    return apiRequest('/flights/search' + query, flightSearchResponseSchema, {
       method: 'POST',
       body: criteria,
       signal,
       timeoutMs: 120_000,
-    }),
+    });
+  },
   review: (offerId: string, token: string, selections: FlightServiceSelection[] = []) =>
     apiRequest('/flights/recheck', flightQuoteResponseSchema, {
       method: 'POST',

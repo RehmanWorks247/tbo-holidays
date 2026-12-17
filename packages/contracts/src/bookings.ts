@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { priceBreakdownSchema } from './common';
+import { amountSchema, priceBreakdownSchema } from './common';
 import {
   cancellationPolicySchema,
   dateOnlySchema,
@@ -49,11 +49,15 @@ export const bookingGuestInputSchema = z
     path: ['leadGuest'],
   });
 export type BookingGuestInput = z.infer<typeof bookingGuestInputSchema>;
+// Keep the hotel preference separate from guest names and payment details.
+export const hotelSpecialRequestSchema = z.enum(['Quiet room', 'High floor', 'Low floor']);
+export type HotelSpecialRequest = z.infer<typeof hotelSpecialRequestSchema>;
 export const updateBookingGuestsRequestSchema = z
   .object({
     guests: z.array(bookingGuestInputSchema).min(1).max(24),
     contactEmail: z.email().max(254),
     contactPhone: z.string().trim().min(5).max(30),
+    specialRequest: hotelSpecialRequestSchema.optional(),
   })
   .strict()
   .refine((value) => value.guests.filter((guest) => guest.leadGuest).length === 1, {
@@ -80,6 +84,7 @@ export const bookingResponseSchema = z.object({
   rooms: z.array(bookingRoomResponseSchema),
   guests: z.array(bookingGuestInputSchema),
   price: priceBreakdownSchema,
+  averagePerTraveller: amountSchema.optional(),
   bookingStatus: bookingStatusSchema,
   paymentStatus: paymentStatusSchema,
   createdAt: z.iso.datetime(),
@@ -88,6 +93,7 @@ export const bookingResponseSchema = z.object({
   hotelConfirmationNumber: z.string().optional(),
   contactEmail: z.email().optional(),
   contactPhone: z.string().optional(),
+  specialRequest: hotelSpecialRequestSchema.optional(),
   quoteExpiresAt: z.iso.datetime().optional(),
   refundable: z.boolean().optional(),
   mealType: z.string().optional(),

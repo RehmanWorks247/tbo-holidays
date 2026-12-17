@@ -2,10 +2,13 @@ import { createHash } from 'node:crypto';
 
 import {
   type Hotel,
+  type HotelCatalogMapQuery,
   type HotelCatalogQuery,
   type HotelCatalogResponse,
   hotelCatalogResponseSchema,
   hotelDestinationsResponseSchema,
+  type HotelMapResponse,
+  hotelMapResponseSchema,
   hotelSchema,
   type HotelSearchSuggestion,
   type HotelSearchSuggestionsResponse,
@@ -38,6 +41,7 @@ import {
 } from './dto/tbo-catalog.schemas';
 import { mapCityCatalog, mapHotelDetails, mapHotelRoomTypes } from './mappers/tbo-hotel.mapper';
 import { TboClient } from './tbo.client';
+import { readCatalogMap } from './tbo-catalog-map';
 import { readMissingHotelName } from './tbo-catalog-names';
 import { hotelInCity, saveCityHotels } from './tbo-city-hotels';
 
@@ -54,6 +58,13 @@ function invalidResponse() {
     502,
   );
 }
+
+const propertyLookupTtlMs = 30_000;
+const maxPropertyLookups = 64;
+const maxPropertyBytes = 64 * 1024;
+const viewportTtlMs = 60_000;
+const maxViewports = 16;
+const maxViewportBytes = 256 * 1024;
 
 const suggestionHotelFields = {
   id: true,
@@ -138,6 +149,10 @@ export class TboCatalogService {
   readonly scope: string;
   private readonly cityRefreshes = new Map<string, Promise<number>>();
   private readonly detailRefreshes = new Map<string, Promise<Hotel>>();
+  private readonly pendingProperties = new Map<string, Promise<Hotel[]>>();
+  private readonly pendingMaps = new Map<string, Promise<HotelMapResponse>>();
+  private readonly recentViewports = new Map<string, { until: number; result: HotelMapResponse }>();
+  private readonly recentProperties = new Map<string, { until: number; hotel: Hotel }>();
   private readonly destinationRefreshes = new Map<
     string,
     Promise<{ countries: number; destinations: number }>
@@ -182,7 +197,8 @@ export class TboCatalogService {
     const query = catalogSearchText(input.query);
     const featured = !query && input.featured === 'hotels';
     if (!featured && query.length < 2) return { source: 'live', suggestions: [] };
-    const cacheKey = `tbo:suggestions:v4:${this.scope}:${createHash('sha256').update(`${query}:${input.limit}`).digest('hex')}`;
+    const namespace = featured ? 'tbo:suggestions:featured:v5' : 'tbo:suggestions:v4';
+    const cacheKey = `${namespace}:${this.scope}:${createHash('sha256').update(`${query}:${input.limit}`).digest('hex')}`;
     try {
       const cached = await this.redis.client.get(cacheKey);
       if (cached)
@@ -191,14 +207,7 @@ export class TboCatalogService {
       this.warn('catalog-suggestion-cache-read', error);
     }
     const suggestions = featured
-      ? (
-          await this.database.tboHotel.findMany({
-            where: { scope: this.scope, active: true, destination: { active: true } },
-            select: suggestionHotelFields,
-            orderBy: [{ name: 'asc' }, { id: 'asc' }],
-            take: Math.min(input.limit, 4),
-          })
-        ).map(hotelSuggestion)
+      ? await this.featuredHotels(input.limit)
       : await this.matchSuggestions(query, input);
     const result = hotelSearchSuggestionsResponseSchema.parse({ source: 'live', suggestions });
     try {
@@ -209,6 +218,30 @@ export class TboCatalogService {
       this.warn('catalog-suggestion-cache-write', error);
     }
     return result;
+  }
+
+  private async featuredHotels(limit: number): Promise<HotelSearchSuggestion[]> {
+    // Only the display order is curated. The active catalogue supplies all public fields.
+    const ids = ['1287473', '1376948', '1013588', '5021318'];
+    const where = { scope: this.scope, active: true, destination: { active: true } };
+    const hotels = await this.database.tboHotel.findMany({
+      where: { ...where, id: { in: ids } },
+      select: suggestionHotelFields,
+      take: ids.length,
+    });
+    if (hotels.length) {
+      hotels.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+      return hotels.slice(0, limit).map(hotelSuggestion);
+    }
+
+    // Other catalogues can fall back to the scoped ID index without sorting every hotel name.
+    const fallback = await this.database.tboHotel.findMany({
+      where,
+      select: suggestionHotelFields,
+      orderBy: { id: 'asc' },
+      take: Math.min(limit, ids.length),
+    });
+    return fallback.map(hotelSuggestion);
   }
 
   /** Static content can be browsed without inventing dates, availability or prices. */
@@ -328,13 +361,110 @@ export class TboCatalogService {
     return visible;
   }
 
-  async browseHotels(input: HotelCatalogQuery): Promise<HotelCatalogResponse> {
-    const query = catalogSearchText(input.query);
+  private async catalogCountry(query: string) {
+    if (!query) return undefined;
     const countries = await this.database.tboCountry.findMany({
       where: { scope: this.scope, active: true },
       select: { code: true, name: true, destinationsRefreshedAt: true },
       take: 300,
     });
+    const country = countries.find((item) =>
+      query.startsWith('country:')
+        ? query === `country:${item.code.toLowerCase()}`
+        : countrySearchNames(item).includes(query),
+    );
+    if (query.startsWith('country:') && countries.length && !country)
+      throw this.unknownDestination();
+    return country;
+  }
+
+  async browseMap(input: HotelCatalogMapQuery): Promise<HotelMapResponse> {
+    const query = catalogSearchText(input.query);
+    const stars = input.stars ? [...new Set(input.stars.split(','))].sort().join(',') : undefined;
+    const request = { ...input, query, stars, page: 1, pageSize: 20 };
+    // At most 32 distinct worldwide overviews per account and catalogue revision
+    // (each subset of the five star ratings). Invalidate on sync transitions.
+    const worldwide = input.south === undefined && !query && !input.name && !input.hotelId;
+    const revision = worldwide
+      ? await this.database.tboCatalogSyncRun.findFirst({
+          where: { scope: this.scope },
+          select: { id: true, status: true, updatedAt: true },
+          orderBy: { scheduledFor: 'desc' },
+        })
+      : null;
+    const ttl = worldwide && revision?.status !== 'RUNNING' ? 3_600 : 60;
+    const digest = createHash('sha256')
+      .update(JSON.stringify(worldwide ? [stars, revision] : request))
+      .digest('hex');
+    const key = `tbo:map:v3:${this.scope}:${digest}`;
+    // Keep only recent clustered areas from anonymous worldwide browsing in
+    // this process. Panning must not create an unbounded set of Redis keys.
+    const viewport = input.south !== undefined && !query && !input.name && !input.hotelId;
+    const cached = this.recentViewports.get(key);
+    if (cached) {
+      this.recentViewports.delete(key);
+      if (cached.until > Date.now()) {
+        this.recentViewports.set(key, cached);
+        return cached.result;
+      }
+    }
+    const pending = this.pendingMaps.get(key);
+    if (pending) return pending;
+    const result = this.loadMap(request, key, ttl);
+    this.pendingMaps.set(key, result);
+    try {
+      const data = await result;
+      if (
+        viewport &&
+        data.clusters.length &&
+        Buffer.byteLength(JSON.stringify(data)) <= maxViewportBytes
+      ) {
+        if (this.recentViewports.size >= maxViewports)
+          this.recentViewports.delete(this.recentViewports.keys().next().value!);
+        this.recentViewports.set(key, { until: Date.now() + viewportTtlMs, result: data });
+      }
+      return data;
+    } finally {
+      this.pendingMaps.delete(key);
+    }
+  }
+
+  private async loadMap(
+    input: HotelCatalogMapQuery,
+    key: string,
+    ttl: number,
+  ): Promise<HotelMapResponse> {
+    // Only share static overviews. Arbitrary pan coordinates should not fill Redis.
+    const overview = input.south === undefined;
+    if (overview) {
+      try {
+        const cached = await this.redis.client.get(key);
+        if (cached) return parseResponse(hotelMapResponseSchema, JSON.parse(cached) as unknown);
+      } catch (error: unknown) {
+        this.warn('catalog-map-cache-read', error);
+      }
+    }
+    const country = await this.catalogCountry(input.query);
+    const result = await readCatalogMap(
+      this.database,
+      this.scope,
+      input,
+      country?.code,
+      saudiCityNames.find((names) => names.includes(input.query)),
+    );
+    if (overview && result.clusters.length) {
+      try {
+        await this.redis.client.set(key, JSON.stringify(result), 'EX', ttl);
+      } catch (error: unknown) {
+        this.warn('catalog-map-cache-write', error);
+      }
+    }
+    return result;
+  }
+
+  async browseHotels(input: HotelCatalogQuery): Promise<HotelCatalogResponse> {
+    const query = catalogSearchText(input.query);
+    const country = await this.catalogCountry(query);
     // Visitors never schedule supplier imports. PostgreSQL is the durable source
     // for both content and progress, including after restarts or supplier outages.
     const run = await this.database.tboCatalogSyncRun.findFirst({
@@ -343,13 +473,6 @@ export class TboCatalogService {
       orderBy: { scheduledFor: 'desc' },
     });
     const syncing = run?.status === 'RUNNING';
-    const country = countries.find((item) =>
-      query.startsWith('country:')
-        ? query === `country:${item.code.toLowerCase()}`
-        : countrySearchNames(item).includes(query),
-    );
-    if (query.startsWith('country:') && countries.length && !country)
-      throw this.unknownDestination();
     const pattern = catalogSearchPattern(query);
     const numeric = /^\d{1,16}$/.test(query);
     const where: Prisma.TboHotelWhereInput = {
@@ -411,6 +534,22 @@ export class TboCatalogService {
     });
   }
 
+  /** Only map entries from the active account may reach the availability request.
+   * Unknown or retired IDs do not trigger a catalogue refresh or a details lookup. */
+  async getMapHotels(ids: string[]): Promise<Hotel[]> {
+    this.assertEnabled();
+    const rows = await this.database.tboHotel.findMany({
+      where: { scope: this.scope, id: { in: ids }, active: true, destination: { active: true } },
+      select: { id: true, content: true },
+      orderBy: { id: 'asc' },
+    });
+    return rows.flatMap(({ id, content }) => {
+      const hotel = parseResponse(hotelSummarySchema, content);
+      if (hotel.id !== id || hotel.source === 'mock') throw invalidResponse();
+      return hotel.latitude === undefined || hotel.longitude === undefined ? [] : [hotel];
+    });
+  }
+
   /** Resolve display names at the backend; selections are never trusted supplier identities. */
   async getSearchHotels(
     destination: string,
@@ -419,6 +558,60 @@ export class TboCatalogService {
   ): Promise<Hotel[]> {
     this.assertEnabled();
     this.assertDeadline(deadline);
+    if (!hotelId) return this.loadSearchHotels(destination, hotelId, deadline);
+
+    // Calendar dates share only the static property and its destination membership.
+    // TboService still searches the supplier for each stay's rates and availability.
+    const key = JSON.stringify([
+      this.scope,
+      this.config.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+      this.config.get('TBO_CATALOG_SYNC_ENABLED', { infer: true }),
+      destination === hotelId,
+      catalogSearchText(destination),
+      hotelId,
+    ]);
+    const recent = this.recentProperties.get(key);
+    if (recent && recent.until > Date.now()) return [structuredClone(recent.hotel)];
+    const pending = this.pendingProperties.get(key);
+    if (pending) return structuredClone(await this.beforeDeadline(pending, deadline));
+    if (this.pendingProperties.size >= maxPropertyLookups)
+      return this.loadSearchHotels(destination, hotelId, deadline);
+
+    const request = this.beforeDeadline(
+      this.loadSearchHotels(destination, hotelId, deadline),
+      deadline,
+    );
+    this.pendingProperties.set(key, request);
+    try {
+      const hotels = await request;
+      this.assertDeadline(deadline);
+      const hotel = hotels[0];
+      if (
+        hotels.length === 1 &&
+        hotel?.id === hotelId &&
+        Buffer.byteLength(JSON.stringify(hotel)) <= maxPropertyBytes
+      ) {
+        const now = Date.now();
+        for (const [id, entry] of this.recentProperties) {
+          if (entry.until <= now || this.recentProperties.size >= maxPropertyLookups)
+            this.recentProperties.delete(id);
+        }
+        this.recentProperties.set(key, {
+          until: now + propertyLookupTtlMs,
+          hotel: structuredClone(hotel),
+        });
+      }
+      return hotels;
+    } finally {
+      this.pendingProperties.delete(key);
+    }
+  }
+
+  private async loadSearchHotels(
+    destination: string,
+    hotelId?: string,
+    deadline?: number,
+  ): Promise<Hotel[]> {
     // A direct property page uses its hotel ID while the city label is loading.
     // City and hotel codes are separate supplier namespaces.
     if (hotelId && destination === hotelId) {

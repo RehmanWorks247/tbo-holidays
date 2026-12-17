@@ -160,21 +160,24 @@ export class TboAirService implements FlightSupplier {
     const currencies = new Set(candidates.map((offer) => offer.Fare.Currency));
     if (currencies.size && !currencies.has(input.currency)) this.currencyMismatch(currencies);
     const indices = new Set<string>();
-    return candidates
-      .filter((offer) => offer.Fare.Currency === input.currency)
-      .map((offer) => {
-        if (indices.has(offer.ResultIndex)) throw airInvalid();
-        indices.add(offer.ResultIndex);
-        const reference: PrivateReference = {
-          trace: Response.TraceId,
-          index: offer.ResultIndex,
-          session: airFingerprint(token),
-          scope: this.cacheScope,
-          endUserIp,
-          expires,
-        };
-        return this.offer(offer, reference);
-      });
+    const matching = candidates.filter((offer) => offer.Fare.Currency === input.currency);
+    const offers = matching.flatMap((offer) => {
+      if (indices.has(offer.ResultIndex)) throw airInvalid();
+      indices.add(offer.ResultIndex);
+      const reference: PrivateReference = {
+        trace: Response.TraceId,
+        index: offer.ResultIndex,
+        session: airFingerprint(token),
+        scope: this.cacheScope,
+        endUserIp,
+        expires,
+      };
+      // A single fare with a rounding discrepancy must not hide valid alternatives.
+      // Never repair supplier prices or expose an unbalanced offer for selection.
+      return this.mapOffer(offer, reference) ?? [];
+    });
+    if (matching.length && !offers.length) throw airInvalid();
+    return offers;
   }
 
   async review(
@@ -446,11 +449,18 @@ export class TboAirService implements FlightSupplier {
   }
 
   private offer(wire: AirOffer, ref: PrivateReference) {
+    const offer = this.mapOffer(wire, ref);
+    if (!offer) throw airInvalid();
+    return offer;
+  }
+
+  private mapOffer(wire: AirOffer, ref: PrivateReference) {
     const currency = wire.Fare.Currency;
     const baseAmount = this.money.toMinorUnits(wire.Fare.BaseFare, currency);
     const taxAmount = this.money.toMinorUnits(wire.Fare.Tax, currency);
     const total = this.money.toMinorUnits(wire.Fare.PublishedFare, currency);
     const feeAmount = total - baseAmount - taxAmount;
+    if (total > 0 && feeAmount === -1) return null;
     if (feeAmount < 0 || total <= 0) throw airInvalid();
     return {
       reference: JSON.stringify(ref),

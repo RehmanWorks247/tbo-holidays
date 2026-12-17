@@ -95,8 +95,7 @@ export const norwegianPage: PageMessages = {
       description: 'Svar på noen av spørsmålene dine.',
       action: 'Begynn å utforske',
       searchQuestion: 'Hvordan finner jeg et hotell?',
-      searchAnswer:
-        'Skriv inn reisemålskode, inn- og utsjekkingsdatoer og gjester. Velg hovedgjestens nasjonalitet i gjestepanelet og valuta øverst på siden. Velg deretter Søk.',
+      searchAnswer: 'Velg reisemål, datoer og gjester, og søk etter hoteller.',
       priceQuestion: 'Når bekreftes prisen?',
       priceAnswer:
         'Rompris og tilgjengelighet kontrolleres på nytt før bestilling. Du kan se gjeldende totalpris og avbestillingsvilkår før du fortsetter.',
@@ -303,9 +302,6 @@ export const norwegianPage: PageMessages = {
     nameError: 'Oppgi et navn på 1 til 100 tegn.',
     optionalPhone: 'Telefon (valgfritt)',
     phoneError: 'Oppgi et telefonnummer på 5 til 30 tegn.',
-    optionalNationality: 'Nasjonalitet (valgfritt, kode på 2 bokstaver)',
-    nationalityPlaceholder: 'f.eks. PK',
-    nationalityError: 'Oppgi en landskode på to bokstaver.',
     saving: 'Lagrer…',
     saveProfile: 'Lagre profil',
     profileSaved: 'Profil lagret.',

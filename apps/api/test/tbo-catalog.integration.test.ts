@@ -123,6 +123,122 @@ describe('PostgreSQL real supplier catalogue', () => {
     expect(read).toHaveBeenCalledTimes(calls);
   });
 
+  it('maps the same catalogue criteria, including exact IDs and literal substrings, without supplier traffic', async () => {
+    const calls = read.mock.calls.length;
+    const viewport = { south: 36, north: 37, west: -5, east: -4 };
+    const page = { page: 5, pageSize: 1 };
+    for (const query of ['country:ES', 'Spain', 'Málaga', '12345', originalHotel.HotelCode]) {
+      const input = { ...page, ...viewport, query, stars: '3,4', name: 'MALAGA' };
+      const map = await catalog.browseMap(input);
+      expect(map).toMatchObject({
+        source: 'live',
+        total: 1,
+        located: 1,
+        starCounts: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 0 },
+        clusters: [],
+        hotels: [
+          {
+            id: originalHotel.HotelCode,
+            name: originalHotel.HotelName,
+            latitude: 36.7213,
+            longitude: -4.4214,
+            image: originalHotel.Images[0],
+            starRating: 4,
+          },
+        ],
+      });
+      expect(map.hotels[0]).not.toHaveProperty('price');
+    }
+    const input = { ...page, ...viewport, query: 'Spain' };
+    for (const overrides of [
+      { query: '%%' },
+      { stars: '5' },
+      { name: 'another' },
+      { hotelId: '12345' },
+      { west: -4.1 },
+    ]) {
+      expect((await catalog.browseMap({ ...input, ...overrides })).total).toBe(0);
+    }
+    expect(read).toHaveBeenCalledTimes(calls);
+  });
+
+  it('omits hotels in inactive canonical destinations in the worldwide map', async () => {
+    const where = { scope_id: { scope: catalog.scope, id: '12345' } };
+    try {
+      await database.tboDestination.update({ where, data: { active: false } });
+      const map = await catalog.browseMap({ query: '', page: 1, pageSize: 20 });
+      expect(map).toMatchObject({ total: 0, located: 0, hotels: [], clusters: [] });
+    } finally {
+      await database.tboDestination.update({ where, data: { active: true } });
+    }
+  });
+
+  it('clusters large catalogues, counts missing locations and expands coincident properties at street level', async () => {
+    const count = 2001;
+    const scope = catalog.scope;
+    const input = { query: '', page: 3, pageSize: 1, name: 'test grid' };
+    const calls = read.mock.calls.length;
+    try {
+      await database.tboHotel.createMany({
+        data: Array.from({ length: count + 1 }, (_, index) => {
+          const id = String(100000 + index);
+          const name = 'Test grid ' + index;
+          return {
+            scope,
+            id,
+            name,
+            destinationId: '12345',
+            searchText: name.toLowerCase(),
+            refreshedAt: new Date(),
+            content: {
+              id,
+              name,
+              images: [],
+              facilities: [],
+              starRating: index % 2 ? 5 : 4,
+              ...(index === count ? {} : { latitude: 36.7, longitude: -4.4 }),
+            },
+          };
+        }),
+      });
+      const map = await catalog.browseMap(input);
+      expect(map).toMatchObject({
+        total: count + 1,
+        located: count,
+        hotels: [],
+        starCounts: { 1: 0, 2: 0, 3: 0, 4: 1001, 5: 1000 },
+        clusters: [{ count, representativeId: '100000', latitude: 36.7, longitude: -4.4 }],
+      });
+      const close = await catalog.browseMap({
+        ...input,
+        south: 36.699,
+        north: 36.701,
+        west: -4.401,
+        east: -4.399,
+      });
+      expect(close).toMatchObject({ total: count, located: count, clusters: [] });
+      expect(close.hotels).toHaveLength(count);
+      expect(close.starCounts).toEqual(map.starCounts);
+      // A continental box also includes the original four-star property, but
+      // not the grid item with no coordinates. Both SQL paths must agree.
+      const area = { query: '', page: 1, pageSize: 20, south: 15, north: 53, west: -21, east: 38 };
+      const wide = await catalog.browseMap(area);
+      const tight = await catalog.browseMap({ ...area, south: 36, north: 37, west: -5, east: -4 });
+      expect(wide).toMatchObject({
+        total: count + 1,
+        located: count + 1,
+        starCounts: { 1: 0, 2: 0, 3: 0, 4: 1002, 5: 1000 },
+      });
+      expect(tight.total).toBe(wide.total);
+      expect(tight.starCounts).toEqual(wide.starCounts);
+      expect(read).toHaveBeenCalledTimes(calls);
+    } finally {
+      await database.tboHotel.deleteMany({
+        where: { scope, searchText: { startsWith: 'test grid ' } },
+      });
+    }
+  });
+
   it('isolates data for a different supplier account using the same database', async () => {
     const other = new TboCatalogService(
       database,
@@ -136,6 +252,7 @@ describe('PostgreSQL real supplier catalogue', () => {
       redis as unknown as RedisService,
     );
     expect((await other.getDestinations()).destinations).toEqual([]);
+    expect((await other.browseMap({ query: '', page: 1, pageSize: 10 })).total).toBe(0);
     expect((await other.getSuggestions({ query: 'malaga', limit: 10 })).suggestions).toEqual([]);
   });
 
@@ -177,6 +294,8 @@ describe('PostgreSQL real supplier catalogue', () => {
       for (const query of ['12345', '12346', 'Madrid', 'Spain']) {
         const result = await catalog.browseHotels({ query, page: 1, pageSize: 20 });
         expect(result.hotels.filter((h) => h.id === originalHotel.HotelCode)).toHaveLength(1);
+        const mapped = await catalog.browseMap({ query, page: 1, pageSize: 20 });
+        expect(mapped.hotels.map((h) => h.id)).toEqual([originalHotel.HotelCode]);
       }
       const dated = await catalog.getSearchHotels('country:ES', originalHotel.HotelCode);
       expect(dated.map((h) => h.id)).toEqual([originalHotel.HotelCode]);

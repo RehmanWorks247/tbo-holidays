@@ -22,3 +22,11 @@ export async function expectHolidayResults(page: Page) {
   expect(query.has('search')).toBe(false);
   return query;
 }
+
+// Fixture hotel IDs do not exist in the sample inventory. Keep their automatic
+// calendar checks local to the page instead of querying the shared test API.
+export async function mockNoRoomRates(page: Page) {
+  await page.route('**/api/v1/hotels/search?**', (route) =>
+    route.fulfill({ json: { requestId: 'no-room-rates', data: { hotels: [] } } }),
+  );
+}

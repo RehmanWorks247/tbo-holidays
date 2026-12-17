@@ -87,3 +87,15 @@
     max-width: calc(100vw - 32px);
   }
 }
+
+@media (max-width: 700px) {
+  :global([data-home]) .picker {
+    position: static;
+  }
+  :global([data-home]) .dropdown {
+    top: calc(100% + 5px);
+    inset-inline-start: -1px;
+    width: calc(100vw - 2rem);
+    max-width: none;
+  }
+}

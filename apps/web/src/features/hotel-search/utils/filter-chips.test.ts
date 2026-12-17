@@ -18,6 +18,13 @@ const selection: HotelResultsFilters = {
 };
 
 describe('active hotel filter chips', () => {
+  it('makes board labels readable and removes the original supplier value', () => {
+    const filters = { mealTypes: ['Room_Only', 'Half_Board'] };
+    const [chip] = activeFilterChips(filters, 'GBP', 'en-GB');
+    expect(chip).toEqual({ key: 'mealTypes', value: 'Room_Only', label: 'Room Only' });
+    expect(removeFilterChip(filters, chip!)).toEqual({ mealTypes: ['Half_Board'] });
+  });
+
   it('keeps budget cents visible instead of rounding the applied backend limit', () => {
     expect(
       activeFilterChips({ minPrice: 1234, maxPrice: 4567 }, 'USD', 'en-US').map(

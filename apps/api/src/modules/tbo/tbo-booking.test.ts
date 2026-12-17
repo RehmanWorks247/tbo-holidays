@@ -12,9 +12,14 @@ import { TboClient } from './tbo.client';
 import { TboService } from './tbo.service';
 import { bookingRequest } from './tbo-booking.transport';
 import type { TboCatalogService } from './tbo-catalog.service';
-const config = (base = 'https://supplier.example.test', enabled = true) =>
+const config = (
+  base = 'https://supplier.example.test',
+  enabled = true,
+  mode: Environment['TBO_HOTEL_PAYMENT_MODE'] = 'Limit',
+) =>
   new ConfigService<Environment, true>({
     TBO_READS_ENABLED: true,
+    TBO_HOTEL_PAYMENT_MODE: mode,
     TBO_BOOKINGS_ENABLED: enabled,
     TBO_CANCELLATIONS_ENABLED: enabled,
     TBO_BASE_URL: base,
@@ -122,6 +127,7 @@ describe('TBO mutation boundary', () => {
       requiresVerification: true,
     });
     const call = fetcher.mock.calls[0]?.[1] as RequestInit;
+    expect(JSON.parse(String(call.body))).not.toHaveProperty('PaymentInfo');
     expect(JSON.parse(String(call.body))).toMatchObject({
       BookingReferenceId: request.bookingReference,
       ClientReferenceId: request.clientReference,
@@ -152,6 +158,103 @@ describe('TBO mutation boundary', () => {
     await expect(
       service().getBooking({ clientReference: 'client', supplierBookingId: 'EXPECTED' }),
     ).rejects.toMatchObject({ code: 'INVALID_SUPPLIER_RESPONSE' });
+  });
+  describe('reservation verification', () => {
+    const verification = {
+      bookedOn: '2030-01-01',
+      checkIn: '2030-02-01',
+      checkOut: '2030-02-03',
+      roomNames: ['Courtyard double'],
+      hotelId: '100',
+      netAmount: 11000,
+      currency: 'GBP',
+    };
+    const detail = (roomStatus: string) =>
+      Response.json({
+        Status: { Code: 200 },
+        BookingDetail: {
+          ConfirmationNumber: 'TBO-1',
+          BookingStatus: 'Confirmed',
+          VoucherStatus: true,
+          HotelDetails: { HotelCode: verification.hotelId },
+          CheckIn: verification.checkIn,
+          CheckOut: verification.checkOut,
+          NoOfRooms: 1,
+          Rooms: [
+            { Status: roomStatus, Name: verification.roomNames, TotalFare: 110, Currency: 'GBP' },
+          ],
+        },
+      });
+    it.each([
+      ['virtual-card', 'NewCard', 'Limit'],
+      ['stored-card', 'SavedCard', 'NewCard'],
+      ['credit', 'Limit', 'SavedCard'],
+      [undefined, 'Limit', 'NewCard'],
+    ] as const)(
+      'preserves the original funding method %s across both detail requests after a settings change',
+      async (fundingMethod, expectedMode, currentMode) => {
+        const settings = config(undefined, false, currentMode);
+        const adapter = new TboService(
+          new TboClient(settings),
+          new CurrencyService(),
+          {} as TboCatalogService,
+          settings,
+        );
+        const fetcher = vi
+          .fn<typeof fetch>()
+          .mockResolvedValueOnce(
+            Response.json({
+              Status: { Code: 400, Description: 'Booking does not exist for the requested input' },
+            }),
+          )
+          .mockResolvedValueOnce(
+            Response.json({
+              Status: { Code: 200 },
+              BookingDetail: [
+                {
+                  ConfirmationNo: 'TBO-1',
+                  ClientReferenceNumber: 'original',
+                  BookingStatus: 'Vouchered',
+                  BookingDate: '01-Jan-2030',
+                  CheckInDate: '01-Feb-2030',
+                  CheckOutDate: '03-Feb-2030',
+                  TBOHotelCode: '100',
+                  Currency: 'GBP',
+                  BookingPrice: '110.00',
+                },
+              ],
+            }),
+          )
+          .mockResolvedValueOnce(detail('Not Cancelled'));
+        vi.stubGlobal('fetch', fetcher);
+        await expect(
+          adapter.getBooking({
+            clientReference: 'original',
+            bookingReference: 'lookup',
+            fundingMethod,
+            verification,
+          }),
+        ).resolves.toMatchObject({ status: 'confirmed', supplierBookingId: 'TBO-1' });
+        expect(fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+          { BookingReferenceId: 'lookup', PaymentMode: expectedMode },
+          { FromDate: verification.bookedOn, ToDate: verification.bookedOn },
+          { ConfirmationNumber: 'TBO-1', PaymentMode: expectedMode },
+        ]);
+      },
+    );
+    it.each(['Cancelled', 'CancelPending', 'Unknown'])(
+      'withholds a confirmed stay when the room reports %s',
+      async (status) => {
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(detail(status)));
+        await expect(
+          service().getBooking({
+            clientReference: 'original',
+            supplierBookingId: 'TBO-1',
+            verification,
+          }),
+        ).resolves.toEqual({ status: 'pending' });
+      },
+    );
   });
   describe.skipIf(!process.env.TBO_SIMULATION_URL)('TBO HTTP simulation', () => {
     function simulation() {
@@ -189,6 +292,11 @@ describe('TBO mutation boundary', () => {
         age: 7,
       },
     ];
+
+    it('returns the numeric hotel catalogue without a status envelope', async () => {
+      const { client } = simulation();
+      await expect(client.read('hotelcodelist', {})).resolves.toEqual({ HotelCodes: [100, 102] });
+    });
 
     it('reads the directory, searches, rechecks, books, looks up and cancels one two-room unit', async () => {
       const { client, adapter } = simulation();
@@ -275,6 +383,57 @@ describe('TBO mutation boundary', () => {
           bookingReference: request.bookingReference,
         }),
       ).resolves.toMatchObject({ status: 'confirmed', hotelConfirmationNumber: 'HCN-SYNTHETIC' });
+    });
+
+    it('recovers a timed-out Book via agency history and independent confirmation lookup without replay', async () => {
+      const { adapter } = simulation();
+      const [selected] = await adapter.getAvailability('102', criteria);
+      const checked = await adapter.recheckPrice(selected!.supplierRateId);
+      const request = {
+        ...input(),
+        ...criteria,
+        hotelId: '102',
+        bookingReference: 'history-' + randomUUID(),
+        guests,
+        supplierRateId: checked.supplierRateId,
+        expectedPrice: checked.price,
+      };
+      const calls: string[] = [];
+      const loopback = globalThis.fetch;
+      vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+        const response = await loopback(...args);
+        calls.push(`${new URL(response.url).pathname.split('/').at(-1)} ${response.status}`);
+        return response;
+      });
+      const bookedOn = new Date().toISOString().slice(0, 10);
+      await expect(adapter.createBooking(request)).rejects.toMatchObject({
+        code: 'SUPPLIER_OUTCOME_UNKNOWN',
+      });
+      const result = await adapter.getBooking({
+        clientReference: request.clientReference,
+        bookingReference: request.bookingReference,
+        verification: {
+          bookedOn,
+          hotelId: request.hotelId,
+          checkIn: request.checkIn,
+          checkOut: request.checkOut,
+          roomNames: ['Courtyard double', 'Family suite'],
+          currency: 'GBP',
+          netAmount: 22000,
+        },
+      });
+      expect(calls).toEqual([
+        'Book 504',
+        'BookingDetail 200',
+        'BookingDetailsbasedondate 200',
+        'BookingDetail 200',
+      ]);
+      expect(result).toEqual({
+        status: 'confirmed',
+        supplierBookingId: expect.stringMatching(/^TBO-/),
+        confirmationNumber: result.supplierBookingId,
+        hotelConfirmationNumber: 'HCN-SYNTHETIC',
+      });
     });
   });
 });

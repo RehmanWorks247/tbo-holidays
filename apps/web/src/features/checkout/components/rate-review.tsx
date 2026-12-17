@@ -62,7 +62,8 @@ export function RateReview({
         await requireSessionToken(getToken),
       );
     },
-    onSuccess: (booking) => router.replace(`/checkout?bookingId=${booking.id}`),
+    onSuccess: (booking) =>
+      router.replace('/checkout?' + new URLSearchParams({ bookingId: booking.id, returnTo: back })),
   });
   const expired = useExpiredHotelQuote(recheck.data?.expiresAt);
   const back = returnToHotel(returnTo);
@@ -123,7 +124,7 @@ export function RateReview({
             </div>
           ) : null}
           <Button
-            className="bg-[#087644] text-white hover:bg-[#065e37]"
+            variant="action"
             disabled={intent.isPending || !accepted || expired}
             onClick={() => intent.mutate()}
           >

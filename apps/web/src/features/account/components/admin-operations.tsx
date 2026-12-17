@@ -22,6 +22,8 @@ import { PackageEnquiries } from '@/features/holidays/package-enquiries';
 import { adminApi } from '@/services/api/admin.api';
 import { requireSessionToken } from '@/services/api/api-client';
 
+import { DealEmail } from './deal-email';
+
 function CancellationQuote({
   item,
   onSaved,
@@ -249,7 +251,7 @@ export function AdminOperations() {
       {operations.error ? <RequestError error={operations.error} /> : null}
       {operations.data?.emailDeliveryIssues && (
         <Card className="space-y-4">
-          <h2 className="text-xl font-semibold">Booking emails needing attention</h2>
+          <h2 className="text-xl font-semibold">Emails needing attention</h2>
           {operations.data.emailDeliveryIssues.items.length === 0 && (
             <p>No delivery issues on this page.</p>
           )}
@@ -259,7 +261,14 @@ export function AdminOperations() {
                 {issue.kind.replaceAll('-', ' ')} · {issue.status}
               </p>
               <p>
-                {{ flight: 'Flight', hotel: 'Hotel', package: 'Package' }[issue.product]} booking{' '}
+                {
+                  {
+                    flight: 'Flight booking',
+                    hotel: 'Hotel booking',
+                    package: 'Package booking',
+                    account: 'Account',
+                  }[issue.product]
+                }{' '}
                 {issue.bookingId}
               </p>
               <p className="text-sm text-muted-foreground">
@@ -475,6 +484,17 @@ export function AdminOperations() {
           ))}
         </Card>
       )}
+      {operations.data?.emailMode === 'simulated' && (
+        <p role="status">
+          Resend test mode is active. Only anonymized checks go to a simulated inbox. Customers will
+          not receive emails.
+        </p>
+      )}
+      {operations.data?.emailMode === 'disabled' ? (
+        <p>Email delivery is disabled.</p>
+      ) : (
+        operations.data?.emailMode && <DealEmail />
+      )}
       <PackageEnquiries admin />
       <BookingRequests />
       <Card className="space-y-5">
@@ -526,7 +546,12 @@ export function AdminOperations() {
               </div>
               <Button
                 variant="outline"
-                disabled={retry.isPending}
+                disabled={
+                  retry.isPending ||
+                  (item.kind.endsWith('_EMAIL') &&
+                    item.attempts === 0 &&
+                    new Date(item.availableAt) > new Date())
+                }
                 onClick={() => retry.mutate(item.id)}
               >
                 Retry existing operation

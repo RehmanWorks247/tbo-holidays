@@ -15,6 +15,7 @@ import {
 } from './dto/tbo-booking.schemas';
 import { requiredText } from './mappers/tbo-hotel.mapper';
 import { bookingRequest } from './tbo-booking.transport';
+import { paymentMode } from './tbo-hotel-settlement';
 
 type Config = ConfigService<Environment, true>;
 type Evidence = NonNullable<SupplierBookingLookup['verification']>;
@@ -64,9 +65,16 @@ async function matchingHistory(
   return row.data;
 }
 
-async function lookup(config: Config, body: Record<string, string>) {
+async function lookup(
+  config: Config,
+  method: SupplierBookingLookup['fundingMethod'],
+  body: Record<string, string>,
+) {
   const result = tboBookingDetailSchema.safeParse(
-    await bookingRequest(config, 'BookingDetail', { ...body, PaymentMode: 'Limit' }),
+    await bookingRequest(config, 'BookingDetail', {
+      ...body,
+      PaymentMode: paymentMode[method ?? 'credit'],
+    }),
   );
   if (!result.success) throw invalidResponse();
   return result.data;
@@ -90,6 +98,7 @@ export async function getTboBooking(
   let confirmation = ref.supplierBookingId;
   let result = await lookup(
     config,
+    ref.fundingMethod,
     confirmation
       ? { ConfirmationNumber: confirmation }
       : { BookingReferenceId: ref.bookingReference! },
@@ -114,7 +123,7 @@ export async function getTboBooking(
     )
       throw invalidResponse();
     confirmation = history.ConfirmationNo;
-    result = await lookup(config, { ConfirmationNumber: confirmation });
+    result = await lookup(config, ref.fundingMethod, { ConfirmationNumber: confirmation });
   }
   const detail = result.BookingDetail;
   if (result.Status.Code !== 200 || !detail) return { status: 'pending' };

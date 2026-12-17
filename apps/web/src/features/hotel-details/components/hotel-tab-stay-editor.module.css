@@ -49,8 +49,8 @@
   white-space: nowrap;
   padding: 0.32rem 0.6rem;
   border-radius: 0.25rem;
-  background: #cce5ff;
-  color: #102535;
+  background: var(--surface-accent);
+  color: var(--text-link);
 }
 .guests > button > span:first-child,
 .guests > button > span:last-child > svg:last-child {

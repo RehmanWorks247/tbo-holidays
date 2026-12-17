@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { cp, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { appendFile, cp, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -196,6 +196,11 @@ async function startWeb(cleanups, webPort, apiUrl) {
   ]) {
     await cp(join(webDir, name), join(project, name), { recursive: true });
   }
+  // This build is always deleted. Avoid writing hundreds of MB of single-use webpack cache.
+  await appendFile(
+    join(project, 'next.config.ts'),
+    '\nconfig.webpack = (options) => ({ ...options, cache: false });\n',
+  );
   await symlink(join(webDir, 'node_modules'), join(project, 'node_modules'), 'dir');
   const web = `http://localhost:${webPort}`;
   const nextCli = join(webDir, 'node_modules/next/dist/bin/next');
@@ -220,12 +225,19 @@ async function startWeb(cleanups, webPort, apiUrl) {
     },
     stdio: 'ignore',
   };
-  const build = startChild(
-    cleanups,
-    process.execPath,
-    [nextCli, 'build', project, '--webpack'],
-    options,
-  );
+  const build = startChild(cleanups, process.execPath, [nextCli, 'build', project, '--webpack'], {
+    ...options,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  for (const stream of [build.stdout, build.stderr]) {
+    createInterface({ input: stream }).on('line', (line) => {
+      if (process.env.CHECKOUT_ACCEPTANCE_DIAGNOSTICS !== 'true') return;
+      const issue = line.match(
+        /ENOSPC|EACCES|Failed to compile|Type error|(?:src|app)\/[a-zA-Z0-9./_()-]+\.tsx?:[0-9]+|Compiled successfully|Generating static pages|Finished TypeScript/,
+      );
+      if (issue) console.log('Build: ' + issue[0]);
+    });
+  }
   await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => build.kill('SIGTERM'), 240000);
     build.once('error', () => {
@@ -281,7 +293,7 @@ export async function checkoutServices(cleanups, onStage, webPort = 0, apiPort =
   });
   onStage('isolated application and queue setup');
   const { Test } = apiRequire('@nestjs/testing');
-  const { ConfigModule } = apiRequire('@nestjs/config');
+  const { ConfigModule, ConfigService } = apiRequire('@nestjs/config');
   const { LoggerModule, PinoLogger } = apiRequire('nestjs-pino');
   const { validateEnvironment } = load('config/environment');
   const { loggingOptions } = load('config/logging');
@@ -295,9 +307,50 @@ export async function checkoutServices(cleanups, onStage, webPort = 0, apiPort =
   const inbox = checkoutInbox({ ...data.inbox, directory: evidenceDirectory });
   cleanups.push(() => inbox.archive());
   const returnUrls = new Map();
+  const hotelEvents = [];
+  const expansions = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
+    if (url.origin === 'https://api.stripe.com') {
+      // Agency card data never leaves this isolated simulation.
+      assert.equal(url.pathname, '/v1/issuing/cards/ic_fixture');
+      assert.ok(new Headers(init.headers).get('authorization') === 'Bearer rk_test_fixture');
+      const fields = url.searchParams.getAll('expand[]');
+      expansions.push(fields);
+      return Response.json({
+        id: 'ic_fixture',
+        object: 'issuing.card',
+        type: 'virtual',
+        status: 'active',
+        currency: 'gbp',
+        livemode: false,
+        exp_year: 2099,
+        exp_month: 7,
+        cardholder: {
+          status: 'active',
+          individual: { first_name: 'Fixture', last_name: 'Agency' },
+          billing: {
+            address: { line1: 'Synthetic', city: 'London', postal_code: 'Demo', country: 'GB' },
+          },
+        },
+        ...(fields.includes('number') ? { number: '42'.repeat(8) } : {}),
+        ...(fields.includes('cvc') ? { cvc: '0'.repeat(3) } : {}),
+      });
+    }
+    if (
+      url.origin === 'http://127.0.0.1:' + tbo &&
+      ['/tbo/Book', '/tbo/BookingDetail', '/tbo/Cancel'].includes(url.pathname)
+    ) {
+      const body = JSON.parse(init.body);
+      hotelEvents.push({
+        operation: url.pathname.slice(5),
+        mode: body.PaymentMode,
+        net: body.TotalFare,
+        quietRoom: body.SpecialRequest === 'Quiet room',
+        fields: Object.keys(body.PaymentInfo ?? {}).sort(),
+      });
+    }
     if (url.origin === 'https://api-m.sandbox.paypal.com' && directPaypal) {
       const headers = new Headers(init.headers);
       headers.set('x-mock-slug', 'paypal');
@@ -342,6 +395,9 @@ export async function checkoutServices(cleanups, onStage, webPort = 0, apiPort =
     TBO_AIR_USERNAME: randomUUID(),
     TBO_AIR_PASSWORD: 'synthetic',
     TBO_BOOKINGS_ENABLED: 'true',
+    TBO_CANCELLATIONS_ENABLED: 'true',
+    TBO_ISSUING_CARD_ID: 'ic_fixture',
+    TBO_ISSUING_SECRET_KEY: 'rk_test_fixture',
     TBO_CATALOG_COUNTRIES: 'AE',
     TBO_PACKAGE_AGENCY_ID: 'browser-test-agency',
     TBO_PACKAGE_STRIPE_ACCOUNT_ID: merchant,
@@ -655,6 +711,72 @@ export async function checkoutServices(cleanups, onStage, webPort = 0, apiPort =
       assert.equal(transitioned.status, 200);
       const session = await stripe.checkout.sessions.retrieve(sessionId);
       return finishPayment(session, pending.payment);
+    },
+    selectHotelFunding(mode) {
+      assert.ok(['Limit', 'NewCard', 'SavedCard'].includes(mode));
+      hotelEvents.length = 0;
+      expansions.length = 0;
+      const config = app.get(ConfigService);
+      config.set('TBO_SAVED_CARD_VERIFIED', mode === 'SavedCard');
+      config.set('TBO_HOTEL_PAYMENT_MODE', mode);
+    },
+    async verifyRefundedHotel(bookingId, contactEmail, mode) {
+      const url = web + '/booking/' + bookingId;
+      await checkEmail({ bookingId }, 'cancellation', contactEmail, url, [
+        'Booking total: GBP 120.00',
+        'Any refund is processed separately',
+      ]);
+      await checkEmail({ bookingId }, 'refund', contactEmail, url, [
+        'Refund amount: GBP 100.00',
+        'Your payment provider has confirmed this refund.',
+      ]);
+      const booking = await db.booking.findUniqueOrThrow({
+        where: { id: bookingId },
+        select: {
+          bookingStatus: true,
+          paymentStatus: true,
+          payments: { select: { amount: true, currency: true, status: true } },
+          refunds: { select: { amount: true, currency: true, status: true } },
+          cancellation: { select: { status: true, penaltyAmount: true } },
+        },
+      });
+      assert.deepEqual(booking, {
+        bookingStatus: 'BOOKING_CANCELLED',
+        paymentStatus: 'REFUNDED',
+        payments: [{ amount: 12000, currency: 'GBP', status: 'REFUNDED' }],
+        refunds: [{ amount: 10000, currency: 'GBP', status: 'SUCCEEDED' }],
+        cancellation: { status: 'cancelled', penaltyAmount: 2000 },
+      });
+      assert.deepEqual(
+        hotelEvents.map((e) => e.operation),
+        ['Book', 'BookingDetail', 'Cancel'],
+      );
+      assert.equal(hotelEvents[0].mode, mode);
+      assert.equal(hotelEvents[0].net, 110);
+      assert.equal(hotelEvents[0].quietRoom, true);
+      assert.equal(hotelEvents[1].mode, mode);
+      assert.deepEqual(
+        hotelEvents[0].fields,
+        mode === 'Limit'
+          ? []
+          : mode === 'SavedCard'
+            ? ['CvvNumber']
+            : [
+                'BillingAmount',
+                'BillingCurrency',
+                'CardExpirationMonth',
+                'CardExpirationYear',
+                'CardHolderAddress',
+                'CardHolderFirstName',
+                'CardHolderLastName',
+                'CardNumber',
+                'CvvNumber',
+              ],
+      );
+      assert.deepEqual(
+        expansions.filter((fields) => fields.length),
+        mode === 'Limit' ? [] : mode === 'SavedCard' ? [['cvc']] : [['number', 'cvc']],
+      );
     },
     async checkHotelEmails(bookingId, contactEmail) {
       const url = web + '/booking/' + bookingId;

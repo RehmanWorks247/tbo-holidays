@@ -3,7 +3,9 @@
 import Link from 'next/link';
 import { useState } from 'react';
 
+import { TravelBanner } from '@/components/shared/travel-banner';
 import { Button } from '@/components/ui/button';
+import { savedHotelsPath, shoppingPreview } from '@/config/env';
 
 const questions = [
   {
@@ -24,7 +26,7 @@ const questions = [
   {
     question: 'How do I find a hotel?',
     answer:
-      'Search by country, city or hotel name. You can browse hotel information without choosing dates. Add your check-in, check-out, rooms, guests and nationality to check current availability. Include every child’s age so the room search reflects everyone travelling.',
+      'Search by country, city or hotel name. You can browse hotel information without choosing dates. Choose your dates, rooms and guests, then check live prices. Include every child’s age so the room search reflects everyone travelling.',
   },
   {
     question: 'When is my room price confirmed?',
@@ -71,30 +73,37 @@ export function TravelHelp({ supportEmail }: { supportEmail?: string }) {
   );
 
   return (
-    <div className="space-y-10" lang="en">
-      <header className="space-y-4 rounded-2xl border bg-card p-6 sm:p-10">
-        <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">Travel help</h1>
-        <p className="max-w-2xl leading-7 text-muted-foreground">
-          From finding a hotel to following your booking, here’s what to expect at each step.
+    <div className="space-y-6" lang="en">
+      <TravelBanner
+        title="Travel help"
+        photo="holiday-bay.webp"
+        description="From finding a hotel to following your booking, here’s what to expect at each step."
+      />
+      {shoppingPreview && (
+        <p role="note" className="rounded-xl bg-muted p-4">
+          You’re viewing the team preview. You can compare test prices and save hotels in this tab.
+          Sign-in, enquiries, bookings and payments are disabled.
         </p>
-        <div className="flex flex-wrap gap-3">
-          <Button asChild variant="outline">
-            <Link href="/flights">Find a flight</Link>
-          </Button>
-          <Button asChild>
-            <Link href="/hotels">Find a hotel</Link>
-          </Button>
+      )}
+      <div className="flex flex-wrap gap-3">
+        <Button asChild variant="outline">
+          <Link href="/flights">Find a flight</Link>
+        </Button>
+        <Button asChild>
+          <Link href="/hotels">Find a hotel</Link>
+        </Button>
+        {!shoppingPreview && (
           <Button asChild variant="outline">
             <Link href="/bookings">Open My trips</Link>
           </Button>
-          <Button asChild variant="outline">
-            <Link href="/favorites">Saved hotels</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/holidays?planner=1">Plan a flight + hotel holiday</Link>
-          </Button>
-        </div>
-      </header>
+        )}
+        <Button asChild variant="outline">
+          <Link href={savedHotelsPath}>Saved hotels</Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link href="/holidays?planner=1">Plan a flight + hotel holiday</Link>
+        </Button>
+      </div>
       <section
         aria-label="Frequently asked questions"
         className="divide-y rounded-2xl border bg-card px-6 sm:px-8"

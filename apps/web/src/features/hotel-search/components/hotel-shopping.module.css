@@ -56,29 +56,12 @@
 .dialog p {
   margin: 0.5rem 0 1rem;
 }
-.mapSelect {
-  display: grid;
-  gap: 0.4rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.mapSelect select {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--input);
-  padding: 0.6rem 0.8rem;
-  border-radius: 0.5rem;
-  background: var(--card);
-}
 .map {
   width: 100%;
   height: clamp(14rem, 47vh, 27rem);
   margin: 1rem 0 0.6rem;
   border: 1px solid var(--border);
   border-radius: 0.65rem;
-}
-.placeName {
-  font-weight: 600;
 }
 .tableViewport {
   max-width: 100%;

@@ -12,7 +12,13 @@ const serverEnvironmentSchema = z.object({
 });
 
 export function siteOrigin() {
-  const url = z.url().safeParse(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000');
+  const preview = process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_URL;
+  const url = z
+    .url()
+    .safeParse(
+      process.env.NEXT_PUBLIC_SITE_URL ||
+        (preview ? 'https://' + preview : 'http://localhost:3000'),
+    );
   const origin = url.success ? new URL(url.data) : null;
   if (
     !origin ||

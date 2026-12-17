@@ -49,6 +49,10 @@ export const flightSearchRequestSchema = z
   });
 export type FlightSearchRequest = z.infer<typeof flightSearchRequestSchema>;
 
+// Identifies retries of the same search, separate from supplier and quote criteria.
+export const flightSearchQuerySchema = z.strictObject({ searchSessionId: z.uuid().optional() });
+export type FlightSearchQuery = z.infer<typeof flightSearchQuerySchema>;
+
 // Supplier schedules use local airport times. Preserve an explicit offset when one is supplied.
 const flightTime = z.iso.datetime({ local: true, offset: true });
 export const flightSegmentSchema = z.object({
@@ -90,6 +94,7 @@ export const flightOfferSchema = z.object({
   offerId: z.uuid(),
   segments: flightSegmentsSchema,
   price: priceBreakdownSchema,
+  averagePerTraveller: amountSchema.optional(),
   isLcc: z.boolean(),
   refundable: z.boolean(),
 });
@@ -116,16 +121,18 @@ export const flightReviewRequestSchema = z
     { message: 'Select each service only once per traveller.' },
   );
 export type FlightReviewRequest = z.infer<typeof flightReviewRequestSchema>;
-export const flightQuoteResponseSchema = flightOfferSchema.omit({ offerId: true }).extend({
-  environment: flightEnvironment,
-  quoteId: z.uuid(),
-  expiresAt: z.iso.datetime(),
-  criteria: flightSearchRequestSchema,
-  fareRules: z.array(z.string().min(1).max(120000)),
-  services: z.array(flightServiceOptionSchema),
-  passportRequired: z.boolean(),
-  bookingAvailable: z.boolean(),
-});
+export const flightQuoteResponseSchema = flightOfferSchema
+  .omit({ offerId: true, averagePerTraveller: true })
+  .extend({
+    environment: flightEnvironment,
+    quoteId: z.uuid(),
+    expiresAt: z.iso.datetime(),
+    criteria: flightSearchRequestSchema,
+    fareRules: z.array(z.string().min(1).max(120000)),
+    services: z.array(flightServiceOptionSchema),
+    passportRequired: z.boolean(),
+    bookingAvailable: z.boolean(),
+  });
 export type FlightQuoteResponse = z.infer<typeof flightQuoteResponseSchema>;
 
 export const flightTravellerSchema = z

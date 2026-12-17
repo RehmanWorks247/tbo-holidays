@@ -16,9 +16,8 @@ import { formatMoney } from '@/lib/format-money';
 import { usePageMessages } from '@/providers/use-page-messages';
 
 import type { useSavedHotels } from '../queries/use-saved-hotels';
-import { serializeHotelSearch } from '../utils/search-params';
+import { serializeHotelLink } from '../utils/search-params';
 import { HotelCard } from './hotel-card';
-import { HotelLocations } from './hotel-locations';
 import styles from './hotel-shopping.module.css';
 
 const comparisonLimit = 3;
@@ -51,150 +50,145 @@ export function HotelCollection({
   const hasRates = entries.some((entry) => entry.rates.length > 0);
   return (
     <>
-      {results.length || entries.length ? (
+      {entries.length ? (
         <div className={styles.tools} lang="en">
-          <HotelLocations hotels={results.map(({ hotel }) => hotel)} />
-          {entries.length ? (
-            <Dialog open={comparing} onOpenChange={setComparing}>
-              <DialogTrigger asChild>
-                <button type="button" className={styles.tool} disabled={entries.length < 2}>
-                  <Columns3 size={17} aria-hidden="true" /> Compare hotels ({entries.length})
-                </button>
-              </DialogTrigger>
-              <DialogContent className={styles.dialog} lang="en">
-                <DialogTitle>Compare your hotels</DialogTitle>
-                <DialogDescription>
-                  {hasRates
-                    ? 'Stay totals and room terms come from your search. Check availability again when choosing a room.'
+          <Dialog open={comparing} onOpenChange={setComparing}>
+            <DialogTrigger asChild>
+              <button type="button" className={styles.tool} disabled={entries.length < 2}>
+                <Columns3 size={17} aria-hidden="true" /> Compare hotels ({entries.length})
+              </button>
+            </DialogTrigger>
+            <DialogContent className={styles.dialog} lang="en">
+              <DialogTitle>Compare your hotels</DialogTitle>
+              <DialogDescription>
+                {hasRates
+                  ? 'Stay totals and room terms come from your search. Check availability again when choosing a room.'
+                  : search.checkIn && search.checkOut
+                    ? 'Check live prices to compare rates for these dates.'
                     : 'Choose dates to see room prices and availability.'}
-                </DialogDescription>
-                <div
-                  className={styles.tableViewport}
-                  role="region"
-                  aria-label="Hotel comparison"
-                  tabIndex={0}
-                >
-                  <table className={styles.table}>
-                    <thead>
-                      <tr>
-                        <th scope="col">Hotel</th>
-                        {entries.map(({ hotel }) => (
-                          <th scope="col" key={hotel.id}>
-                            <Link
-                              href={`/hotels/${encodeURIComponent(hotel.id)}?${serializeHotelSearch(search)}`}
-                            >
-                              {hotel.name}
-                            </Link>
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <th scope="row">Location</th>
-                        {entries.map(({ hotel }) => (
-                          <td key={hotel.id}>
-                            {[hotel.neighbourhood, hotel.city, hotel.countryCode]
-                              .filter(Boolean)
-                              .join(', ') || 'Not supplied'}
-                          </td>
-                        ))}
-                      </tr>
-                      <tr>
-                        <th scope="row">Star rating</th>
-                        {entries.map(({ hotel }) => (
-                          <td key={hotel.id}>
-                            {hotel.starRating ? `${hotel.starRating} stars` : 'Not supplied'}
-                          </td>
-                        ))}
-                      </tr>
-                      <tr>
-                        <th scope="row">Guest score</th>
-                        {entries.map(({ hotel }) => (
-                          <td key={hotel.id}>
-                            {hotel.reviewScore === undefined
-                              ? 'Not supplied'
-                              : `${hotel.reviewScore}/10`}
-                          </td>
-                        ))}
-                      </tr>
-                      {hasRates ? (
-                        <>
+              </DialogDescription>
+              <div
+                className={styles.tableViewport}
+                role="region"
+                aria-label="Hotel comparison"
+                tabIndex={0}
+              >
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th scope="col">Hotel</th>
+                      {entries.map(({ hotel }) => (
+                        <th scope="col" key={hotel.id}>
+                          <Link
+                            href={`/hotels/${encodeURIComponent(hotel.id)}?${serializeHotelLink(search)}`}
+                          >
+                            {hotel.name}
+                          </Link>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Location</th>
+                      {entries.map(({ hotel }) => (
+                        <td key={hotel.id}>
+                          {[hotel.neighbourhood, hotel.city, hotel.countryCode]
+                            .filter(Boolean)
+                            .join(', ') || 'Not supplied'}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th scope="row">Star rating</th>
+                      {entries.map(({ hotel }) => (
+                        <td key={hotel.id}>
+                          {hotel.starRating ? `${hotel.starRating} stars` : 'Not supplied'}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th scope="row">Guest score</th>
+                      {entries.map(({ hotel }) => (
+                        <td key={hotel.id}>
+                          {hotel.reviewScore === undefined
+                            ? 'Not supplied'
+                            : `${hotel.reviewScore}/10`}
+                        </td>
+                      ))}
+                    </tr>
+                    {hasRates ? (
+                      <>
+                        <tr>
+                          <th scope="row">{previewStay ? 'Sample stay from' : 'Full stay from'}</th>
+                          {entries.map(({ hotel, rates }) => (
+                            <td key={hotel.id}>
+                              {rates[0]
+                                ? formatMoney(rates[0].price, locale)
+                                : search.checkIn && search.checkOut
+                                  ? 'Check prices'
+                                  : 'Check dates'}
+                            </td>
+                          ))}
+                        </tr>
+                        {search.filters?.priceBasis === 'per-traveller' &&
+                        entries.some(({ rates }) => rates[0]?.averagePerTraveller !== undefined) ? (
                           <tr>
-                            <th scope="row">
-                              {previewStay ? 'Sample stay from' : 'Full stay from'}
-                            </th>
-                            {entries.map(({ hotel, rates }) => (
-                              <td key={hotel.id}>
-                                {rates[0] ? formatMoney(rates[0].price, locale) : 'Check dates'}
-                              </td>
-                            ))}
+                            <th scope="row">Average per traveller</th>
+                            {entries.map(({ hotel, rates }) => {
+                              const rate = rates[0];
+                              return (
+                                <td key={hotel.id}>
+                                  {rate?.averagePerTraveller === undefined
+                                    ? 'Unavailable'
+                                    : formatMoney(
+                                        {
+                                          currency: rate.price.currency,
+                                          totalAmount: rate.averagePerTraveller,
+                                        },
+                                        locale,
+                                      )}
+                                </td>
+                              );
+                            })}
                           </tr>
-                          {search.filters?.priceBasis === 'per-traveller' &&
-                          entries.some(
-                            ({ rates }) => rates[0]?.averagePerTraveller !== undefined,
-                          ) ? (
-                            <tr>
-                              <th scope="row">Average per traveller</th>
-                              {entries.map(({ hotel, rates }) => {
-                                const rate = rates[0];
-                                return (
-                                  <td key={hotel.id}>
-                                    {rate?.averagePerTraveller === undefined
-                                      ? 'Unavailable'
-                                      : formatMoney(
-                                          {
-                                            currency: rate.price.currency,
-                                            totalAmount: rate.averagePerTraveller,
-                                          },
-                                          locale,
-                                        )}
-                                  </td>
-                                );
-                              })}
-                            </tr>
-                          ) : null}
-                          <tr>
-                            <th scope="row">Board basis</th>
-                            {entries.map(({ hotel, rates }) => (
-                              <td key={hotel.id}>{rates[0]?.mealType || 'Not supplied'}</td>
-                            ))}
-                          </tr>
-                          <tr>
-                            <th scope="row">Cancellation</th>
-                            {entries.map(({ hotel, rates }) => (
-                              <td key={hotel.id}>
-                                {rates[0]
-                                  ? rates[0].refundable
-                                    ? 'Refundable'
-                                    : 'Non-refundable'
-                                  : 'Check terms'}
-                              </td>
-                            ))}
-                          </tr>
-                        </>
-                      ) : null}
-                      <tr>
-                        <th scope="row">Facilities</th>
-                        {entries.map(({ hotel }) => (
-                          <td key={hotel.id}>
-                            {hotel.facilities.length
-                              ? hotel.facilities.join(' · ')
-                              : 'Not supplied'}
-                          </td>
-                        ))}
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </DialogContent>
-            </Dialog>
-          ) : null}
-          {entries.length ? (
-            <button className={styles.clear} type="button" onClick={() => setSelection([])}>
-              Clear comparison
-            </button>
-          ) : null}
+                        ) : null}
+                        <tr>
+                          <th scope="row">Board basis</th>
+                          {entries.map(({ hotel, rates }) => (
+                            <td key={hotel.id}>{rates[0]?.mealType || 'Not supplied'}</td>
+                          ))}
+                        </tr>
+                        <tr>
+                          <th scope="row">Cancellation</th>
+                          {entries.map(({ hotel, rates }) => (
+                            <td key={hotel.id}>
+                              {rates[0]
+                                ? rates[0].refundable
+                                  ? 'Refundable'
+                                  : 'Non-refundable'
+                                : 'Check terms'}
+                            </td>
+                          ))}
+                        </tr>
+                      </>
+                    ) : null}
+                    <tr>
+                      <th scope="row">Facilities</th>
+                      {entries.map(({ hotel }) => (
+                        <td key={hotel.id}>
+                          {hotel.facilities.length ? hotel.facilities.join(' · ') : 'Not supplied'}
+                        </td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </DialogContent>
+          </Dialog>
+          <button className={styles.clear} type="button" onClick={() => setSelection([])}>
+            Clear comparison
+          </button>
           {entries.length === 1 ? (
             <span className={styles.hint} role="status">
               Choose one more hotel to compare.

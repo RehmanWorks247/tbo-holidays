@@ -9,12 +9,14 @@ import type { Environment } from '../../config/environment';
 import { DatabaseService } from '../../database/database.service';
 import type { HotelSupplier, SupplierBookingResult, SupplierRate } from '../hotels/hotel-supplier';
 import { HOTEL_SUPPLIER, supplierPolicySnapshot } from '../hotels/hotel-supplier';
+import { scheduleReminder } from '../notifications/email-schedule';
 import { assertMinorAmount } from '../pricing/currency.service';
 import {
   acceptedRoomSnapshotSchema,
   assertBookingSupplierEnvironment,
   customerSnapshotSchema,
   occupancySnapshotSchema,
+  supplierMetadataSchema,
 } from './booking-snapshots';
 import { canFulfillBooking } from './booking-state';
 
@@ -35,7 +37,12 @@ export class BookingFulfillmentService {
   async fulfill(bookingId: string): Promise<void> {
     const booking = await this.database.booking.findUniqueOrThrow({
       where: { id: bookingId },
-      include: { quote: true, guests: true },
+      include: {
+        quote: true,
+        guests: {
+          orderBy: [{ roomIndex: 'asc' }, { leadGuest: 'desc' }, { type: 'asc' }, { id: 'asc' }],
+        },
+      },
     });
     if (!canFulfillBooking(booking.bookingStatus, booking.paymentStatus)) return;
     if (booking.supplier !== this.supplier.name)
@@ -43,6 +50,7 @@ export class BookingFulfillmentService {
     assertBookingSupplierEnvironment(
       booking,
       this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+      { cacheScope: this.supplier.cacheScope },
     );
     const occupancy = occupancySnapshotSchema.parse(booking.occupancySnapshot);
     const contact = customerSnapshotSchema.parse(booking.customerSnapshot);
@@ -78,6 +86,7 @@ export class BookingFulfillmentService {
       await this.failAndRequestRefund(bookingId, 'QUOTE_EXPIRED_BEFORE_FULFILLMENT');
       return;
     }
+    const { funding } = supplierMetadataSchema.parse(booking.quote.supplierMetadata);
     let rechecked: SupplierRate;
     try {
       rechecked = await this.supplier.recheckPrice(booking.quote.supplierRateId);
@@ -85,6 +94,10 @@ export class BookingFulfillmentService {
         assertMinorAmount(rechecked.price.minimumSellingAmount);
       }
       if (
+        rechecked.supplierRateId !== booking.quote.supplierRateId ||
+        (funding
+          ? !isDeepStrictEqual(funding, rechecked.funding)
+          : rechecked.funding && rechecked.funding.method !== 'credit') ||
         rechecked.hotelId !== booking.hotelCode ||
         rechecked.roomName !== booking.quote.roomName ||
         rechecked.price.currency !== booking.currency ||
@@ -156,7 +169,9 @@ export class BookingFulfillmentService {
         checkOut: booking.checkOut.toISOString().slice(0, 10),
         nationality: occupancy.nationality,
         rooms: occupancy.rooms,
-        contact,
+        contact: { email: contact.email, phone: contact.phone },
+        ...(contact.specialRequest ? { specialRequest: contact.specialRequest } : {}),
+        ...(funding ? { funding } : {}),
         guests: booking.guests.map((guest) => ({
           title: guest.title,
           firstName: guest.firstName,
@@ -173,7 +188,10 @@ export class BookingFulfillmentService {
         },
       });
     } catch (error) {
-      if (error instanceof DomainError && error.code === 'SUPPLIER_INTEGRATION_REQUIRED') {
+      if (
+        error instanceof DomainError &&
+        ['SUPPLIER_INTEGRATION_REQUIRED', 'SUPPLIER_FUNDING_UNAVAILABLE'].includes(error.code)
+      ) {
         await this.failAndRequestRefund(bookingId, error.code);
         return;
       }
@@ -216,6 +234,7 @@ export class BookingFulfillmentService {
     assertBookingSupplierEnvironment(
       booking,
       this.config?.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+      { cacheScope: this.supplier.cacheScope },
     );
     if (!booking.supplierAttemptedAt) {
       if (booking.updatedAt.getTime() + 15 * 60_000 > Date.now()) {
@@ -250,6 +269,7 @@ export class BookingFulfillmentService {
         409,
       );
     const result = await this.supplier.getBooking({
+      fundingMethod: supplierMetadataSchema.parse(booking.quote.supplierMetadata).funding?.method,
       clientReference: booking.id,
       bookingReference: booking.supplierReferenceId ?? booking.id,
       ...(booking.supplierBookingId ? { supplierBookingId: booking.supplierBookingId } : {}),
@@ -365,6 +385,11 @@ export class BookingFulfillmentService {
           dedupeKey: `booking-confirmation:${bookingId}`,
         },
       });
+      const { checkIn } = await tx.booking.findUniqueOrThrow({
+        where: { id: bookingId },
+        select: { checkIn: true },
+      });
+      await scheduleReminder(tx, 'HOTEL_REMINDER_EMAIL', bookingId, checkIn);
       await tx.auditLog.create({ data: { bookingId, action: 'booking.confirmed' } });
     });
   }

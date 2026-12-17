@@ -86,6 +86,7 @@ export const adminOperationsResponseSchema = z.object({
       }),
     )
     .default([]),
+  emailMode: z.enum(['disabled', 'simulated', 'live']).optional(),
   emailDeliveryIssues: z
     .object({
       page: z.number().int().positive(),
@@ -94,7 +95,7 @@ export const adminOperationsResponseSchema = z.object({
         z.object({
           id: z.uuid(),
           bookingId: z.uuid(),
-          product: z.enum(['flight', 'hotel', 'package']),
+          product: z.enum(['flight', 'hotel', 'package', 'account']),
           kind: z.string(),
           status: z.enum(['unknown', 'delayed', 'failed', 'bounced', 'suppressed', 'complained']),
           updatedAt: z.iso.datetime(),

@@ -4,10 +4,15 @@ import type {
   HotelSearchResponse,
   MockHotelSearchRequest,
 } from '@hotel/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { publicEnvironment } from '@/config/env';
+import {
+  LeadGuestProvider,
+  VisitorCountryProvider,
+} from '@/features/hotel-search/queries/lead-guest';
 import {
   parseHotelSearch,
   serializeHotelSearch,
@@ -119,10 +124,16 @@ const response: HotelSearchResponse = {
   ],
 };
 
-function render() {
+function render(country = 'GB') {
   return renderToStaticMarkup(
     <SitePreferencesProvider>
-      <HotelResults />
+      <QueryClientProvider client={new QueryClient()}>
+        <VisitorCountryProvider country={country}>
+          <LeadGuestProvider>
+            <HotelResults />
+          </LeadGuestProvider>
+        </VisitorCountryProvider>
+      </QueryClientProvider>
     </SitePreferencesProvider>,
   );
 }
@@ -208,7 +219,13 @@ describe('hotel result filter actions keep the shareable search state', () => {
 
     expect(history.pushState).toHaveBeenCalledOnce();
     expect(history.replaceState).not.toHaveBeenCalled();
-    expect(currentSearch()).toEqual({ ...initial, page: undefined, filters: nextFilters });
+    expect(currentSearch()).toEqual({
+      ...initial,
+      nationality: undefined,
+      page: undefined,
+      filters: nextFilters,
+    });
+    expect(state.params.has('nationality')).toBe(false);
     expect(state.params.has('page')).toBe(false);
     expect(state.params.get('filters')).toBe(JSON.stringify(nextFilters));
   });
@@ -229,6 +246,7 @@ describe('hotel result filter actions keep the shareable search state', () => {
     expect(history.pushState).not.toHaveBeenCalled();
     expect(currentSearch()).toEqual({
       ...initial,
+      nationality: undefined,
       page: undefined,
       filters: { ...changedName, maxPrice: 123456 },
     });
@@ -251,7 +269,7 @@ describe('hotel result filter actions keep the shareable search state', () => {
     expect(state.filters!.value).toEqual(initial.filters);
     state.filters!.onReset();
 
-    expect(currentSearch()).toEqual({ ...initial, filters: undefined });
+    expect(currentSearch()).toEqual({ ...initial, nationality: undefined, filters: undefined });
     expect(state.params.has('filters')).toBe(false);
     expect(state.params.get('sort')).toBe('rating');
   });
@@ -297,7 +315,6 @@ describe('empty mock hotel browsing', () => {
         previewStay: {
           checkIn: '2030-06-10',
           checkOut: '2030-06-17',
-          nationality: 'GB',
           currency: 'GBP',
           rooms: [{ adults: 2, childrenAges: [] }],
         },
@@ -366,6 +383,10 @@ describe('empty mock hotel browsing', () => {
 });
 
 describe('hotel results retain only safe content during query transitions', () => {
+  beforeEach(() => {
+    state.source = 'live';
+  });
+
   it.each([
     { currency: 'EUR' as const },
     { destination: 'london' },
@@ -378,7 +399,7 @@ describe('hotel results retain only safe content during query transitions', () =
     (changes) => {
       state.params = new URLSearchParams(serializeHotelSearch({ ...request, ...changes }));
       state.debounced.settling = true;
-      const markup = render();
+      const markup = render(changes.nationality ?? 'GB');
       expect(markup).not.toContain('Previous search hotel');
       expect(markup).not.toContain('$690.00');
       expect(markup).toContain('role="status"');
@@ -432,7 +453,8 @@ describe('hotel results retain only safe content during query transitions', () =
       'current-request-id',
     );
     const markup = render();
-    expect(markup).toContain('current-request-id');
+    expect(markup).toContain('We can’t check hotel availability right now');
+    expect(markup).not.toMatch(/current-request-id|Current query error|booking or payment/);
     expect(markup).toContain('Try again');
     expect(markup).toContain('role="alert"');
     expect(markup).not.toContain('Finding your hotel');
@@ -445,18 +467,33 @@ describe('hotel results retain only safe content during query transitions', () =
     expect(markup).toContain('incomplete or invalid');
   });
 
-  it('retains dated itinerary details until the traveller supplies a nationality for live availability', () => {
-    state.source = 'live';
+  it('still opens a selected hotel without rates so the visitor can change dates', () => {
+    const exact = { ...request, hotelId: '123456' };
+    state.params = new URLSearchParams(serializeHotelSearch(exact));
+    state.debounced.request = exact;
+    state.search.data = { hotels: [] };
+    const markup = render();
+    expect(markup).toContain('View hotel and change dates');
+    expect(markup).toContain('href="/hotels/123456?destination=dubai');
+    expect(markup).not.toContain('nationality=');
+  });
+
+  it('loads a dated live stay automatically using the visitor country', () => {
     state.params.delete('nationality');
     const markup = render();
-    expect(state.initialSearch).toMatchObject({
-      destination: request.destination,
-      checkIn: request.checkIn,
-      checkOut: request.checkOut,
-      rooms: request.rooms,
-    });
-    expect(markup).toContain('Add your nationality');
-    expect(markup).not.toContain('Previous search hotel');
+    expect(state.initialSearch).toMatchObject(request);
     expect(state.catalogSearch).toBeNull();
+    expect(markup).toContain('Rates for United Kingdom');
+    expect(markup).not.toMatch(/See live prices|Change lead guest|name="nationality"/);
+  });
+
+  it('ignores the shared URL country and hides cached rates from another market', () => {
+    state.source = 'live';
+    state.debounced.settling = true;
+    const markup = render('PK');
+    expect(state.initialSearch).toMatchObject({ ...request, nationality: 'PK' });
+    expect(markup).toContain('Rates for Pakistan');
+    expect(markup).not.toContain('Previous search hotel');
+    expect(markup).not.toContain('$690.00');
   });
 });

@@ -8,7 +8,7 @@
 }
 .tabs,
 .notice {
-  width: min(var(--content-width), calc(100% - 3rem));
+  width: var(--page-width);
   margin: auto;
 }
 .tabs {
@@ -27,7 +27,9 @@
   font-weight: 600;
 }
 .tabs a:first-child {
-  border-bottom: 2px solid currentColor;
+  color: var(--text-link);
+  font-size: 1.125rem;
+  border-bottom: 3px solid currentColor;
 }
 .tabs .home {
   color: var(--text-link);

@@ -95,8 +95,7 @@ export const danishPage: PageMessages = {
       description: 'Svar på nogle af dine spørgsmål.',
       action: 'Begynd at udforske',
       searchQuestion: 'Hvordan finder jeg et hotel?',
-      searchAnswer:
-        'Indtast rejsemålskode, ind- og udtjekningsdatoer og gæster. Vælg hovedgæstens nationalitet i gæstepanelet og valuta øverst på siden. Vælg derefter Søg.',
+      searchAnswer: 'Vælg rejsemål, datoer og gæster, og søg efter hoteller.',
       priceQuestion: 'Hvornår bekræftes min pris?',
       priceAnswer:
         'Værelsespris og tilgængelighed kontrolleres igen før booking. Du kan se den aktuelle totalpris og afbestillingsvilkårene, før du fortsætter.',
@@ -304,9 +303,6 @@ export const danishPage: PageMessages = {
     nameError: 'Indtast et navn på 1 til 100 tegn.',
     optionalPhone: 'Telefon (valgfrit)',
     phoneError: 'Indtast et telefonnummer på 5 til 30 tegn.',
-    optionalNationality: 'Nationalitet (valgfrit, kode på 2 bogstaver)',
-    nationalityPlaceholder: 'f.eks. PK',
-    nationalityError: 'Indtast en landekode på to bogstaver.',
     saving: 'Gemmer…',
     saveProfile: 'Gem profil',
     profileSaved: 'Profil gemt.',

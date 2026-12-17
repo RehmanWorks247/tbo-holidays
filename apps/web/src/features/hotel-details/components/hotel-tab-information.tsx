@@ -14,11 +14,11 @@ import {
   Waves,
   Wifi,
 } from 'lucide-react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { HotelImage } from '@/features/hotel-search/components/hotel-image';
 import { HotelLocationMap } from '@/features/hotel-search/components/hotel-locations';
 import { useSavedHotels } from '@/features/hotel-search/queries/use-saved-hotels';
 import type { SiteLocale } from '@/lib/site-preferences';
@@ -210,7 +210,7 @@ function HotelGallery({
             }}
             aria-label={`View photo ${index + 1} of ${hotel.name}`}
           >
-            <Image
+            <HotelImage
               src={photo}
               fill
               alt={`${mock ? 'Sample hotel photo' : hotel.name} ${index + 1}`}
@@ -283,7 +283,7 @@ function HotelGallery({
             {mock ? 'Illustrative photos of this sample hotel.' : 'Hotel photo gallery'}
           </DialogDescription>
           <div className={styles.fullPhoto}>
-            <Image
+            <HotelImage
               src={current}
               alt={`${mock ? 'Sample hotel photo' : hotel.name} ${active + 1}`}
               fill

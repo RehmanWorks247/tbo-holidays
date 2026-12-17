@@ -6,6 +6,8 @@ import {
   flightCancellationRequestSchema,
   type FlightReviewRequest,
   flightReviewRequestSchema,
+  type FlightSearchQuery,
+  flightSearchQuerySchema,
   type FlightSearchRequest,
   flightSearchRequestSchema,
 } from '@hotel/contracts';
@@ -44,6 +46,7 @@ export class FlightsController {
   search(
     @Body(new ZodValidationPipe(flightSearchRequestSchema)) input: FlightSearchRequest,
     @Req() req: Request,
+    @Query(new ZodValidationPipe(flightSearchQuerySchema)) query: FlightSearchQuery,
   ) {
     const ip = req.ip ?? req.socket.remoteAddress;
     if (!ip)
@@ -52,7 +55,7 @@ export class FlightsController {
         'The flight search session could not be established.',
         503,
       );
-    return this.flights.search(input, ip);
+    return this.flights.search(input, ip, query.searchSessionId);
   }
   @Post('recheck')
   review(

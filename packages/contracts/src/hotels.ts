@@ -129,7 +129,6 @@ export const hotelPreviewStaySchema = z
   .object({
     checkIn: dateOnlySchema,
     checkOut: dateOnlySchema,
-    nationality: hotelSearchRequestSchema.shape.nationality,
     rooms: hotelSearchRequestSchema.shape.rooms,
     currency: currencySchema,
   })
@@ -356,10 +355,108 @@ export const hotelCatalogResponseSchema = z.object({
   syncing: z.boolean(),
 });
 export type HotelCatalogResponse = z.infer<typeof hotelCatalogResponseSchema>;
+
+const latitude = hotelSummarySchema.shape.latitude.unwrap();
+const longitude = hotelSummarySchema.shape.longitude.unwrap();
+const mapCoordinate = z.union([z.number(), z.string().trim().min(1).pipe(z.coerce.number())]);
+export const hotelCatalogMapQuerySchema = hotelCatalogQuerySchema
+  .extend({
+    hotelId: hotelSearchRequestSchema.shape.hotelId,
+    south: mapCoordinate.pipe(latitude).optional(),
+    north: mapCoordinate.pipe(latitude).optional(),
+    west: mapCoordinate.pipe(longitude).optional(),
+    east: mapCoordinate.pipe(longitude).optional(),
+  })
+  .refine(
+    ({ south, north, west, east }) =>
+      [south, north, west, east].every((value) => value === undefined) ||
+      (south !== undefined &&
+        north !== undefined &&
+        south < north &&
+        west !== undefined &&
+        east !== undefined &&
+        west < east),
+    { message: 'Supply the four edges of a valid map area.' },
+  );
+export type HotelCatalogMapQuery = z.infer<typeof hotelCatalogMapQuerySchema>;
+
+/** A single display-only price check for selected map points, never a booking request. */
+export const hotelMapPricesRequestSchema = z
+  .strictObject({
+    hotelIds: z
+      .array(
+        z
+          .string()
+          .regex(/^[1-9]\d{0,15}$/)
+          .refine((id) => Number.isSafeInteger(Number(id))),
+      )
+      .min(1)
+      .max(25)
+      .refine((ids) => new Set(ids).size === ids.length, 'Choose distinct hotel IDs.'),
+    checkIn: dateOnlySchema,
+    checkOut: dateOnlySchema,
+    nationality: hotelSearchRequestSchema.shape.nationality,
+    rooms: hotelSearchRequestSchema.shape.rooms,
+    currency: currencySchema,
+    filters: hotelResultsFiltersSchema.optional(),
+  })
+  .refine((value) => value.checkOut > value.checkIn, {
+    message: 'Check-out must be after check-in.',
+    path: ['checkOut'],
+  });
+export type HotelMapPricesRequest = z.infer<typeof hotelMapPricesRequestSchema>;
+
+/** A search preview never needs a rate reference or room-level details. */
+export const hotelMapMarkerSchema = hotelSummarySchema
+  .pick({
+    id: true,
+    name: true,
+    city: true,
+    countryCode: true,
+    address: true,
+    neighbourhood: true,
+    starRating: true,
+    reviewScore: true,
+    reviewCount: true,
+  })
+  .extend({
+    latitude,
+    longitude,
+    image: hotelSuggestionImageSchema.optional(),
+    price: priceBreakdownSchema.pick({ currency: true, totalAmount: true }).optional(),
+    averagePerTraveller: amountSchema.optional(),
+    mealType: z.string().optional(),
+    mealTypes: z.array(z.string()).optional(),
+    hasPropertyCharges: z.boolean().optional(),
+  });
+export type HotelMapMarker = z.infer<typeof hotelMapMarkerSchema>;
+export const hotelMapClusterSchema = z.object({
+  representativeId: hotelSearchRequestSchema.shape.hotelId,
+  latitude,
+  longitude,
+  south: latitude,
+  north: latitude,
+  west: longitude,
+  east: longitude,
+  count: z.number().int().positive(),
+});
+export type HotelMapCluster = z.infer<typeof hotelMapClusterSchema>;
+export const hotelMapResponseSchema = z.object({
+  source: z.enum(['live', 'mock']),
+  total: z.number().int().nonnegative(),
+  located: z.number().int().nonnegative(),
+  starCounts: z.record(z.string().regex(/^[1-5]$/), z.number().int().nonnegative()).optional(),
+  hotels: z.array(hotelMapMarkerSchema),
+  clusters: z.array(hotelMapClusterSchema),
+});
+export type HotelMapResponse = z.infer<typeof hotelMapResponseSchema>;
+
 export const recheckRequestSchema = z.object({ rateId: z.string().min(1).max(500) }).strict();
 export type RecheckRequest = z.infer<typeof recheckRequestSchema>;
 export const quoteResponseSchema = z.object({
   id: z.uuid(),
+  // Rate market selected for the original stay, including a guest correction before sign-in.
+  rateCountry: hotelSearchRequestSchema.shape.nationality.optional(),
   hotel: hotelSummarySchema,
   roomName: z.string().optional(),
   checkIn: dateOnlySchema,

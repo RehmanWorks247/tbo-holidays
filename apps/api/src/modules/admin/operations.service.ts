@@ -109,6 +109,7 @@ export class OperationsService {
           bookingId: true,
           flightBookingId: true,
           packageOfferId: true,
+          userId: true,
           kind: true,
           status: true,
           createdAt: true,
@@ -118,13 +119,27 @@ export class OperationsService {
       }),
     ]);
     return {
+      emailMode:
+        this.config?.get('EMAIL_PROVIDER', { infer: true }) !== 'resend'
+          ? 'disabled'
+          : this.config.get('EMAIL_FROM', { infer: true })?.toLowerCase() ===
+              'onboarding@resend.dev'
+            ? 'simulated'
+            : 'live',
       emailDeliveryIssues: {
         page: emailPage,
         hasMore: deliveryIssues.length > settlementPageSize,
         items: deliveryIssues.slice(0, settlementPageSize).map((issue) => ({
           id: issue.id,
-          bookingId: issue.packageOfferId ?? issue.flightBookingId ?? issue.bookingId!,
-          product: issue.packageOfferId ? 'package' : issue.flightBookingId ? 'flight' : 'hotel',
+          bookingId:
+            issue.packageOfferId ?? issue.flightBookingId ?? issue.bookingId ?? issue.userId!,
+          product: issue.userId
+            ? 'account'
+            : issue.packageOfferId
+              ? 'package'
+              : issue.flightBookingId
+                ? 'flight'
+                : 'hotel',
           kind: issue.kind,
           status: issue.status,
           updatedAt: (issue.lastEventAt ?? issue.attemptedAt ?? issue.createdAt).toISOString(),
@@ -218,6 +233,13 @@ export class OperationsService {
   async retry(userId: string, id: string) {
     await this.database.$transaction(async (tx) => {
       const event = await tx.outboxEvent.findUnique({ where: { id } });
+      if (
+        event &&
+        event.kind.endsWith('_EMAIL') &&
+        event.attempts === 0 &&
+        event.availableAt > new Date()
+      )
+        throw new DomainError('WORK_NOT_DUE', 'This work is scheduled for later.', 409);
       if (!event || event.completedAt)
         throw new DomainError('WORK_NOT_PENDING', 'This work is not pending.', 409);
       // Handlers retain their dispatch fences; retry never deletes financial reservations.

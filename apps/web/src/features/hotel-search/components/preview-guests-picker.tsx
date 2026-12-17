@@ -3,7 +3,13 @@
 import { ChevronDown, Minus, Plus, Users, X } from 'lucide-react';
 import { useId, useState } from 'react';
 
-import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+  preserveOutsideFocus,
+} from '@/components/ui/popover';
 import type { PreviewStay } from '@/features/hotel-search/data/preview-hotels';
 
 import styles from './preview-search-form.module.css';
@@ -110,6 +116,7 @@ export function PreviewGuestsPicker({
         sideOffset={8}
         className={`${styles.popover} ${styles.guestsPopover}`}
         aria-label="How many guests?"
+        onCloseAutoFocus={preserveOutsideFocus}
         lang="en"
         dir="ltr"
       >

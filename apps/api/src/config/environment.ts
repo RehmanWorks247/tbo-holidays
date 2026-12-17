@@ -129,6 +129,10 @@ const environmentSchema = z
       .default('card'),
     STRIPE_API_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(15000),
     TBO_BOOKINGS_ENABLED: booleanValue,
+    TBO_HOTEL_PAYMENT_MODE: z.enum(['Limit', 'NewCard', 'SavedCard']).default('Limit'),
+    TBO_SAVED_CARD_VERIFIED: booleanValue,
+    TBO_ISSUING_CARD_ID: optionalValue,
+    TBO_ISSUING_SECRET_KEY: optionalValue,
     TBO_CANCELLATIONS_ENABLED: booleanValue,
     TBO_CATALOG_SYNC_ENABLED: booleanValue,
     TBO_CATALOG_SYNC_CONCURRENCY: z.coerce.number().int().min(1).max(3).default(2),
@@ -265,6 +269,30 @@ const environmentSchema = z
       );
     if (env.TBO_BOOKINGS_ENABLED && (!env.TBO_READS_ENABLED || !env.JOBS_ENABLED))
       issue('TBO_BOOKINGS_ENABLED', 'Supplier bookings require verified reads and durable jobs.');
+    if (env.TBO_HOTEL_PAYMENT_MODE === 'SavedCard' && !env.TBO_SAVED_CARD_VERIFIED)
+      issue(
+        'TBO_SAVED_CARD_VERIFIED',
+        'Verify the TBO account’s saved card matches the approved agency card.',
+      );
+    if (env.TBO_HOTEL_PAYMENT_MODE !== 'Limit') {
+      if (!env.TBO_SUPPLIER_ENVIRONMENT || !env.TBO_READS_ENABLED)
+        issue(
+          'TBO_HOTEL_PAYMENT_MODE',
+          'Agency card settlement requires hotel reads and a supplier environment.',
+        );
+      if (!/^ic_[A-Za-z0-9]{1,100}$/.test(env.TBO_ISSUING_CARD_ID ?? ''))
+        issue('TBO_ISSUING_CARD_ID', 'Set the approved agency virtual card identifier.');
+      const key = env.TBO_ISSUING_SECRET_KEY ?? '';
+      const pattern =
+        env.TBO_SUPPLIER_ENVIRONMENT === 'production'
+          ? /^rk_live_[A-Za-z0-9]+$/
+          : /^rk_test_[A-Za-z0-9]+$/;
+      if (!pattern.test(key) || key === env.STRIPE_SECRET_KEY)
+        issue(
+          'TBO_ISSUING_SECRET_KEY',
+          'Use a separate restricted Issuing read key matching the supplier environment.',
+        );
+    }
     if (env.TBO_CANCELLATIONS_ENABLED && (!env.TBO_READS_ENABLED || !env.JOBS_ENABLED))
       issue('TBO_CANCELLATIONS_ENABLED', 'Cancellations require verified reads and durable jobs.');
     if (env.PAYMENT_PROVIDER === 'stripe' && (!env.STRIPE_SECRET_KEY || !env.STRIPE_WEBHOOK_SECRET))
@@ -298,8 +326,7 @@ const environmentSchema = z
         const endpoint = new URL(env.TBO_BASE_URL);
         if (
           env.TBO_SUPPLIER_ENVIRONMENT === 'production' &&
-          endpoint.hostname === 'api.tbotechnology.in' &&
-          endpoint.pathname.replace(/\/+$/, '').toLowerCase() === '/tboholidays_hotelapi'
+          endpoint.hostname.replace(/\.$/, '') === 'api.tbotechnology.in'
         )
           issue(
             'TBO_BASE_URL',
@@ -351,6 +378,8 @@ const environmentSchema = z
           'CLERK_AUTHORIZED_PARTIES',
           'Include the customer web origin in the authorized parties.',
         );
+      if (env.EMAIL_PROVIDER === 'resend' && env.EMAIL_FROM?.toLowerCase().endsWith('@resend.dev'))
+        issue('EMAIL_FROM', 'Production requires a verified sending domain.');
       if (env.EMAIL_PROVIDER === 'resend' && !env.RESEND_WEBHOOK_SECRET)
         issue(
           'RESEND_WEBHOOK_SECRET',

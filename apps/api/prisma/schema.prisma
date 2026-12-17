@@ -42,6 +42,18 @@ enum RefundStatus {
 }
 
 enum OutboxKind {
+  ENQUIRY_RECEIVED_EMAIL
+  ENQUIRY_ANSWERED_EMAIL
+  HOTEL_REMINDER_EMAIL
+  FLIGHT_REMINDER_EMAIL
+  PACKAGE_REMINDER_EMAIL
+  PACKAGE_EXPIRY_EMAIL
+  HOTEL_CANCELLATION_QUOTE_EMAIL
+  FLIGHT_CANCELLATION_QUOTE_EMAIL
+  PAYMENT_FAILED_EMAIL
+  HOTEL_CHECKOUT_EMAIL
+  FLIGHT_CHECKOUT_EMAIL
+  DEAL_EMAIL
   FLIGHT_FULFILLMENT
   FLIGHT_STATUS_CHECK
   FLIGHT_RELEASE
@@ -88,6 +100,8 @@ model User {
   savedHolidays   SavedHoliday[]
   favorites       HotelFavorite[]
   auditLogs       AuditLog[]
+  emailPreferences EmailPreferences?
+  accountEmails NotificationDelivery[]
 }
 
 model CustomerProfile {
@@ -532,7 +546,31 @@ model BookingCancellation {
   booking               Booking   @relation(fields: [bookingId], references: [id], onDelete: Restrict)
 }
 
+model EmailPreferences {
+  userId           String @id @db.Uuid
+  user             User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reminders        Boolean @default(true)
+  dealsSince       DateTime?
+  checkoutSince    DateTime?
+  recipientHash    String? @db.VarChar(64)
+  unsubscribeToken String @unique @default(uuid()) @db.Uuid
+  updatedAt        DateTime @updatedAt
+}
+
+model EmailDeal {
+  id         String @id @db.Uuid
+  collection String @db.VarChar(40)
+  subject    String @db.VarChar(100)
+  message    String @db.VarChar(600)
+  createdAt  DateTime @default(now())
+  expiresAt  DateTime
+  queued     Int @default(0)
+}
+
 model NotificationDelivery {
+  userId            String? @db.Uuid
+  user              User? @relation(fields: [userId], references: [id], onDelete: Restrict)
+  recipientHash     String? @db.VarChar(64)
   id                String         @id @default(uuid()) @db.Uuid
   packageOfferId String? @db.Uuid
   packageOffer TboPackageOffer? @relation(fields: [packageOfferId], references: [id], onDelete: Restrict)
@@ -555,6 +593,7 @@ model NotificationDelivery {
   booking           Booking?       @relation(fields: [bookingId], references: [id], onDelete: Restrict)
 
   @@index([status, createdAt])
+  @@index([recipientHash, status])
 }
 
 model SavedHoliday {

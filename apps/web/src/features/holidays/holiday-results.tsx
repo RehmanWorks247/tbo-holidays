@@ -65,7 +65,7 @@ export function HolidayResults({ today }: { today: string }) {
           <h1>Holiday results</h1>
           {directory.error ? (
             <>
-              <RequestError error={directory.error} />
+              <RequestError context="hotel-search" error={directory.error} />
               <button type="button" onClick={() => void directory.refetch()}>
                 Try again
               </button>

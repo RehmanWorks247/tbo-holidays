@@ -1,6 +1,7 @@
 import { LocalizedPageHeading as PageHeading } from '@/components/shared/page-heading';
 import { AccountNavigation } from '@/features/account/components/account-navigation';
 import { AccountProfile } from '@/features/account/components/account-profile';
+import { EmailPreferencesCard } from '@/features/account/components/email-preferences';
 import { pageMessages } from '@/lib/page-messages';
 import { getRequestLocale } from '@/lib/request-locale';
 
@@ -15,6 +16,7 @@ export default function AccountPage() {
       <AccountNavigation />
       <PageHeading title="accountTitle" description="accountDescription" />
       <AccountProfile />
+      <EmailPreferencesCard />
     </>
   );
 }

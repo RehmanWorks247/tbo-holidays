@@ -4,9 +4,9 @@ import { resultsEnglish } from '@/features/hotel-search/messages/results-english
 
 export const appEnglish = {
   skipContent: 'Skip to content',
-  pageTitle: 'Best Holidays · Find your next stay',
+  pageTitle: 'Best Holidays · Worldwide holidays, hotels and flights',
   pageDescription:
-    'Discover your next destination and find a hotel for your journey with Best Holidays.',
+    'Explore beach holidays, city breaks and faraway escapes. Search hotels and flights worldwide with Best Holidays.',
   languageDescription:
     'Choose your language for the website, including your search and booking pages.',
   accountTitle: 'My account',
@@ -58,7 +58,8 @@ export const appEnglish = {
   cancellationUnavailable:
     'Online cancellation is currently unavailable. Please contact support for help with your booking.',
   paymentsUnavailable: 'Payments are not configured. No charge has been made.',
-  inventoryUnavailable: 'Hotel availability is currently unavailable. Please try again later.',
+  inventoryUnavailable:
+    'We can’t check hotel availability right now. Please try again in a moment.',
   validationError: 'Check the details you entered and try again.',
 };
 

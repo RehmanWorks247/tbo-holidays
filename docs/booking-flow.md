@@ -8,9 +8,12 @@ been configured and verified beyond synthetic repository tests.
 
 ## Customer journey and transaction boundaries
 
-1. Browse the persisted hotel catalogue without dates or claimed prices. Choose
-   a database destination/hotel or a Google location that resolves to the TBO
-   catalogue, then supply dates, rooms, children’s ages, nationality and currency.
+1. Browse the hotel catalogue with or without dates. Choose a destination or
+   hotel, dates, rooms, children’s ages and currency. The app uses the visitor’s
+   estimated country to request rates automatically. Travellers can use
+   **Rates for…** to correct the lead guest’s passport country. A correction
+   applies until a reload or identity change. The quote retains the country used
+   for pricing during checkout.
 2. `GET /hotels/search` validates the stay, requests live availability and calculates
    backend totals. Redis stores private supplier references behind opaque public
    rate IDs with a 15-minute expiry. Live result caching is only 30 seconds.
@@ -18,21 +21,26 @@ been configured and verified beyond synthetic repository tests.
    same checkout URL. `POST /hotels/recheck` accepts only `rateId`, calls PreBook,
    verifies identity/currency/rooms and creates a user-owned immutable `PriceQuote`.
    Expiry is the earlier of the configured quote lifetime and original rate expiry.
-4. The customer sees the fresh total, room/meal conditions, cancellation schedule,
+4. In **Extras**, the customer sees the fresh total, room/meal conditions, cancellation schedule,
    property-local deadlines and mandatory property-payable supplements. Acceptance
    is explicit; expired quotes require another check. `POST /bookings` supplies
    only `quoteId` and a UUID idempotency key. One transaction verifies ownership
    and expiry, atomically consumes the quote, creates room/price/term snapshots and
    records an audit event. No supplier booking is created at this point.
-5. `PATCH /bookings/:id/guests` validates exact quoted occupancy, child ages and one
-   adult lead guest, then stores contacts/guests. Guest edits stop once a payment
+5. In **Passengers**, each booked room lists its adults and children. The lead
+   passenger supplies the booking email and contact number. `PATCH /bookings/:id/guests` validates exact quoted occupancy, child ages and one
+   adult lead guest, then stores contacts and guests. The optional room preference
+   is one of Quiet room, High floor or Low floor. It is shown at payment review
+   and in the trip, and sent to TBO as a request without a guarantee. Guest edits stop once a payment
    reservation exists. **Use my saved details** fills the lead guest’s name and
    optional contact phone from the signed-in traveller’s profile. The traveller
    reviews the entries and supplies the contact email before submitting.
    Customer profile/favorite data never determines a price.
 6. `GET /payments/methods/:bookingId` checks ownership and provider/fulfillment
-   readiness. Card, Klarna and PayPal entries are configured candidate methods;
-   the hosted provider determines final eligibility. `POST /payments/checkout`
+   readiness. In **Payment**, the customer reviews the contact details and total,
+   and can amend passengers before starting payment. The summary shows the server-calculated
+   per-person average. Low deposit, standard deposit and PayPal are unavailable.
+   Pay in full opens Stripe Checkout for card and billing address entry. `POST /payments/checkout`
    reserves one payment and durable reconciliation work in a transaction before
    calling the provider with the stored amount/currency and stable payment key.
    An expired room quote with no payment attempt links back to the same hotel's
@@ -40,7 +48,7 @@ been configured and verified beyond synthetic repository tests.
    During quote validity the original browser can resume its existing checkout.
    Customers on another device or awaiting a payment outcome can follow the
    original booking in My trips.
-7. Hosted checkout through Stripe or direct PayPal returns to `/booking/:id`. The frontend polls pending
+7. Stripe Checkout returns to `/booking/:id`. The frontend polls pending
    states. Original-body signed webhooks or authoritative provider lookup determine
    success. Event persistence, validated payment/booking updates and fulfillment
    plus receipt-email outbox work commit together. Duplicate or out-of-order events
@@ -62,6 +70,20 @@ been configured and verified beyond synthetic repository tests.
     confirmed hotel booking; a receipt requires verified payment. Customers can
     open Travel help from the trip or email the configured support address with
     the booking reference.
+
+### How TBO gets paid
+
+The traveller uses Stripe Checkout for the retail amount. The server selects
+one agency mode for the supplier fare. `Limit` uses agency credit by default.
+`SavedCard` and `NewCard` use a separately approved agency virtual card. The
+quote binds the supplier account, source fingerprint, currency and amount.
+Checkout and fulfilment reject a changed source. Existing reservations keep
+their original mode for lookup even if the payment configuration changes.
+
+The worker requests sensitive agency card fields only when it holds the sole
+dispatch claim. A definite issuer failure before sending Book queues a refund.
+Once Book could have been sent, a timeout can only trigger reconciliation.
+See [funding prerequisites and recovery](payment-api.md#hotel-checkout-and-agency-settlement).
 
 TBO Book receipts are verified through BookingDetail before the application
 releases a travel voucher. Recovery after a lost response uses the original
@@ -93,7 +115,7 @@ requires review, the customer sees the supplier confirmation reference and
 their accepted retail total on the trip. The API holds the voucher during the
 billing review. The customer response keeps supplier settlement costs private.
 
-Klarna funding is a provider-managed installment option. The merchant workflow
+For products that offer Klarna, funding is a provider-managed installment option. The merchant workflow
 waits for full verified payment and does not collect installments, underwrite a
 loan or invent the customer's repayment schedule. Merchant eligibility, fees,
 refund behavior and delayed payment scenarios must be tested with the provider.
@@ -209,6 +231,26 @@ resends after 23 hours for review. Operator workflows must monitor failed delive
 as well as exhausted outbox work. Notification failure does not undo a real booking
 or payment.
 
+### Resend setup and email preferences
+
+Apply the migrations with `pnpm db:deploy`. Set `JOBS_ENABLED=true`, `EMAIL_PROVIDER=resend`, a sending-only `RESEND_API_KEY` and `EMAIL_FROM` in the private API environment. Account notifications use `CLERK_SECRET_KEY` to look up a verified primary address. Clerk continues to handle sign-in and recovery codes.
+
+* **Local testing without a domain.** Use `EMAIL_FROM=onboarding@resend.dev` in development. Resend receives only a generic event name and test text addressed to its [delivery simulator](https://resend.com/docs/dashboard/emails/send-test-emails). This consumes sending quota. The database records accepted checks as `simulated`. They never establish traveller delivery and are never replayed to customers. The admin dashboard shows test mode.
+* **Customer delivery.** Verify the sender’s domain in Resend, use a domain-scoped sending key and a plain sender address, and set the HTTPS storefront `WEB_ORIGIN`. Register `POST /api/v1/notifications/webhooks/resend` on the public API with the Resend signing secret in `RESEND_WEBHOOK_SECRET`. Subscribe to sent, delivered, delivery_delayed, bounced, complained, failed and suppressed email events. Production rejects the test sender. Use separate staging and production databases. Confirm signed delivery and bounce handling with controlled recipients before accepting bookings.
+* **Account → Email preferences.** Trip and package expiry reminders start enabled. Deals and unfinished checkout emails start off and require separate opt-ins. Each subscription is tied to the verified address. Changing the primary address requires fresh consent. The marketing footer and one-click POST at `/unsubscribe` stop both promotional categories without a login. GET only displays a confirmation. Exclude query strings from proxy and access logs. Only transactional messages continue after all preferences are disabled.
+* **Admin → Email a holiday deal.** Review the subject, description, collection and local expiry before queueing. Each campaign ID captures the opted-in audience once, staggering eligibility by one second per recipient. The worker checks expiry and consent again. Campaign links use the selected storefront collection. Staff must verify claims before sending. The queued count includes work that may expire or be suppressed.
+
+| Event | Timing and checks |
+| --- | --- |
+| Holiday enquiry and team reply | The submission and first reply each queue an account link. An answered enquiry skips a delayed acknowledgement. |
+| Failed hosted payment | Wait five minutes for a late success. Skip unverified, reconciling or superseded outcomes and failures older than a day. |
+| Hotel or air cancellation quote | Link to the current charge for acceptance while the quote is valid. Ignore replaced, accepted or expired quotes. |
+| Hotel, ticketed flight or confirmed package | Schedule two days before the travel date at midnight UTC. Skip short-notice bookings, cancellations, package refunds and past dates. |
+| Package quote expiry | Six hours before expiry, only for an open offer. Reminders need at least one hour between creation and delivery. |
+| Abandoned checkout | A minute scan selects the latest signed-in room or supported flight quote after one hour of inactivity and within 24 hours. Skip newer quotes, subsequent enquiries, active or paid bookings and payment attempts. Limit follow-ups to once in seven days. Return to a fresh search without reserving inventory or recycling a quote. |
+
+Delivery workers suppress future messages to addresses with a recorded bounce, complaint or suppression. Review delivery issues in Admin. Never retry a message just because a recipient reports a missing email. Check the stored provider result and delivery status first.
+
 ## Verification before sales
 
 Run repository lint/types/unit/build checks and dedicated PostgreSQL integration
@@ -236,8 +278,9 @@ The results URL stores the search. For example, `rooms=2-5,1` represents two
 adults and a five-year-old in the first room and one adult in the second.
 
 Open dates and whole months can browse the live hotel catalogue. For a specific
-destination and stay, travellers can enter the lead guest’s nationality to check
-hotel prices. The View deal link opens the package detail page, which automatically searches for return
+destination and stay, the results show hotel prices automatically. A selected
+hotel without rates still links to other dates and flights. **View deal** opens
+the package detail page, which automatically searches for return
 flights for the selected party and stay length. The hotel determines the destination
 airport. Regional departures expand into their member airports, including all six
 London airports for `LON`. For any date, the suggested departure is 30 days ahead.
@@ -245,18 +288,36 @@ For a whole month, it is the first day of the month or today, whichever is later
 Travellers can change the suggestion. When the hotel has no reliable airport match,
 the traveller can continue with the hotel only. Alternative flights appear when the supplier returns fares. Hotel search results have one View deal action and do not start flight searches.
 
-The list shows outbound and inbound journeys, local times, named airports, airlines
-and the quoted fare for the whole party. Travellers can filter by departure airport,
-connections, airline, outbound and inbound times, overnight flights and supplied
-baggage allowance. A duration filter appears when the supplier supplies timestamps
-with offsets that establish elapsed time. A failed airport
+**Alternative flights** shows ten return itineraries per page, with local times,
+next-day arrivals, airports, carriers, flight numbers and fare terms. The selected
+itinerary sets the baseline for fare differences. The price switch changes the
+calendar and flight differences together when the API supplies per-person amounts.
+The party total remains visible. Travellers can filter by return airport, departure
+airport, connections, airline, outbound and inbound times, red-eye flights and
+supplied baggage allowance. **Add checked bags for all passengers** carries
+a preference into review. When the airline offers suitable baggage options,
+travellers can choose a bag for all seated passengers and recheck the price
+before continuing. The checkbox itself incurs no charge.
+A duration filter appears when the timestamps include offsets that establish
+elapsed time. Filters and pagination operate on the loaded fares. A failed airport
 search leaves the other airports’ fares available. Flight and hotel prices come from
 their respective APIs and each has its own quote and checkout.
 
+With a matching room and itinerary, the visible stay-length buttons compare
+return fares from the selected airport, two searches at a time. Differences
+exclude hotel costs. Selecting another length reuses fresh flight results for
+up to 30 seconds and checks the new stay. The trip editor offers other lengths.
+
 **View deal** opens `/holidays/[hotelId]` with the original results query.
+If a hotel is missing, the deal and hotel pages offer a return to the original
+search. When details cannot be loaded, travellers can also retry. Failed hotel
+and rate lookups do not imply a sold-out stay or a booking or payment attempt.
 The linked Caves Beach Resort deal at `/holidays/l/?masterId=449586&date=2027-01-22&nights=7&departureAirports=&rooms=2`
-opens the matching Hurghada property in our catalogue, hotel 1237162. An empty
-departure airport means any supported UK airport. The room value represents one
+opens the matching Hurghada property in our catalogue, hotel 1237162.
+The V Luxury Resort Sahl Hasheesh link at
+`/holidays/l/?date=2027-12-04&boardBasis=&masterId=13208375&rooms=2&nights=7`
+opens Hurghada hotel 5021318 with any board basis. An empty or omitted departure
+airport on either link means any supported UK airport. The room value represents one
 room for two adults. Travellers can change airports, stay length, board and rooms
 on the deal, or return to the original results. The property card opens the
 gallery, description, facilities, reviews and map. Address and coordinates come
@@ -265,9 +326,8 @@ from the hotel API. The review panel displays scores and counts when supplied.
 Selecting **Hotels** opens the room and board choices for the same property,
 check-in, nights and guests. Sidebar edits refresh availability in place.
 A direct hotel link with no dates starts with tomorrow and one night for two
-adults. When the link omits nationality, the initial rate search uses the UK
-market and displays **Rates for United Kingdom guests · Change**. Changing the
-lead guest nationality refreshes the offers for that party.
+adults. Guests can explore descriptions and photos while rates load.
+Changing the rate country clears the old room choice before repricing.
 
 Each available option covers the complete requested room combination. Its card
 shows the board, room facilities, rate conditions, average nightly charge and
@@ -290,13 +350,21 @@ Below the rooms, **Description**, **Reviews** and **Map** open the hotel photo
 gallery, facilities, supplier review totals and address. The optional agency
 review section uses the official TrustBox iframe URL from
 `CUSTOMER_TRUSTPILOT_WIDGET_URL` in the web environment. It appears when the
-agency supplies its own business widget. [Trustpilot service-review widgets](https://help.trustpilot.com/s/article/Add-a-service-review-TrustBox-widget?language=en_US)
+agency supplies its own business widget, below both hotel details and holiday
+deals. [Trustpilot service-review widgets](https://help.trustpilot.com/s/article/Add-a-service-review-TrustBox-widget?language=en_US)
 
-Select a departure on the calendar and enter the lead guest’s nationality to
-check the hotel’s whole-stay rate. The calendar automatically checks every eligible departure in the displayed
-month, including when the selected stay has no rooms. Prices and availability
-appear together when the check finishes. Switching months starts a new check.
-A failed lookup leaves its date unchecked and the traveller can retry. Dates with inventory show the price difference from the selected stay,
+On **Flights + Hotel**, selecting a departure checks the hotel’s whole-stay
+rate and return flights independently. An Air authentication error shows the
+route, a retry action and a hotel-only option. The hotel price excludes flights
+until the API supplies a combined estimate. The calendar shows the selected date’s result
+immediately, then checks other eligible departures in the displayed month, starting
+with nearby dates and checking up to five stays at a time. Prices and availability appear as each search finishes, even
+when the selected stay has no rooms. The lowest price marker appears at the end.
+Switching months cancels outstanding lookups. Selecting a checked date reuses
+its room search for up to 30 seconds. Failed dates remain unchecked until retried.
+Hotel-only pages use a check-in picker and search just the selected stay.
+
+Dates with inventory show the price difference from the selected stay,
 or the actual room price when the selected date has no rate. Checked rates use
 the same room occupancy, board filter, currency and stay length. Seven nights
 from a 22 January check-in gives a 29 January check-out. With an overnight
@@ -334,8 +402,8 @@ one or two destinations and travel preferences. The review calculates consecutiv
 check-in and check-out dates. Travellers can copy a shareable itinerary link,
 browse hotels in either city, or open their account to send a package enquiry.
 When a stop contains a TBO hotel, the room link carries its property and city IDs,
-dates and party into that hotel’s room search. The traveller supplies the lead
-guest’s nationality before the backend requests availability.
+dates and party into that hotel’s room search. The same automatic country
+selection applies when checking availability.
 The second confirmation, **Send enquiry**, persists it. Staff reply in the
 admin dashboard and the traveller reads the reply at `/account/enquiries`.
 The planner can open TBO Air searches for the chosen party and dates. Standalone flight bookings follow the staging payment, hold, ticketing and reconciliation flow. Package enquiries remain independently tracked. [Flight booking and recovery](tbo-air-staging.md)
@@ -419,10 +487,11 @@ gateway outcomes need operator reconciliation in the original accounts. A failed
 
 ### Comparing hotels for the same stay
 
-An exact property search keeps the selected hotel first. Other suggested hotels use
-the same destination and search criteria. Removing the selection opens the full
-destination results. Dated suggestions use hotel availability, and open-date
-suggestions use the catalogue. On the Hotels tab, the calendar compares whole-stay
-room rates across check-in dates. The stay summary shows the chosen room, the
-backend total, any supplied per-person average and charges payable at the property.
+An exact property search keeps the selected hotel first. Up to three other
+suggestions use the same destination and catalogue filters. Opening one checks
+availability for the chosen stay. Removing the selection opens the full
+destination results. On the **Hotels** tab, the check-in picker changes
+the stay dates. Only the selected stay triggers a room search. The stay summary
+shows the chosen room, the backend total, any supplied per-person average and
+charges payable at the property.
 Continue carries that room’s rate into the existing authenticated price recheck.

@@ -9,7 +9,8 @@ test('light and dark preferences survive reload on a responsive homepage', async
     await page.getByRole('menuitemradio', { name: theme, exact: true }).click();
     await page.reload();
     await expect(page.locator('html')).toHaveClass(new RegExp(theme.toLowerCase()));
-    await expect(page.locator('html')).toHaveCSS('--accent-brand', '#00a7e1');
+    await expect(page.locator('html')).toHaveCSS('--holiday-blue', '#2466c8');
+    await expect(page.locator('html')).toHaveCSS('--search-button', '#007841');
     const logo = page.getByRole('banner').getByRole('img', { name: 'Best Holidays', exact: true });
     await expect(logo).toHaveAttribute('src', /best-holiday-packages-logo\.png/);
     await expect

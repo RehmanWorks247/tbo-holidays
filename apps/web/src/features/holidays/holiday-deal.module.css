@@ -1,15 +1,10 @@
-.page,
-.summary {
-  --deal-blue: #1976d2;
-  --deal-green: #087644;
-}
 .page {
   min-height: 75vh;
   color: var(--foreground);
-  background: color-mix(in srgb, var(--card) 92%, #a79375);
+  background: var(--surface-subtle);
 }
 .inner {
-  width: min(1280px, calc(100% - clamp(32px, 6vw, 84px)));
+  width: var(--page-width);
   margin-inline: auto;
   padding-block: 0 3rem;
 }
@@ -22,6 +17,7 @@
   font-weight: 650;
 }
 .fact,
+.textButton,
 .summaryBlock h4,
 .changeFlight,
 .continue {
@@ -64,14 +60,16 @@
   font-size: 0.94rem;
   color: var(--text-secondary);
 }
-.comparison button {
+.comparison p button {
   color: var(--text-link);
   font-weight: 650;
   text-decoration: underline;
 }
+.comparison button[aria-haspopup='dialog'] {
+  margin-top: 0.75rem;
+}
 .calendarPanel,
-.summary,
-.lengths {
+.summary {
   min-width: 0;
   background: var(--card);
   border: 1px solid var(--border);
@@ -93,8 +91,7 @@
   color: var(--text-secondary);
   margin: 0.4rem 0 1.2rem;
 }
-.calendarFooter,
-.nationality {
+.calendarFooter {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -119,19 +116,13 @@
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background: #157742;
+  background: var(--success);
 }
-.nationality {
-  align-items: end;
-  margin-top: 0.85rem;
-}
-.nationality label,
 .roomPicker {
   display: grid;
   gap: 0.25rem;
   font-weight: 650;
 }
-.nationality input,
 .roomPicker select {
   min-height: 2.65rem;
   border: 1px solid var(--input);
@@ -141,11 +132,6 @@
   padding: 0.45rem 0.65rem;
   font-weight: 400;
 }
-.nationality input {
-  max-width: 10rem;
-  text-transform: uppercase;
-}
-.nationality button,
 .continue {
   min-height: 2.65rem;
   border-radius: 0.5rem;
@@ -153,20 +139,13 @@
   font-weight: 700;
   text-align: center;
 }
-.nationality button {
-  background: var(--surface-accent);
-  color: var(--text-link);
-}
-.nationality button:hover {
-  text-decoration: underline;
-}
 .summary {
-  border: 2px solid var(--deal-blue);
+  border: 2px solid var(--holiday-blue);
   overflow: hidden;
 }
 .summary > h2 {
   color: white;
-  background: var(--deal-blue);
+  background: var(--holiday-blue);
   padding: 0.9rem 1.15rem;
 }
 .summaryBody,
@@ -267,14 +246,14 @@
 .continue {
   justify-content: center;
   color: white;
-  background: var(--deal-green);
+  background: var(--search-button);
   margin-top: 0.4rem;
 }
 .continue:hover {
-  background: #065e37;
+  background: var(--search-button-hover);
 }
 .dateNotice {
-  border-inline-start: 3px solid var(--deal-blue);
+  border-inline-start: 3px solid var(--holiday-blue);
   background: var(--muted);
   padding: 0.65rem 0.8rem;
 }
@@ -286,21 +265,6 @@
   font-size: 1.55rem;
   margin-bottom: 1rem;
 }
-.lengths {
-  display: flex;
-  flex-wrap: wrap;
-  padding: 0 0.5rem;
-}
-.lengths button {
-  flex: 1 1 5rem;
-  padding: 0.85rem 0.5rem;
-  border-bottom: 3px solid transparent;
-  font-weight: 600;
-}
-.lengths button[aria-pressed='true'] {
-  color: var(--text-link);
-  border-bottom-color: currentColor;
-}
 @media (min-width: 721px) and (max-width: 1000px) {
   .columns {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
@@ -308,7 +272,7 @@
   .columns > :first-child {
     grid-row: span 2;
   }
-  .summary {
+  .columns > .summary {
     grid-column: 2;
   }
 }

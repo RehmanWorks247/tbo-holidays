@@ -6,27 +6,18 @@ import {
   type HotelSearchResult,
   type MockHotelSearchRequest,
 } from '@hotel/contracts';
-import {
-  Building2,
-  CalendarDays,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Heart,
-  Star,
-  Utensils,
-} from 'lucide-react';
-import Image from 'next/image';
+import { CalendarDays, Check, Heart, PlaneTakeoff, Star, Utensils } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
 
 import { boardLabel } from '@/features/hotel-details/utils/board-label';
-import { serializeHotelSearch } from '@/features/hotel-search/utils/search-params';
+import { hotelResultHref, lowestHotelRate } from '@/features/hotel-search/utils/hotel-map';
 import { formatDate } from '@/lib/format-date';
 import { formatMoney } from '@/lib/format-money';
 import { usePageMessages } from '@/providers/use-page-messages';
 
+import { useHotelPhotos } from '../queries/use-hotel-photos';
 import styles from './hotel-card.module.css';
+import { HotelCardGallery } from './hotel-card-gallery';
 
 export function HotelCard({
   result,
@@ -56,21 +47,12 @@ export function HotelCard({
     locale,
     t,
   } = usePageMessages();
-  const [imageIndex, setImageIndex] = useState(0);
-  const [failedImage, setFailedImage] = useState<string>();
   const { hotel } = result;
-  const images = hotel.images;
-  const activeImage = images[imageIndex] ?? images[0];
-  const lowestRate = result.rates.reduce<HotelSearchResult['rates'][number] | undefined>(
-    (lowest, rate) =>
-      !lowest || rate.price.totalAmount < lowest.price.totalAmount ? rate : lowest,
-    undefined,
-  );
+  const { container, ...gallery } = useHotelPhotos(hotel.id, hotel.images, hotel.source !== 'mock');
+  const lowestRate = lowestHotelRate(result.rates);
   const perTraveller =
     search.filters?.priceBasis === 'per-traveller' ? lowestRate?.averagePerTraveller : undefined;
-  const hotelParams = new URLSearchParams(serializeHotelSearch(search));
-  if (holidayQuery) hotelParams.set('fromHolidays', holidayQuery);
-  const hotelUrl = dealHref ?? `/hotels/${encodeURIComponent(hotel.id)}?${hotelParams}`;
+  const hotelUrl = dealHref ?? hotelResultHref(hotel.id, search, holidayQuery);
   const fullSearch = hotelSearchRequestSchema.safeParse(search);
   const isMock = hotel.source === 'mock';
   const stay = (isMock ? previewStay : undefined) ?? (fullSearch.success ? fullSearch.data : null);
@@ -92,36 +74,20 @@ export function HotelCard({
           ? 'Excellent'
           : hotel.reviewScore >= 7
             ? 'Very good'
-            : 'Good';
+            : undefined;
   const propertySupplements =
     lowestRate?.terms?.supplements.filter((item) => item.payment === 'at-property') ?? [];
 
-  function changePhoto(direction: number) {
-    setImageIndex((current) => (current + direction + images.length) % images.length);
-  }
-
   return (
     <article className={styles.card} aria-labelledby={`hotel-${hotel.id}`}>
-      <div className={styles.gallery} aria-label={`${hotel.name} photos`} lang="en">
-        <Link href={hotelUrl} className={styles.imageLink} aria-label={`View ${hotel.name}`}>
-          {activeImage && failedImage !== activeImage ? (
-            <Image
-              src={activeImage}
-              alt={`${hotel.name} · photo ${imageIndex + 1}`}
-              fill
-              sizes="(max-width: 600px) 100vw, (max-width: 1000px) 42vw, 400px"
-              className={styles.image}
-              priority={priority && imageIndex === 0}
-              unoptimized={!activeImage.startsWith('/')}
-              onError={() => setFailedImage(activeImage)}
-            />
-          ) : (
-            <span className={styles.imageFallback}>
-              <Building2 size={40} aria-hidden="true" />
-              <span>Discover this hotel</span>
-            </span>
-          )}
-        </Link>
+      <div ref={container} className={styles.gallery} aria-label={`${hotel.name} photos`} lang="en">
+        <HotelCardGallery
+          name={hotel.name}
+          href={hotelUrl}
+          gallery={gallery}
+          sample={isMock}
+          priority={priority}
+        />
         {hotel.badges?.[0] ? <span className={styles.photoBadge}>{hotel.badges[0]}</span> : null}
         {onToggleSave && !isMock ? (
           <button
@@ -135,31 +101,6 @@ export function HotelCard({
             <Heart size={21} aria-hidden="true" fill={saved ? 'currentColor' : 'none'} />
           </button>
         ) : null}
-        {images.length > 1 ? (
-          <>
-            <button
-              type="button"
-              className={`${styles.galleryArrow} ${styles.previous}`}
-              onClick={() => changePhoto(-1)}
-              aria-label={`Previous photo of ${hotel.name}`}
-            >
-              <ChevronLeft size={22} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className={`${styles.galleryArrow} ${styles.next}`}
-              onClick={() => changePhoto(1)}
-              aria-label={`Next photo of ${hotel.name}`}
-            >
-              <ChevronRight size={22} aria-hidden="true" />
-            </button>
-          </>
-        ) : null}
-        {images.length ? (
-          <span className={styles.photoCount} aria-live="polite" aria-atomic="true">
-            {imageIndex + 1} / {images.length}
-          </span>
-        ) : null}
       </div>
       <div className={styles.information}>
         <div className={styles.heading}>
@@ -170,7 +111,9 @@ export function HotelCard({
             dir="auto"
             translate="no"
           >
-            <Link href={hotelUrl}>{hotel.name}</Link>
+            <Link prefetch={false} href={hotelUrl}>
+              {hotel.name}
+            </Link>
           </h2>
           {hotel.starRating ? (
             <span
@@ -216,7 +159,7 @@ export function HotelCard({
               }).format(hotel.reviewScore)}
               <span className={styles.reviewScale}>/10</span>
             </strong>
-            <span className={styles.reviewLabel}>{reviewLabel}</span>
+            {reviewLabel && <span className={styles.reviewLabel}>{reviewLabel}</span>}
             {hotel.reviewCount !== undefined ? (
               <small>({new Intl.NumberFormat(locale).format(hotel.reviewCount)} reviews)</small>
             ) : null}
@@ -240,6 +183,12 @@ export function HotelCard({
                 <span>{boardLabel(lowestRate.mealType)}</span>
               </p>
             ) : null}
+            {holidayQuery && !isMock && (
+              <p className={styles.stayDates}>
+                <PlaneTakeoff size={16} aria-hidden="true" />
+                Check return flights
+              </p>
+            )}
             {lowestRate ? (
               <>
                 <p className={styles.roomName} lang="und" dir="auto" translate="no">
@@ -280,6 +229,19 @@ export function HotelCard({
                   <p className={styles.priceNote} lang="en">
                     {formatMoney(lowestRate.price, locale)} for the whole stay
                   </p>
+                ) : lowestRate.averagePerTraveller !== undefined &&
+                  guests !== undefined &&
+                  guests > 1 ? (
+                  <p className={styles.priceNote} lang="en">
+                    {formatMoney(
+                      {
+                        currency: lowestRate.price.currency,
+                        totalAmount: lowestRate.averagePerTraveller,
+                      },
+                      locale,
+                    )}{' '}
+                    per person on average
+                  </p>
                 ) : null}
                 {guests !== undefined ? (
                   <p className={styles.priceNote} lang="en">
@@ -297,33 +259,39 @@ export function HotelCard({
             ) : null}
           </div>
         </div>
-        <Link href={hotelUrl} className={styles.dealButton}>
-          {dealHref
-            ? 'View deal'
-            : !lowestRate
-              ? 'View hotel'
-              : locale.startsWith('en')
-                ? 'View deal'
-                : messages.viewRooms}
-        </Link>
-        {comparison ? (
-          <label className={styles.compare} lang="en">
-            <input
-              type="checkbox"
-              aria-label={`Compare ${hotel.name}`}
-              checked={comparison.selected}
-              disabled={comparison.disabled}
-              onChange={comparison.toggle}
-            />
-            Compare
-          </label>
-        ) : null}
+        <div className={styles.actions}>
+          {comparison ? (
+            <label className={styles.compare} lang="en">
+              <input
+                type="checkbox"
+                aria-label={`Compare ${hotel.name}`}
+                checked={comparison.selected}
+                disabled={comparison.disabled}
+                onChange={comparison.toggle}
+              />
+              Compare
+            </label>
+          ) : null}
+          <Link prefetch={false} href={hotelUrl} className={styles.dealButton}>
+            {dealHref
+              ? 'View deal'
+              : !lowestRate
+                ? 'View hotel'
+                : locale.startsWith('en')
+                  ? 'View deal'
+                  : messages.viewRooms}
+          </Link>
+        </div>
         <p className={styles.priceDisclaimer} lang="en">
           {hotel.source === 'mock'
             ? 'Demo price, reviews & photos · booking unavailable'
             : lowestRate
-              ? 'Price confirmed at recheck'
-              : 'Choose dates and guests to check availability and prices'}
+              ? holidayQuery
+                ? 'Hotel price only · Check flights on the deal page'
+                : 'Price confirmed at recheck'
+              : search.checkIn && search.checkOut
+                ? 'Check live prices for your stay'
+                : 'Choose dates and guests to check availability and prices'}
         </p>
       </div>
     </article>

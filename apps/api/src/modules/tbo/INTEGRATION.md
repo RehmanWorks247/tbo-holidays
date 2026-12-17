@@ -38,11 +38,23 @@ review. No currency conversion is inferred.
 
 ## Current implementation
 
-The v2.1 read adapter implements `Search`, `PreBook`, `HotelDetails`,
-`TBOHotelCodeList`, `CountryList` (GET), and `CityList` (POST). Availability and
-details remain behind `HotelSupplier`; the TBO catalogue supplies normalized
-public destination/hotel suggestions. `TBO_READS_ENABLED=false` remains the
-default. Synthetic contract fixtures exercise these reads. On 26 November 2026,
+All [11 documented Hotel operations](API_REFERENCE.md#endpoint-index) have
+backend implementations. The gates below default to off. The 12 December 2026
+changes were checked with local fixtures. No live TBO or Stripe calls were
+made for those changes. The earlier staging observations do not certify agency
+card settlement.
+
+| Server gate | Operations | Purpose |
+| ----------- | ---------- | ------- |
+| `TBO_READS_ENABLED` | `CountryList`, `CityList`, `TBOHotelCodeList`, `HotelDetails` | Static destination, property and room content |
+| `TBO_READS_ENABLED` | `hotelcodelist` | Optional CLI validation of the global code list |
+| `TBO_READS_ENABLED` | `Search`, `PreBook` | Dated availability, rate and supplier payment checks |
+| `TBO_READS_ENABLED` | `BookingDetail`, `BookingDetailsbasedondate` | Reservation verification and single-day recovery |
+| `TBO_BOOKINGS_ENABLED` | `Book` | One dispatch after verified customer payment |
+| `TBO_CANCELLATIONS_ENABLED` | `Cancel` | One dispatch after a reviewed and accepted penalty |
+
+Availability and details remain behind `HotelSupplier`. The TBO catalogue
+supplies normalized public destination and hotel suggestions. On 26 November 2026,
 the staging account accepted a string city code and `IsDetailedResponse: "true"`
 for the city hotel catalogue. The adapter publishes named hotels, normalizes
 country codes and associates rows with the queried destination. The durable
@@ -73,16 +85,11 @@ for this account: unseen records are retained unless
 Even then removals are soft deactivations performed only after every task in the
 complete run succeeds. No stored rate or availability is valid for 15 days.
 
-On 29 October 2026, read verification again failed at CountryList with
-`SUPPLIER_UNAVAILABLE`; a separate DNS check returned `ENOTFOUND` for the assigned
-staging host. No live account data was verified and the ignored environment's
-read gate remains false. The Windows launcher supports `-EnableTboReads`: it
-verifies read schemas first, then enables reads only in its child processes and
-synchronizes the directory. It does not enable booking/payment mutations.
-
-- Search resolves a city chosen from the persisted destination directory through
-  its cached detailed hotel catalogue, then
-  searches batches of 100 hotel codes with at most three concurrent requests.
+- Search verifies a selected hotel against the destination or searches the
+  city's catalogue in batches of 100 codes with at most three concurrent requests.
+  A single-hotel availability check also uses `Search` with that hotel's code.
+  Only dated rates can proceed to PreBook. A valid no-availability reply yields
+  an empty result.
   It sends `IsDetailedResponse: false`, `ResponseTime: 23`, `MealType: 'All'` and
   an empty `ChildrenAges` array for rooms without children. It omits the
   undocumented `PreferredCurrencyCode` and ambiguous `NoOfRooms` filter.
@@ -108,10 +115,11 @@ synchronizes the directory. It does not enable booking/payment mutations.
   import worker and catalogue reads retain their compact hotel representation.
   Search returns an ordered `roomTypeKeys` array only when every room in the offer
   has an identifier. Static catalogue entries alone cannot be booked.
-- Recheck uses `PreBook` with `PaymentMode: 'Limit'`. Exactly one unit with the
-  same `BookingCode` is accepted; hotel, ordered room combination and currency
-  must match the cached search selection. PreBook requires explicit refundability
-  and cancellation policies, rejecting a refundable rate with no policies.
+- Recheck uses `PreBook` with the configured [supplier funding mode](#hotel-supplier-funding).
+  Exactly one unit must match the cached token, hotel, ordered room combination
+  and currency. PreBook requires explicit refundability and cancellation policies,
+  rejecting a refundable rate with no policies. Unavailable or expired rates
+  require a new selection.
 - Fixed/percentage cancellation policies retain room association and validated
   hotel-local wall-clock deadlines without assigning a UTC offset. Inclusions,
   amenities, promotions, transfers, rate conditions and supplements are normalized
@@ -130,26 +138,29 @@ synchronizes the directory. It does not enable booking/payment mutations.
   fulfillment rejects changed terms or a floor above the accepted total before
   supplier dispatch.
 
-The HTTP client only permits these six reads, rejects redirects, and uses safe
-domain errors without supplier response text. Search no-availability, PreBook
-expired/unavailable rates and account errors have distinct handling. Bounded
-retries cover transient HTTP/network failures and body-level throttling. The base
-URL must use HTTPS without embedded credentials, a query string or fragment.
+The read client allows seven catalogue, availability and recheck operations,
+rejects redirects and uses safe domain errors without supplier response text.
+Bounded retries cover transient HTTP/network failures and body-level throttling
+unless disabled for an individual read. The base URL must use HTTPS without
+embedded credentials, a query string or fragment.
 `TBO_SEARCH_TIMEOUT_MS` bounds the availability batch sequence; failure of any
 batch rejects the complete search. Cache hits preserve original rate expiry and
 account switching cannot reuse another account's references.
 
-`Book`, `BookingDetail`, and `Cancel` now use a separate bounded, non-retrying
-transport behind `HotelSupplier`. New bookings and cancellations have independent
-opt-in feature gates, both disabled by default. Lookup uses the read gate so
-stopping new sales does not disable reconciliation. Responses are limited to 2 MB
+`Book`, `BookingDetail`, `BookingDetailsbasedondate` and `Cancel` use a separate
+bounded, non-retrying transport behind `HotelSupplier`. Lookup uses the read gate
+so stopping new sales does not disable reconciliation. Responses are limited to 2 MB
 for booking operations and 32 MB for catalogue/search reads before JSON parsing.
 A unique supplier lookup reference is persisted before dispatch. A Book receipt
 must echo the client reference. Fulfillment verifies the confirmed itinerary and
 settlement through BookingDetail. A lookup without a known confirmation needs
 an echoed client/lookup identity or an exactly matched history record plus
-independent detail. Missing identity or ambiguous supplier status remains pending. Guest titles normalize to
-the documented Mr/Mrs/Ms enum. These interpretations require account fixtures.
+independent detail. During confirmation the room's optional `Status` must be
+`Not Cancelled` or `Confirmed` if present. Missing identity or ambiguous status
+remains pending. Guest titles normalize to the documented Mr/Mrs/Ms enum.
+The optional guest preference `Quiet room`, `High floor` or `Low floor` is saved
+in the customer snapshot and sent as `Book.SpecialRequest` only when selected.
+Checkout accepts no free text for this field. Fulfillment depends on the hotel.
 
 The checked-in Postman simulation serves country, city and hotel catalogue reads,
 hotel detail, availability, PreBook, Book, lookup and Cancel. Tests cover a
@@ -168,11 +179,8 @@ webhook with a synthetic secret and invokes the durable jobs' domain handlers
 directly. A dedicated verification of Clerk login, the queue runner and each
 vendor account is still needed before launch.
 
-On 25 November 2026 all sixteen expected TBO calls were observed in the adapter
-suite. The checkout had no assigned TBO URL or credentials for vendor testing.
-Dedicated database tests exercise dispatch claims and durable money/work records.
-They do not certify this TBO account. Customer cancellation uses an administrator's
-verified penalty quote (valid at most 15 minutes), followed by the customer's
+Customer cancellation uses an administrator's verified penalty quote
+(valid at most 15 minutes), followed by the customer's
 exact acceptance. The PDF supplies no automatic penalty-quotation endpoint;
 operators must verify charges with the supplier before submitting a quote.
 Cancellation workers check local supplier configuration before claiming an
@@ -183,19 +191,23 @@ default). Other operations use `TBO_TIMEOUT_MS` (30 seconds by default).
 
 ## Before enabling reads
 
-On **28 October 2026**, the supplied HTTPS staging endpoint was configured in the
-ignored backend environment. An authenticated CountryList attempt failed before
-dispatch because this execution environment could not resolve the hostname
-(`ENOTFOUND`). No real account payload, profile currency, inventory or latency was
-verified. Fixture tests do not establish verified staging data.
+For authorized vendor checks, configure the assigned HTTPS `TBO_BASE_URL`,
+`TBO_USERNAME` and `TBO_PASSWORD` on the backend. The following commands contact
+the assigned services. Each enables reads only in its own process, leaves `.env`
+unchanged and prints no supplier tokens.
 
-Run `pnpm --filter @hotel/api tbo:verify` from an environment that can reach the
-assigned endpoint. This enables only the command's safe read client, validates
-country/city/catalogue/detail/availability/PreBook schemas and identities, and
-prints counts/statuses without supplier tokens. It leaves `.env` unchanged.
-`TBO_VERIFY_COUNTRY`/`TBO_VERIFY_CITY` select a different sample (defaults AE/Dubai;
-a two-night stay 30 days ahead). Success validates those samples, not sales
-certification or the account's tax-inclusive fare agreement. See
+- `pnpm --filter @hotel/api tbo:verify` checks country, city, catalogue, details,
+  availability and PreBook for a two-night stay 30 days ahead. The default
+  AE/Dubai sample can be changed via `TBO_VERIFY_COUNTRY` and `TBO_VERIFY_CITY`.
+  A configured card mode also checks issuer metadata during PreBook.
+- `pnpm --filter @hotel/api tbo:verify --all-codes` runs **only** one bodyless
+  `GET /hotelcodelist` against the catalogue base or primary URL. It accepts
+  up to 32,000,000 decoded bytes, verifies unique positive safe integers in
+  `HotelCodes[]` and validates `Status` when present. Success reports the stage,
+  count and elapsed time. It never imports, publishes or deactivates hotels.
+
+The Windows launcher can run the default check via `-EnableTboReads` before
+enabling child-process reads and directory sync. See
 [live search operations](../../../../../docs/live-hotel-search.md).
 
 1. Obtain the assigned HTTPS sandbox/live base URLs and credentials. The PDF's
@@ -213,20 +225,56 @@ certification or the account's tax-inclusive fare agreement. See
    contract. Percentage penalties are retained as percentages; the unresolved
    calculation basis is not converted into an invented fixed charge.
 
+## Hotel supplier funding
+
+Hosted Stripe Checkout collects the retail price from the guest. The agency
+pays TBO the supplier net. The server selects one `TBO_HOTEL_PAYMENT_MODE` for
+PreBook and Book. Customer card details never populate TBO's `PaymentInfo`.
+
+| Mode | Prerequisites and Book behavior |
+| ---- | ------------------------------- |
+| `Limit` (default) | TBO agency credit. Omits `PaymentInfo` and makes no Issuing requests. |
+| `NewCard` | Existing agency Stripe Issuing virtual card with an individual holder and billing address. Sends number, CVC, expiry, holder, address, billing amount and currency. |
+| `SavedCard` | Verify that the exact same agency virtual card is already saved with TBO before setting `TBO_SAVED_CARD_VERIFIED=true`. Sends only `CvvNumber`. TBO exposes no card ID comparison here. Reconfirm the match whenever the account or card changes. |
+
+Both card modes require enabled reads, `TBO_SUPPLIER_ENVIRONMENT`, the approved
+`TBO_ISSUING_CARD_ID` and a separate restricted `TBO_ISSUING_SECRET_KEY` for
+the matching test or live environment. Confirm permission to read the required
+Issuing fields, approved spending limits, secure card-data handling and TBO
+eligibility before enabling either mode. The adapter does not issue cards.
+
+1. PreBook must offer exactly one billing option in the supplier fare currency
+   with the same positive net in exact minor units and zero convenience charges.
+   The server checks the issuer's card identity, environment, currency, expiry,
+   active virtual card and holder status without requesting the number or CVC.
+   Unsupported FX, fees, ambiguous options or unavailable funding stop checkout.
+2. The private quote binds the method, account and source fingerprints, currency,
+   net and zero fee. Checkout checks the configured source. After verified
+   payment the worker rechecks rate, terms and funding before the single dispatch.
+   Only that Book attempt requests the needed sensitive fields from Issuing.
+   Keep them out of storage, logs, browser responses and diagnostics.
+3. If funding fails after customer payment but before Book is sent, the worker
+   requests a customer refund. There is no automatic fallback to credit. A lost
+   Book reply requires reconciliation. BookingDetail sends the original payment
+   mode without card details, including during history fallback and cancellation
+   recovery. Legacy bookings default to `Limit`.
+
+See [Book fields](API_REFERENCE.md#book-and-identifiers) and the
+[settlement adapter](tbo-hotel-settlement.ts) for the exact mappings.
+
 ## Before enabling booking operations
 
-Set `TBO_SUPPLIER_ENVIRONMENT` on the backend when enabling hosted hotel
-payments. Use `staging` with Stripe test credentials and `production` with
-the approved live agency endpoint and Stripe live credentials. The API checks
-this pairing at startup. The documented staging endpoint on
-`api.tbotechnology.in/TBOHolidays_HotelAPI` rejects a production designation.
-The public storefront's staging label and room-review switch control its
-presentation. Backend payment and supplier permissions still govern checkout.
+Run the full backend with `HOTEL_DATA_MODE=live`, verified `TBO_READS_ENABLED`
+and durable `JOBS_ENABLED`. Hotel checkout requires `TBO_BOOKINGS_ENABLED`,
+`PAYMENT_PROVIDER=stripe`, `card` in `STRIPE_PAYMENT_METHODS`, `STRIPE_SECRET_KEY`
+and `STRIPE_WEBHOOK_SECRET`. Use `TBO_SUPPLIER_ENVIRONMENT=staging` with test
+credentials or `production` with the approved live agency endpoint and live
+credentials. The API validates the pairing at startup. The separate cancellation
+gate requires reads and jobs as well. Storefront labels cannot enable operations.
 
-- Verify the implemented PreBook policy, condition, supplement and room mappings
-  against account fixtures. The backend now returns these terms, and checkout now requires explicit
-  acceptance of the displayed mandatory charges/conditions. Account-specific
-  verification remains required before enabling sales.
+- Verify PreBook policies, conditions, supplements and room mappings against
+  account fixtures. Checkout requires explicit acceptance of displayed mandatory
+  charges and conditions.
 - Verify the implemented unique `BookingReferenceId` lookup after Book
   dispatch, distinct from the application's client reference.
   The PDF distinguishes this field from `ClientReferenceId`.

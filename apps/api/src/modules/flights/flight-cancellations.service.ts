@@ -148,7 +148,7 @@ export class FlightCancellationsService {
         c.expiresAt?.toISOString() === input.expiresAt
       )
         return;
-      await tx.flightCancellation.update({
+      const quoted = await tx.flightCancellation.update({
         where: { bookingId: id },
         data: {
           automatedRefund: automatic,
@@ -158,6 +158,13 @@ export class FlightCancellationsService {
           quoteReference: input.supplierReference,
           expiresAt: new Date(input.expiresAt),
           acceptedAt: null,
+        },
+      });
+      await tx.outboxEvent.create({
+        data: {
+          kind: 'FLIGHT_CANCELLATION_QUOTE_EMAIL',
+          aggregateId: id,
+          dedupeKey: 'flight-cancellation-quote:' + quoted.quoteId,
         },
       });
       await this.audit(tx, id, operatorId, 'quoted');

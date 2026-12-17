@@ -1,0 +1,227 @@
+.rail {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+}
+.card {
+  overflow: hidden;
+  background: var(--card);
+  border: 2px solid var(--holiday-blue);
+  border-radius: 0.75rem;
+  color: var(--checkout-ink, var(--foreground));
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.mobileToggle {
+  display: none;
+}
+.reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem 0.7rem;
+  background: var(--holiday-blue);
+  color: white;
+  padding: 0.75rem 1rem;
+  font-weight: 750;
+}
+.reference span {
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+.cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.9;
+  object-fit: cover;
+}
+.section,
+.facts,
+.rooms {
+  padding: 1rem;
+}
+.section:not(:last-child),
+.facts,
+.rooms {
+  border-bottom: 1px solid var(--border);
+}
+.name,
+.subheading {
+  font-weight: 750;
+  line-height: 1.2;
+}
+.name {
+  font-size: 1.2rem;
+}
+.stars {
+  display: flex;
+  gap: 0.1rem;
+  margin-top: 0.25rem;
+}
+.location,
+.rooms p:first-of-type,
+.prices dt {
+  color: var(--text-secondary);
+}
+.location {
+  margin-top: 0.4rem;
+}
+.links,
+.facts,
+.rooms,
+.prices {
+  display: grid;
+  gap: 0.65rem;
+}
+.links {
+  margin-top: 1rem;
+}
+.links a,
+.facts li,
+.rooms li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  line-height: 1.4;
+}
+.links a {
+  align-items: center;
+  width: fit-content;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+}
+.links a:hover {
+  color: var(--text-link);
+}
+.links svg:first-child,
+.facts svg,
+.rooms svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+.rooms li + li {
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border);
+}
+.rooms p + p {
+  margin-top: 0.2rem;
+}
+.subheading {
+  font-size: 1.05rem;
+  margin-bottom: 0.85rem;
+}
+.prices > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.prices dd {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.prices .total {
+  font-weight: 750;
+}
+.total:not(:first-child) {
+  padding-top: 0.8rem;
+  margin-top: 0.15rem;
+  border-top: 1px solid var(--border);
+}
+.total dt {
+  color: inherit;
+}
+.total dd {
+  font-size: 1.35rem;
+}
+.perPerson dd {
+  font-weight: 700;
+}
+.charges,
+.terms,
+.testNotice {
+  margin-top: 1rem;
+}
+.charges h4 {
+  font-weight: 700;
+  margin-bottom: 0.4rem;
+}
+.prices small {
+  display: block;
+}
+.terms summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  background: var(--surface-subtle);
+  border-radius: 0.4rem;
+  padding: 0.65rem 0.75rem;
+}
+.terms summary::-webkit-details-marker {
+  display: none;
+}
+.terms summary svg {
+  flex-shrink: 0;
+}
+.terms[open] summary svg,
+.mobileToggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.terms > section {
+  border: 0;
+  padding: 0.8rem 0 0;
+}
+.testNotice {
+  display: block;
+  color: var(--text-secondary);
+}
+@media (max-width: 780px) {
+  .rail {
+    order: -1;
+    gap: 0.65rem;
+  }
+  .mobileToggle {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    width: 100%;
+    padding: 0.8rem 1rem;
+    text-align: start;
+    font-weight: 650;
+    background: var(--holiday-blue);
+    color: white;
+  }
+  .mobileToggle strong {
+    margin-inline-start: auto;
+  }
+  .contents[data-expanded='false'] {
+    display: none;
+  }
+  .cover {
+    max-height: 16rem;
+  }
+}
+.previewTerms,
+.enquiry {
+  padding: 0.75rem 1rem;
+}
+.previewTerms {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+}
+.enquiry a {
+  color: var(--text-link);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}

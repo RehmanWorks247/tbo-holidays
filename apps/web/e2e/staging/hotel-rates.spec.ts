@@ -77,7 +77,7 @@ test('select an imported hotel, add dates, and view its supplier room rates', as
   await form.getByRole('button', { name: /^Check-in/ }).click();
   await chooseCheckIn(page, checkIn);
   await form.getByRole('button', { name: /^Rooms/ }).click();
-  await page.getByLabel('Guest nationality').fill('GB');
+  await expect(page.locator('input[name=nationality]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Done', exact: true }).click();
 
   const [response] = await Promise.all([
@@ -94,8 +94,11 @@ test('select an imported hotel, add dates, and view its supplier room rates', as
     ),
     form.getByRole('button', { name: 'Search hotels', exact: true }).click(),
   ]);
+  await expect(page.getByRole('searchbox', { name: 'Search countries' })).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.has('nationality')).toBe(false);
   const requested = new URL(response.url()).searchParams;
   expect(requested.get('hotelId')).toBe(selected.id);
+  expect(requested.get('nationality')).toBe(process.env.E2E_VISITOR_COUNTRY ?? 'GB');
   expect(requested.get('destination')).toBe(selected.destinationId);
   expect(requested.get('checkIn')).toBe(checkIn.toISOString().slice(0, 10));
   expect(requested.get('checkOut')).toBe(checkOut.toISOString().slice(0, 10));
@@ -110,6 +113,14 @@ test('select an imported hotel, add dates, and view its supplier room rates', as
     'This hotel needs at least one available staging room for the test stay',
   ).toBeGreaterThan(0);
 
+  const resultCard = page.getByRole('article', { name: selected.name, exact: true });
+  const preview = resultCard.locator('img').first();
+  await resultCard.scrollIntoViewIfNeeded();
+  await expect(preview).toBeVisible();
+  await expect
+    .poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+
   // The property may reuse the inventory or fetch fresher offers for this exact stay.
   let roomResponse = response;
   const recordRoomResponse = (candidate: Response) => {
@@ -123,7 +134,7 @@ test('select an imported hotel, add dates, and view its supplier room rates', as
       roomResponse = candidate;
   };
   page.on('response', recordRoomResponse);
-  await page.getByRole('link', { name: selected.name, exact: true }).click();
+  await resultCard.getByRole('link', { name: selected.name, exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === '/hotels/' + selected.id);
   await expect(page.getByRole('heading', { level: 1, name: selected.name })).toBeVisible();
   const rooms = page.getByRole('region', { name: 'Choose room and board basis' });
@@ -160,9 +171,10 @@ test('select an imported hotel, add dates, and view its supplier room rates', as
     seen.add(id);
     const name = rate.terms?.roomNames.join(' + ') || rate.roomName;
     await expect(card.getByRole('heading', { name, exact: true })).toBeVisible();
+    // A board label such as "Room Only" may also appear in the rate inclusions.
     if (rate.mealType)
       await expect(
-        card.getByText(rate.mealType.replaceAll('_', ' '), { exact: true }),
+        card.getByText(rate.mealType.replaceAll('_', ' '), { exact: true }).first(),
       ).toBeVisible();
     expect(rate.price.currency).toBe(currency);
     const total = formatMinorAmount(rate.price.totalAmount, currency, 'en-GB');
@@ -182,6 +194,39 @@ test('select an imported hotel, add dates, and view its supplier room rates', as
     }
   }
   expect(seen.size).toBe(rates.length);
+  await page.goto('/');
+  const recent = page.getByRole('region', { name: 'Recently viewed hotels' });
+  const revisit = recent.getByRole('link').filter({ hasText: selected.name });
+  await expect(revisit).toBeVisible();
+  const previous = new URL((await revisit.getAttribute('href'))!, page.url());
+  expect(previous.pathname).toBe('/hotels/' + selected.id);
+  for (const key of ['checkIn', 'checkOut', 'currency', 'rooms', 'destination'])
+    expect(previous.searchParams.get(key)).toBe(requested.get(key));
+  expect(previous.searchParams.has('nationality')).toBe(false);
+  await revisit.click();
+  await expect(rooms.getByRole('article').first()).toBeVisible();
+  if (process.env.E2E_SHOPPING_PREVIEW === 'true') {
+    const chosen = page.getByRole('complementary', { name: 'Your chosen hotel' });
+    await chosen.getByRole('button', { name: 'Save ' + selected.name, exact: true }).click();
+    await expect(
+      chosen.getByRole('button', { name: 'Unsave ' + selected.name, exact: true }),
+    ).toBeVisible();
+    await page.getByRole('banner').getByRole('link', { name: 'Saved hotels', exact: true }).click();
+    await expect(page).toHaveURL((url) => url.pathname === '/shortlist');
+    await page.reload();
+    const saved = page.getByRole('article').filter({ hasText: selected.name });
+    await expect(saved.getByRole('link', { name: 'View hotel' })).toBeVisible();
+    await saved
+      .getByRole('button', { name: 'Remove ' + selected.name + ' from saved hotels' })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Find somewhere you’ll love' })).toBeVisible();
+  }
+  await page.goto('/');
+  await recent.getByRole('button', { name: 'Clear all' }).click();
+  await expect(recent).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('tab', { name: 'Hotels', exact: true })).toBeVisible();
+  await expect(recent).toHaveCount(0);
   console.log(
     `${selected.name}, ${selected.destinationName}, ${requested.get('checkIn')} to ${requested.get('checkOut')}. Verified ${rates.length} ${currency} room rates.`,
   );

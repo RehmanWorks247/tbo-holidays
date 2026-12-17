@@ -1,5 +1,7 @@
-import { ChevronLeft } from 'lucide-react';
+import { BedDouble, ChevronLeft, Plane } from 'lucide-react';
 import Link from 'next/link';
+
+import { savedHotelsPath, shoppingPreview } from '@/config/env';
 
 import styles from './holiday-deal-navigation.module.css';
 
@@ -20,8 +22,9 @@ export function HolidayDealNavigation({
           Back to search
         </Link>
         <div>
-          <Link href="/bookings" prefetch={false}>
-            Manage my booking
+          {packageHref !== undefined && <a href="#rooms">Room and board</a>}
+          <Link href={shoppingPreview ? savedHotelsPath : '/bookings'} prefetch={false}>
+            {shoppingPreview ? 'Saved hotels' : 'Manage my booking'}
           </Link>
           <Link href="/help">FAQs &amp; travel information</Link>
         </div>
@@ -30,15 +33,19 @@ export function HolidayDealNavigation({
         {packageHref !== undefined ? (
           <>
             <Link href={packageHref} prefetch={false}>
-              Flights + Hotel
+              <Plane size={19} aria-hidden="true" /> Flights + Hotel
             </Link>
-            <span aria-current="page">Hotels</span>
+            <span aria-current="page">
+              <BedDouble size={19} aria-hidden="true" /> Hotels
+            </span>
           </>
         ) : (
           <>
-            <span aria-current="page">Flights + Hotel</span>
+            <span aria-current="page">
+              <Plane size={19} aria-hidden="true" /> Flights + Hotel
+            </span>
             <Link href={hotelHref} prefetch={false}>
-              Hotels
+              <BedDouble size={19} aria-hidden="true" /> Hotels
             </Link>
           </>
         )}

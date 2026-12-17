@@ -69,6 +69,32 @@ describe('shareable holiday results', () => {
     });
   });
 
+  it('opens The V Luxury Resort with the linked December stay and any airport', () => {
+    const link = url(
+      linkedHolidayHref({
+        masterId: '13208375',
+        date: '2027-12-04',
+        boardBasis: '',
+        rooms: '2',
+        nights: '7',
+      }),
+    );
+    expect(link.pathname).toBe('/holidays/5021318');
+    expect(link.searchParams.has('nationality')).toBe(false);
+    expect(link.searchParams.has('dealBoard')).toBe(false);
+    expect(readHolidayResults(link.searchParams, today)).toMatchObject({
+      invalid: false,
+      draft: {
+        destination: '121580',
+        destinationLabel: 'Hurghada',
+        airport: 'ANY',
+        checkIn: '2027-12-04',
+        checkOut: '2027-12-11',
+        rooms: [{ adults: 2, childrenAges: [] }],
+      },
+    });
+  });
+
   it('keeps unmatched external references in the hotel selector with the supplied travel details', () => {
     const link = url(
       linkedHolidayHref({
@@ -97,10 +123,11 @@ describe('shareable holiday results', () => {
       current.set(key, 'old');
     const edited = editedHolidayDealParams(current, selected);
     const { dealQuery, resultsQuery } = holidayDealResultsParams(edited);
+    original.delete('nationality');
     expect(resultsQuery.toString()).toEqual(original.toString());
     expect(edited.get('dealDate')).toBe(selected.checkIn);
     expect(edited.get('dealNights')).toBe(String(selected.nights));
-    expect(edited.get('nationality')).toBe('GB');
+    expect(edited.has('nationality')).toBe(false);
     expect(edited.get('dealCurrency')).toBe('EUR');
     for (const key of ['dealOffer', 'dealRoom', 'dealOrigin', 'dealArrival', 'dealReturn'])
       expect(edited.has(key)).toBe(false);

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   adminPackageOfferSchema,
   enquiryPageSize,
+  holidayPlanSchema,
   type PackageOfferOutcome,
   type PackageOfferQuote,
   packageOfferQuoteSchema,
@@ -16,6 +17,7 @@ import { Prisma, type TboPackageOffer } from '@prisma/client';
 import { DomainError } from '../../common/errors/domain-error';
 import type { Environment } from '../../config/environment';
 import { DatabaseService } from '../../database/database.service';
+import { scheduleReminder } from '../notifications/email-schedule';
 import { assertMinorAmount } from '../pricing/currency.service';
 import { presentEnquiry } from './holiday-enquiries.service';
 
@@ -251,6 +253,7 @@ export class PackageOffersService {
           dedupeKey: 'package-offer:' + row.id,
         },
       });
+      await scheduleReminder(tx, 'PACKAGE_EXPIRY_EMAIL', row.id, row.expiresAt);
       return adminOffer(row);
     });
   }
@@ -337,6 +340,18 @@ export class PackageOffersService {
           dedupeKey: 'package-outcome:' + id,
         },
       });
+      if (confirmed) {
+        const enquiry = await tx.holidayEnquiry.findUniqueOrThrow({
+          where: { id: row.enquiryId },
+          select: { plan: true },
+        });
+        await scheduleReminder(
+          tx,
+          'PACKAGE_REMINDER_EMAIL',
+          id,
+          new Date(holidayPlanSchema.parse(enquiry.plan).departure),
+        );
+      }
       return adminOffer(updated);
     });
   }

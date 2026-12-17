@@ -10,6 +10,19 @@ export const PopoverTrigger = PopoverPrimitive.Trigger;
 export const PopoverAnchor = PopoverPrimitive.Anchor;
 export const PopoverClose = PopoverPrimitive.Close;
 
+// A closing picker must not steal focus after the traveller has moved on.
+export function preserveOutsideFocus(event: Event) {
+  const focused = document.activeElement;
+  if (
+    focused &&
+    focused !== document.body &&
+    event.target instanceof HTMLElement &&
+    !event.target.contains(focused)
+  ) {
+    event.preventDefault();
+  }
+}
+
 export function PopoverContent({
   className,
   align = 'center',

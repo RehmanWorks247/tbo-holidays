@@ -69,6 +69,9 @@ describe.skipIf(!tboUrl || !stripePort || !emailPort)(
     let authorization: string;
     let operator: string;
     let notifications: NotificationsService;
+    const issuerReads: string[][] = [];
+    let rejectExpansion = false;
+    let hotelDispatches = 0;
 
     async function manageBookingRequest(product: BookingRequestProduct, bookingId: string) {
       const api = request(app.getHttpServer());
@@ -268,6 +271,45 @@ describe.skipIf(!tboUrl || !stripePort || !emailPort)(
             headers.set('x-mock-slug', 'paypal');
             return realFetch(paypalUrl + url.pathname, { ...init, headers });
           }
+          if (
+            url.origin === 'https://api.stripe.com' &&
+            url.pathname === '/v1/issuing/cards/ic_fixture'
+          ) {
+            const fields = url.searchParams.getAll('expand[]');
+            if (new Headers(init?.headers).get('authorization') !== 'Bearer rk_test_issuer')
+              throw new Error('Unexpected issuer identity');
+            issuerReads.push(fields);
+            if (fields.length && rejectExpansion)
+              return Promise.resolve(new Response(null, { status: 403 }));
+            return Promise.resolve(
+              Response.json({
+                id: 'ic_fixture',
+                object: 'issuing.card',
+                currency: 'gbp',
+                type: 'virtual',
+                status: 'active',
+                livemode: false,
+                exp_year: 2099,
+                exp_month: 7,
+                cardholder: {
+                  status: 'active',
+                  individual: { first_name: 'Fixture', last_name: 'Agency' },
+                  billing: {
+                    address: {
+                      line1: 'Synthetic',
+                      line2: null,
+                      city: 'London',
+                      postal_code: 'Demo',
+                      country: 'GB',
+                    },
+                  },
+                },
+                ...(fields.includes('cvc') ? { cvc: '0'.repeat(3) } : {}),
+                ...(fields.includes('number') ? { number: '42'.repeat(8) } : {}),
+              }),
+            );
+          }
+          if (url.href === tboUrl + '/Book') hotelDispatches++;
           if (loopback(url.href)) return realFetch(input, init);
           if (url.href === 'https://api.resend.com/emails')
             return realFetch(`http://127.0.0.1:${emailPort}/emails`, {
@@ -1116,176 +1158,314 @@ describe.skipIf(!tboUrl || !stripePort || !emailPort)(
       },
     );
 
-    it('books a verified payment, issues a voucher and refunds an accepted cancellation', async () => {
-      const api = request(app.getHttpServer());
-      const date = (days: number) =>
-        new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
-      const search = await api
-        .get('/api/v1/hotels/search')
-        .query({
-          destination: 'Dubai',
-          hotelId: '100',
-          checkIn: date(30),
-          checkOut: date(32),
-          nationality: 'GB',
-          rooms: JSON.stringify([{ adults: 1, childrenAges: [] }]),
-          currency: 'GBP',
-        })
-        .expect(200);
-      const [rate] = hotelSearchResponseSchema.parse(search.body.data).hotels[0]!.rates;
-      expect(rate?.price.totalAmount).toBe(12000);
-      expect(search.text).not.toContain('BookingCode');
-      await api.post('/api/v1/hotels/recheck').send({ rateId: rate!.rateId }).expect(401);
-      const recheck = await api
-        .post('/api/v1/hotels/recheck')
-        .set('Authorization', authorization)
-        .send({ rateId: rate!.rateId })
-        .expect(201);
-      const quote = quoteResponseSchema.parse(recheck.body.data);
-      const intent = await api
-        .post('/api/v1/bookings')
-        .set('Authorization', authorization)
-        .send({ quoteId: quote.id, idempotencyKey: randomUUID() })
-        .expect(201);
-      const { id } = bookingResponseSchema.parse(intent.body.data);
-      await api
-        .patch(`/api/v1/bookings/${id}/guests`)
-        .set('Authorization', authorization)
-        .send({
-          contactEmail: 'guest@example.test',
-          contactPhone: '+441234567890',
-          guests: [
-            {
-              title: 'Ms',
-              firstName: 'Test',
-              lastName: 'Traveller',
-              type: 'ADULT',
-              leadGuest: true,
-              roomIndex: 0,
-            },
-          ],
-        })
-        .expect(200);
-      const checkout = await api
-        .post('/api/v1/payments/checkout')
-        .set('Authorization', authorization)
-        .send({ bookingId: id, idempotencyKey: randomUUID() })
-        .expect(201);
-      const { paymentId } = checkoutResponseSchema.parse(checkout.body.data);
-      const payment = await db.payment.findUniqueOrThrow({ where: { id: paymentId } });
-      await settleIndividualOrder(payment.providerPaymentId!);
-      await deliverEmail(
-        () => notifications.sendPaymentReceipt(id),
-        'payment-receipt:' + id,
-        'guest@example.test',
-        'Staging · Your hotel payment receipt',
-        'Payment received.',
-      );
-      const work = await db.outboxEvent.findUniqueOrThrow({
-        where: { dedupeKey: `booking-fulfillment:${id}` },
-      });
-      expect(work.kind).toBe('BOOKING_FULFILLMENT');
-      // Consume the durable job deterministically without running background workers on unrelated test rows.
-      await app.get(BookingFulfillmentService).fulfill(work.aggregateId);
-      const trip = await api
-        .get(`/api/v1/bookings/${id}`)
-        .set('Authorization', authorization)
-        .expect(200);
-      expect(bookingResponseSchema.parse(trip.body.data)).toMatchObject({
-        id,
-        bookingStatus: 'BOOKING_CONFIRMED',
-        paymentStatus: 'PAYMENT_SUCCEEDED',
-        price: { currency: 'GBP', totalAmount: 12000 },
-        voucherAvailable: true,
-      });
-      const voucher = await api
-        .get(`/api/v1/bookings/${id}/document?type=voucher`)
-        .set('Authorization', authorization)
-        .expect(200);
-      expect(voucher.text).toContain('Fixture Courtyard');
-      await manageBookingRequest('hotel', id);
-      await deliverEmail(
-        () => notifications.sendBookingConfirmation(id),
-        'confirmation:' + id,
-        'guest@example.test',
-        'Staging · Your hotel booking is confirmed',
-        'Confirmation number: TBO-',
-      );
-      expect(voucher.text).toContain('Best Holidays');
-      expect(voucher.text).toContain('TBO-');
-      expect(voucher.headers['cache-control']).toBe('private, no-store');
-      await api
-        .get(`/api/v1/bookings/${id}/document?type=voucher`)
-        .set('Authorization', operator)
-        .expect(404);
-
-      await api
-        .post(`/api/v1/bookings/${id}/cancel`)
-        .set('Authorization', authorization)
-        .send({})
-        .expect(201);
-      const quoteCancellation = (session: string) =>
-        api
-          .post(`/api/v1/admin/bookings/${id}/cancellation-quote`)
-          .set('Authorization', session)
-          .send({
+    const journeys = directPaypal
+      ? [{ mode: 'Limit', scenario: 'standard', offset: 30 }]
+      : [
+          { mode: 'Limit', scenario: 'standard', offset: 30 },
+          { mode: 'NewCard', scenario: 'standard', offset: 35 },
+          { mode: 'SavedCard', scenario: 'standard', offset: 40 },
+          { mode: 'NewCard', scenario: 'agency card rejected', offset: 45 },
+          { mode: 'SavedCard', scenario: 'lost Book response', offset: 50 },
+        ];
+    it.each(journeys)(
+      'hotel $mode books a verified payment or refunds a known failure ($scenario)',
+      async ({ mode, scenario, offset }) => {
+        const reject = scenario === 'agency card rejected';
+        const lost = scenario === 'lost Book response';
+        const config = app.get(ConfigService);
+        config.set('TBO_HOTEL_PAYMENT_MODE', mode);
+        config.set('TBO_ISSUING_CARD_ID', 'ic_fixture');
+        config.set('TBO_ISSUING_SECRET_KEY', 'rk_test_issuer');
+        config.set('TBO_SAVED_CARD_VERIFIED', mode === 'SavedCard');
+        rejectExpansion = reject;
+        hotelDispatches = 0;
+        issuerReads.length = 0;
+        const api = request(app.getHttpServer());
+        const date = (days: number) =>
+          new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+        const search = await api
+          .get('/api/v1/hotels/search')
+          .query({
+            destination: 'Dubai',
+            hotelId: lost ? '102' : '100',
+            checkIn: date(offset),
+            checkOut: date(offset + 2),
+            nationality: 'GB',
+            rooms: JSON.stringify([{ adults: 1, childrenAges: [] }]),
             currency: 'GBP',
-            penaltyAmount: 2000,
-            expiresAt: new Date(Date.now() + 600000).toISOString(),
-            supplierReference: 'fixture-penalty',
+          })
+          .expect(200);
+        const [rate] = hotelSearchResponseSchema.parse(search.body.data).hotels[0]!.rates;
+        expect(rate?.price.totalAmount).toBe(12000);
+        expect(search.text).not.toContain('BookingCode');
+        await api.post('/api/v1/hotels/recheck').send({ rateId: rate!.rateId }).expect(401);
+        const recheck = await api
+          .post('/api/v1/hotels/recheck')
+          .set('Authorization', authorization)
+          .send({ rateId: rate!.rateId })
+          .expect(201);
+        const quote = quoteResponseSchema.parse(recheck.body.data);
+        expect(recheck.text).not.toMatch(/funding|sourceScope|ic_fixture|PaymentInfo/);
+        const stored = await db.priceQuote.findUniqueOrThrow({ where: { id: quote.id } });
+        expect(stored.supplierMetadata).toMatchObject({
+          funding: {
+            method:
+              mode === 'Limit' ? 'credit' : mode === 'NewCard' ? 'virtual-card' : 'stored-card',
+            currency: 'GBP',
+            amount: 11000,
+            feeAmount: 0,
+          },
+        });
+        expect(JSON.stringify(stored.supplierMetadata)).not.toMatch(
+          /ic_fixture|rk_test_|address|cvc|cardholder/i,
+        );
+        expect(issuerReads).toEqual(mode === 'Limit' ? [] : [[]]);
+        const intent = await api
+          .post('/api/v1/bookings')
+          .set('Authorization', authorization)
+          .send({ quoteId: quote.id, idempotencyKey: randomUUID() })
+          .expect(201);
+        const { id } = bookingResponseSchema.parse(intent.body.data);
+        await api
+          .patch(`/api/v1/bookings/${id}/guests`)
+          .set('Authorization', authorization)
+          .send({
+            specialRequest: 'Quiet room',
+            contactEmail: 'guest@example.test',
+            contactPhone: '+441234567890',
+            guests: [
+              {
+                title: 'Ms',
+                firstName: 'Test',
+                lastName: 'Traveller',
+                type: 'ADULT',
+                leadGuest: true,
+                roomIndex: 0,
+              },
+            ],
+          })
+          .expect(200);
+        const idempotencyKey = randomUUID();
+        const checkoutRequest = (extra = {}) =>
+          api
+            .post('/api/v1/payments/checkout')
+            .set('Authorization', authorization)
+            .send({ bookingId: id, idempotencyKey, ...extra });
+        await checkoutRequest({
+          PaymentMode: 'NewCard',
+          PaymentInfo: { CardNumber: 'forbidden' },
+        }).expect(400);
+        if (directPaypal) {
+          const methods = await api
+            .get('/api/v1/payments/methods/' + id)
+            .set('Authorization', authorization)
+            .expect(200);
+          expect(methods.body.data).toMatchObject({ checkoutAvailable: false, methods: [] });
+          await checkoutRequest().expect(503);
+          expect(await db.payment.count({ where: { bookingId: id } })).toBe(0);
+          return;
+        }
+        config.set('TBO_HOTEL_PAYMENT_MODE', mode === 'Limit' ? 'NewCard' : 'Limit');
+        const changed = await checkoutRequest().expect(409);
+        expect(changed.body.code).toBe('SUPPLIER_ENVIRONMENT_MISMATCH');
+        expect(await db.payment.count({ where: { bookingId: id } })).toBe(0);
+        config.set('TBO_HOTEL_PAYMENT_MODE', mode);
+        const checkout = await checkoutRequest().expect(201);
+        const { paymentId } = checkoutResponseSchema.parse(checkout.body.data);
+        const payment = await db.payment.findUniqueOrThrow({ where: { id: paymentId } });
+        if (mode === 'Limit') {
+          const gatewayState = async (state: 'open' | 'paid') => {
+            const control = await fetch(
+              'http://127.0.0.1:' +
+                stripePort +
+                '/__test/sessions/' +
+                payment.providerPaymentId +
+                '/' +
+                state,
+              { method: 'POST', headers: { 'x-mock-slug': 'stripe' } },
+            );
+            expect(control.status).toBe(200);
+          };
+          // Simulate Stripe accepting a session when the response never reached our database.
+          await gatewayState('open');
+          await db.payment.update({
+            where: { id: paymentId },
+            data: {
+              providerPaymentId: null,
+              checkoutUrl: null,
+              checkoutExpiresAt: null,
+              requiresReconciliation: true,
+            },
           });
-      await quoteCancellation(authorization).expect(403);
-      await quoteCancellation(operator).expect(201);
-      await api
-        .post(`/api/v1/bookings/${id}/cancel`)
-        .set('Authorization', authorization)
-        .send({ acceptedPenaltyAmount: 2000 })
-        .expect(201);
-      const cancellation = await db.outboxEvent.findUniqueOrThrow({
-        where: { dedupeKey: `cancel:${id}` },
-      });
-      await app.get(BookingCancellationService).process(cancellation.aggregateId);
-      await deliverEmail(
-        () => notifications.sendCancellation(id),
-        'cancellation:' + id,
-        'guest@example.test',
-        'Staging · Your hotel booking is cancelled',
-        'Any refund is processed separately',
-      );
-      const refund = await db.refund.findFirstOrThrow({ where: { bookingId: id } });
-      const refundWork = await db.outboxEvent.findUniqueOrThrow({
-        where: { dedupeKey: `refund:${refund.id}` },
-      });
-      await app.get(PaymentsService).processRefund(refundWork.aggregateId);
-      await deliverEmail(
-        () => notifications.sendRefundStatus(id, refund.id),
-        'refund:' + refund.id,
-        'guest@example.test',
-        'Staging · Your hotel refund has completed',
-        '100.00',
-      );
-      const cancelled = await api
-        .get(`/api/v1/bookings/${id}`)
-        .set('Authorization', authorization)
-        .expect(200);
-      expect(bookingResponseSchema.parse(cancelled.body.data)).toMatchObject({
-        paymentStatus: 'REFUNDED',
-        bookingStatus: 'BOOKING_CANCELLED',
-        refundedAmount: 10000,
-        voucherAvailable: false,
-        price: { totalAmount: 12000 },
-        refunds: [{ amount: 10000, currency: 'GBP', status: 'SUCCEEDED' }],
-      });
-      await api
-        .get(`/api/v1/bookings/${id}/document?type=voucher`)
-        .set('Authorization', authorization)
-        .expect(409);
-      const receipt = await api
-        .get(`/api/v1/bookings/${id}/document?type=receipt`)
-        .set('Authorization', authorization)
-        .expect(200);
-      expect(receipt.text).toContain('£100.00');
-      expect(receipt.text).toContain('£120.00');
-    });
+          await expect(app.get(PaymentsService).reconcile(paymentId)).rejects.toMatchObject({
+            code: 'PAYMENT_PENDING',
+          });
+          const resumed = checkoutResponseSchema.parse(
+            (await checkoutRequest().expect(201)).body.data,
+          );
+          expect(resumed).toMatchObject({ paymentId, redirectUrl: checkout.body.data.redirectUrl });
+          expect(await db.payment.count({ where: { bookingId: id } })).toBe(1);
+          await gatewayState('paid');
+        }
+        await settleIndividualOrder(payment.providerPaymentId!);
+        await deliverEmail(
+          () => notifications.sendPaymentReceipt(id),
+          'payment-receipt:' + id,
+          'guest@example.test',
+          'Staging · Your hotel payment receipt',
+          'Payment received.',
+        );
+        const work = await db.outboxEvent.findUniqueOrThrow({
+          where: { dedupeKey: `booking-fulfillment:${id}` },
+        });
+        expect(work.kind).toBe('BOOKING_FULFILLMENT');
+        // Consume the durable job deterministically without running background workers on unrelated test rows.
+        const fulfill = () => app.get(BookingFulfillmentService).fulfill(work.aggregateId);
+        await Promise.all([fulfill(), fulfill()]);
+        expect(issuerReads).toEqual(
+          mode === 'Limit' ? [] : [[], [], mode === 'SavedCard' ? ['cvc'] : ['number', 'cvc']],
+        );
+        config.set('TBO_HOTEL_PAYMENT_MODE', 'Limit');
+        expect(hotelDispatches).toBe(reject ? 0 : 1);
+        if (reject) {
+          expect(await db.booking.findUniqueOrThrow({ where: { id } })).toMatchObject({
+            bookingStatus: 'BOOKING_FAILED',
+            paymentStatus: 'REFUND_PENDING',
+            failureCode: 'SUPPLIER_FUNDING_UNAVAILABLE',
+          });
+          const refunds = await db.refund.findMany({ where: { bookingId: id } });
+          expect(refunds).toMatchObject([{ paymentId, amount: 12000, currency: 'GBP' }]);
+          await app.get(PaymentsService).processRefund(refunds[0]!.id);
+          expect(await db.booking.findUniqueOrThrow({ where: { id } })).toMatchObject({
+            paymentStatus: 'REFUNDED',
+          });
+          return;
+        }
+        if (lost) {
+          expect(await db.booking.findUniqueOrThrow({ where: { id } })).toMatchObject({
+            bookingStatus: 'RECONCILIATION_REQUIRED',
+            paymentStatus: 'PAYMENT_SUCCEEDED',
+            failureCode: 'SUPPLIER_OUTCOME_UNKNOWN',
+          });
+          expect(await db.refund.count({ where: { bookingId: id } })).toBe(0);
+          await fulfill();
+          await expect(app.get(BookingFulfillmentService).reconcile(id)).rejects.toMatchObject({
+            code: 'SUPPLIER_BOOKING_PENDING',
+          });
+          // Make the persisted dispatch old enough for recovery, after the API switched back to credit.
+          await db.booking.update({
+            where: { id },
+            data: { supplierAttemptedAt: new Date(Date.now() - 6 * 60_000) },
+          });
+          await app.get(BookingFulfillmentService).reconcile(id);
+          expect(hotelDispatches).toBe(1);
+          expect(issuerReads).toEqual([[], [], ['cvc']]);
+        }
+        const trip = await api
+          .get(`/api/v1/bookings/${id}`)
+          .set('Authorization', authorization)
+          .expect(200);
+        expect(trip.text).not.toMatch(
+          /checkoutUrl|providerPaymentId|PaymentInfo|CvvNumber|CardNumber|ic_fixture|sourceScope/,
+        );
+        expect(bookingResponseSchema.parse(trip.body.data)).toMatchObject({
+          specialRequest: 'Quiet room',
+          id,
+          bookingStatus: 'BOOKING_CONFIRMED',
+          paymentStatus: 'PAYMENT_SUCCEEDED',
+          price: { currency: 'GBP', totalAmount: 12000 },
+          averagePerTraveller: 12000,
+          voucherAvailable: true,
+        });
+        const voucher = await api
+          .get(`/api/v1/bookings/${id}/document?type=voucher`)
+          .set('Authorization', authorization)
+          .expect(200);
+        expect(voucher.text).toContain(lost ? 'Fixture Harbour' : 'Fixture Courtyard');
+        await manageBookingRequest('hotel', id);
+        await deliverEmail(
+          () => notifications.sendBookingConfirmation(id),
+          'confirmation:' + id,
+          'guest@example.test',
+          'Staging · Your hotel booking is confirmed',
+          'Confirmation number: TBO-',
+        );
+        expect(voucher.text).toContain('Best Holidays');
+        expect(voucher.text).toContain('TBO-');
+        expect(voucher.headers['cache-control']).toBe('private, no-store');
+        await api
+          .get(`/api/v1/bookings/${id}/document?type=voucher`)
+          .set('Authorization', operator)
+          .expect(404);
+
+        await api
+          .post(`/api/v1/bookings/${id}/cancel`)
+          .set('Authorization', authorization)
+          .send({})
+          .expect(201);
+        const quoteCancellation = (session: string) =>
+          api
+            .post(`/api/v1/admin/bookings/${id}/cancellation-quote`)
+            .set('Authorization', session)
+            .send({
+              currency: 'GBP',
+              penaltyAmount: 2000,
+              expiresAt: new Date(Date.now() + 600000).toISOString(),
+              supplierReference: 'fixture-penalty',
+            });
+        await quoteCancellation(authorization).expect(403);
+        await quoteCancellation(operator).expect(201);
+        await api
+          .post(`/api/v1/bookings/${id}/cancel`)
+          .set('Authorization', authorization)
+          .send({ acceptedPenaltyAmount: 2000 })
+          .expect(201);
+        const cancellation = await db.outboxEvent.findUniqueOrThrow({
+          where: { dedupeKey: `cancel:${id}` },
+        });
+        await app.get(BookingCancellationService).process(cancellation.aggregateId);
+        await deliverEmail(
+          () => notifications.sendCancellation(id),
+          'cancellation:' + id,
+          'guest@example.test',
+          'Staging · Your hotel booking is cancelled',
+          'Any refund is processed separately',
+        );
+        const refund = await db.refund.findFirstOrThrow({ where: { bookingId: id } });
+        const refundWork = await db.outboxEvent.findUniqueOrThrow({
+          where: { dedupeKey: `refund:${refund.id}` },
+        });
+        await app.get(PaymentsService).processRefund(refundWork.aggregateId);
+        await deliverEmail(
+          () => notifications.sendRefundStatus(id, refund.id),
+          'refund:' + refund.id,
+          'guest@example.test',
+          'Staging · Your hotel refund has completed',
+          '100.00',
+        );
+        const cancelled = await api
+          .get(`/api/v1/bookings/${id}`)
+          .set('Authorization', authorization)
+          .expect(200);
+        expect(bookingResponseSchema.parse(cancelled.body.data)).toMatchObject({
+          paymentStatus: 'REFUNDED',
+          bookingStatus: 'BOOKING_CANCELLED',
+          refundedAmount: 10000,
+          voucherAvailable: false,
+          price: { totalAmount: 12000 },
+          refunds: [{ amount: 10000, currency: 'GBP', status: 'SUCCEEDED' }],
+        });
+        await api
+          .get(`/api/v1/bookings/${id}/document?type=voucher`)
+          .set('Authorization', authorization)
+          .expect(409);
+        const receipt = await api
+          .get(`/api/v1/bookings/${id}/document?type=receipt`)
+          .set('Authorization', authorization)
+          .expect(200);
+        expect(receipt.text).toContain('£100.00');
+        expect(receipt.text).toContain('£120.00');
+      },
+    );
   },
 );

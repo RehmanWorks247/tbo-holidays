@@ -95,8 +95,7 @@ export const dutchPage: PageMessages = {
       description: 'Antwoorden op vragen die je misschien hebt.',
       action: 'Begin met ontdekken',
       searchQuestion: 'Hoe vind ik een hotel?',
-      searchAnswer:
-        'Vul een bestemmingscode, in- en uitcheckdatums en gasten in. Kies in het gastenpaneel de nationaliteit van de hoofdgast en bovenaan je valuta. Kies daarna Zoeken.',
+      searchAnswer: 'Kies je bestemming, reisdatums en gasten en zoek naar hotels.',
       priceQuestion: 'Wanneer wordt mijn prijs bevestigd?',
       priceAnswer:
         'De kamerprijs en beschikbaarheid worden vóór het boeken opnieuw gecontroleerd. Je kunt het actuele totaal en de annuleringsvoorwaarden bekijken voordat je verdergaat.',
@@ -305,9 +304,6 @@ export const dutchPage: PageMessages = {
     nameError: 'Vul een naam van 1 tot 100 tekens in.',
     optionalPhone: 'Telefoon (optioneel)',
     phoneError: 'Vul een telefoonnummer van 5 tot 30 tekens in.',
-    optionalNationality: 'Nationaliteit (optioneel, tweelettercode)',
-    nationalityPlaceholder: 'bijv. PK',
-    nationalityError: 'Vul een landcode van twee letters in.',
     saving: 'Opslaan…',
     saveProfile: 'Profiel opslaan',
     profileSaved: 'Profiel opgeslagen.',

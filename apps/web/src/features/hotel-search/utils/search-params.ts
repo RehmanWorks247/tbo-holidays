@@ -42,12 +42,17 @@ export function serializeHotelSearch(request: MockHotelSearchRequest): string {
   return params.toString();
 }
 
+// Only availability requests and their cache keys carry the visitor's country.
+export function serializeHotelLink(request: MockHotelSearchRequest) {
+  return serializeHotelSearch({ ...request, nationality: undefined });
+}
+
 export function hotelSearchHref(request: MockHotelSearchRequest, hotelPageId?: string): string {
   const path =
     hotelPageId && request.hotelId === hotelPageId
       ? `/hotels/${encodeURIComponent(hotelPageId)}`
       : '/hotels';
-  return `${path}?${serializeHotelSearch(request)}`;
+  return `${path}?${serializeHotelLink(request)}`;
 }
 
 export function parseHotelSearch(params: Pick<URLSearchParams, 'get'>): HotelSearchRequest | null;

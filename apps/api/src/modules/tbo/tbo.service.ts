@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 
 import {
   type Hotel,
+  type HotelMapPricesRequest,
+  hotelMapPricesRequestSchema,
   type HotelSearchRequest,
   hotelSearchRequestSchema,
   supplierCurrencyMismatchDetailsSchema,
@@ -17,11 +19,11 @@ import type {
   SupplierBookingLookup,
   SupplierBookingRequest,
   SupplierBookingResult,
+  SupplierFunding,
   SupplierRate,
   SupplierSearchResult,
 } from '../hotels/hotel-supplier';
-import { CurrencyService } from '../pricing/currency.service';
-import { assertMinorAmount } from '../pricing/currency.service';
+import { assertMinorAmount, CurrencyService } from '../pricing/currency.service';
 import {
   tboHotelCodeSchema,
   tboPreBookResponseSchema,
@@ -33,6 +35,13 @@ import { TboClient } from './tbo.client';
 import { bookingRequest, configuredBookingEndpoint } from './tbo-booking.transport';
 import { getTboBooking } from './tbo-booking-lookup';
 import { TboCatalogService } from './tbo-catalog.service';
+import {
+  bookPayment,
+  fundingSource,
+  fundingUnavailable,
+  paymentMode,
+  quoteFunding,
+} from './tbo-hotel-settlement';
 
 function parseResponse<T>(schema: z.ZodType<T>, response: unknown): T {
   const parsed = schema.safeParse(response);
@@ -74,6 +83,24 @@ export class TboService implements HotelSupplier {
       ? this.parseCode(input.hotelId, 'INVALID_HOTEL_ID')
       : undefined;
     const catalog = await this.catalog.getSearchHotels(input.destination, selectedCode, deadline);
+    return this.searchCatalog(catalog, input, deadline, selectedCode);
+  }
+
+  async searchMapPrices(input: HotelMapPricesRequest): Promise<SupplierSearchResult[]> {
+    if (!hotelMapPricesRequestSchema.safeParse(input).success)
+      throw new DomainError('INVALID_SEARCH', 'The hotel price check is invalid.', 400);
+    const deadline = Date.now() + this.config.get('TBO_SEARCH_TIMEOUT_MS', { infer: true });
+    const catalog = await this.catalog.getMapHotels(input.hotelIds);
+    if (catalog.some((hotel) => !input.hotelIds.includes(hotel.id))) throw this.invalidResponse();
+    return this.searchCatalog(catalog, input, deadline);
+  }
+
+  private async searchCatalog(
+    catalog: Hotel[],
+    input: HotelSearchRequest | HotelMapPricesRequest,
+    deadline: number,
+    selectedCode?: string,
+  ): Promise<SupplierSearchResult[]> {
     const hotels = new Map(catalog.map((hotel) => [hotel.id, hotel]));
     if (hotels.size !== catalog.length) throw this.invalidResponse();
     if (selectedCode && !hotels.has(selectedCode)) {
@@ -138,9 +165,13 @@ export class TboService implements HotelSupplier {
   async recheckPrice(supplierRateId: string): Promise<SupplierRate> {
     if (!supplierRateId || supplierRateId.length > 4096)
       throw new DomainError('RATE_EXPIRED', 'Please search again to refresh this room.', 409);
+    const source = fundingSource(this.config, this.cacheScope);
     const result = parseResponse(
       tboPreBookResponseSchema,
-      await this.client.read('PreBook', { BookingCode: supplierRateId, PaymentMode: 'Limit' }),
+      await this.client.read('PreBook', {
+        BookingCode: supplierRateId,
+        PaymentMode: paymentMode[source.method],
+      }),
     );
     const candidates = result.HotelResult.flatMap((hotel) =>
       hotel.Rooms.map((room) => ({ hotel, room })),
@@ -161,12 +192,26 @@ export class TboService implements HotelSupplier {
         'The selected room has changed. Please search again.',
         409,
       );
-    return mapHotelRate(
+    const rate = mapHotelRate(
       candidates[0].room,
       candidates[0].hotel.HotelCode,
       candidates[0].hotel.Currency,
       this.money,
       candidates[0].hotel.RateConditions,
+    );
+    return {
+      ...rate,
+      funding: await quoteFunding(this.config, this.money, source, rate.price, candidates[0].hotel),
+    };
+  }
+
+  matchesFunding(funding: SupplierFunding | undefined): boolean {
+    const source = fundingSource(this.config, this.cacheScope);
+    if (!funding) return source.method === 'credit';
+    return (
+      funding.method === source.method &&
+      funding.accountScope === source.accountScope &&
+      funding.sourceScope === source.sourceScope
     );
   }
 
@@ -188,17 +233,28 @@ export class TboService implements HotelSupplier {
       input.expectedPrice.taxAmount +
       input.expectedPrice.feeAmount;
     assertMinorAmount(total);
+    if (
+      !this.matchesFunding(input.funding) ||
+      (input.funding &&
+        (input.funding.amount !== total ||
+          input.funding.currency !== input.expectedPrice.currency ||
+          input.funding.feeAmount !== 0))
+    )
+      throw fundingUnavailable();
+    configuredBookingEndpoint(this.config, 'Book');
+    const digits = this.money.digits(input.expectedPrice.currency);
     const result = parseResponse(
       tboBookResponseSchema,
       await bookingRequest(this.config, 'Book', {
         BookingCode: input.supplierRateId,
         ClientReferenceId: input.clientReference,
         BookingReferenceId: input.bookingReference,
-        TotalFare: total / 10 ** this.money.digits(input.expectedPrice.currency),
+        TotalFare: total / 10 ** digits,
         EmailId: input.contact.email,
         PhoneNumber: input.contact.phone,
         BookingType: 'Voucher',
-        PaymentMode: 'Limit',
+        ...(input.specialRequest ? { SpecialRequest: input.specialRequest } : {}),
+        ...(await bookPayment(this.config, input.funding, digits)),
         CustomerDetails: input.rooms.map((_room, index) => ({
           CustomerNames: input.guests
             .filter((guest) => guest.roomIndex === index)
@@ -261,30 +317,30 @@ export class TboService implements HotelSupplier {
 
   private async searchCodes(
     codes: string[],
-    input: HotelSearchRequest,
+    input: HotelSearchRequest | HotelMapPricesRequest,
     deadline?: number,
     entireSearch = true,
   ) {
+    const body = {
+      CheckIn: input.checkIn,
+      CheckOut: input.checkOut,
+      HotelCodes: codes.join(','),
+      GuestNationality: input.nationality,
+      PaxRooms: input.rooms.map((room) => ({
+        Adults: room.adults,
+        Children: room.childrenAges.length,
+        ChildrenAges: room.childrenAges,
+      })),
+      ResponseTime: 23,
+      IsDetailedResponse: false,
+      Filters: { MealType: 'All' },
+    };
+    // A requested map check is always one batch and one HTTP attempt.
     const result = parseResponse(
       tboSearchResponseSchema,
-      await this.client.read(
-        'Search',
-        {
-          CheckIn: input.checkIn,
-          CheckOut: input.checkOut,
-          HotelCodes: codes.join(','),
-          GuestNationality: input.nationality,
-          PaxRooms: input.rooms.map((room) => ({
-            Adults: room.adults,
-            Children: room.childrenAges.length,
-            ChildrenAges: room.childrenAges,
-          })),
-          ResponseTime: 23,
-          IsDetailedResponse: false,
-          Filters: { MealType: 'All' },
-        },
-        deadline,
-      ),
+      'hotelIds' in input
+        ? await this.client.read('Search', body, deadline, { retry: false })
+        : await this.client.read('Search', body, deadline),
     );
     const seenHotels = new Set<string>();
     const seenRates = new Set<string>();

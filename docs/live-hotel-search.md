@@ -87,6 +87,88 @@ These environment failures are not successful integration or build verification.
 The launcher reuses a generated Prisma client only after its full schema and
 package version match, avoiding unnecessary engine replacement during a restart.
 
+## Hotel results map
+
+The results map loads Leaflet when opened. It uses coordinates already supplied
+by the hotel API. No geocoding or Google Maps key is required. If the whole
+result fits on the current page, the browser reuses those hotels directly.
+Otherwise it requests a compact response across all pages. The number of
+hotels with coordinates is reported separately from the total.
+
+`/holidays/maps?nights=7&rooms=2&date=2027-12-04&flexibility=0&sort=POPULAR`
+opens the map with the same parameters as the holiday results list. Large
+worldwide holiday searches open around the Mediterranean. The map count,
+available filter counts and hotel picker follow the visible area. Moving
+the map does not narrow the list when the traveller closes it. Selecting
+a filter or changing the price basis updates both views.
+
+The browser groups close pins in screen space and limits the view to 25
+anchors. At low zoom it increases the spacing. For priced results the
+lowest eligible price in a group normally appears first. The selected
+hotel takes priority while its preview is open. Zooming in reveals more
+individual properties. The hotel count includes grouped properties.
+
+For destination searches with at least 100 mapped results, the opening view
+can focus on the main area when at least 99% of hotels sit within one degree
+of their average coordinates and an outlier lies over four degrees away.
+**Fit all hotels** always includes every mapped result. Switching between
+total and per-person prices keeps the same selection if the hotel still
+matches the filters. The catalogue supports name and star filters. Priced
+searches also show the available rate and hotel filters.
+
+- `GET /hotels/search/map` uses the same stay, filters, eligible rooms, sort
+  order and short-lived inventory as `GET /hotels/search`. Pins display
+  backend stay prices or the supplied per-traveller averages. The response
+  omits rate references and room details.
+- `GET /hotels/catalog/map` uses stored catalogue data without prices. Searches
+  above 2,000 matches return geographic groups and isolated hotels. Zooming
+  or panning requests the exact visible area with `south`, `north`, `west`
+  and `east` after movement settles. Aggregates include star counts and a
+  representative hotel ID for each grid cell. An area
+  up to 0.01 degrees on each axis can return up to 10,000 individual markers
+  to distinguish properties at the same location. The thresholds control
+  grouping. They do not truncate the hotel count.
+- `POST /hotels/search/map/prices` checks one batch of up to 25 visible
+  representatives in a dated worldwide catalogue search. The traveller
+  selects **Check prices in this area** using the current rate country. Each rate belongs to a specific hotel, occupancy, currency and
+  stay. A representative rate is not a minimum across its entire region.
+  The existing live read gate applies. The API checks active catalogue
+  membership, allows 12 requests per minute and makes at most one supplier
+  Search attempt per uncached batch. A separate 30-second inventory cache
+  coalesces repeated checks. These responses carry no selectable room tokens.
+  Moving the camera never triggers a supplier price check. A dated search
+  for a specific destination uses the regular stay search automatically.
+- Redis caches grouped catalogue overviews for one minute. Worldwide
+  overviews without name or destination constraints can stay cached for
+  an hour between imports. The latest sync run and status identify the cache
+  version. The browser reuses recently visited areas for 30 seconds.
+  The API keeps up to 16 clustered areas in memory for one minute, each
+  limited to 256 KiB. Searches by name, hotel or destination bypass this
+  viewport cache.
+
+Run `pnpm db:deploy` before deploying the API. Migration
+`202612130002_hotel_map` builds the PostgreSQL GiST index concurrently on
+the active hotels’ coordinates. It requires no PostGIS extension.
+
+The default browser tile source is subject to the
+[OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+The map displays contributor attribution and relies on browser caching.
+Tile requests include the viewport tile coordinates and site origin.
+For high-traffic deployments, set `NEXT_PUBLIC_MAP_TILE_BASE` before the web
+build to a self-hosted HTTPS OpenStreetMap tile base serving
+`/{z}/{x}/{y}.png`. This value is public. Keep credentials out of it.
+
+**Satellite** only loads imagery after the traveller selects it. The overview
+uses [NASA Blue Marble via GIBS](https://nasa-gibs.github.io/gibs-api-docs/).
+Closer views use [ESA WorldCover 2021](https://esa-worldcover.org/en/data-access)
+Sentinel-2 imagery from [Terrascope WMTS](https://docs.terrascope.be/Developers/WebServices/OGC/WMTSv2.html).
+The 10 m imagery is historical and is enlarged above zoom 14. Coverage is
+limited over water and at the poles. Satellite services are independent of
+`NEXT_PUBLIC_MAP_TILE_BASE`. The person icon opens a
+[Google Maps Street View link](https://developers.google.com/maps/documentation/urls/get-started)
+in a new tab using only the selected hotel coordinates or the map centre.
+Coverage varies by location. These views require no Google API key.
+
 ## Persistence, refresh and search
 
 PostgreSQL stores `TboCountry`, `TboDestination` and `TboHotel` static content.
@@ -152,9 +234,40 @@ Pagination accepts up to 1,000,000 pages so large worldwide catalogues are not
 limited to the previous 10,000-page search bound. Each response still contains
 at most 50 hotels.
 
-The live `/hotels` screen uses this endpoint when stay criteria are absent.
-An empty browse lists the persisted account catalogue across all countries and
-cities. It never launches supplier work. Static hotels appear progressively during
+The live `/hotels` screen uses this endpoint for undated stays. A selected
+property’s three alternatives use catalogue data until opened. This avoids
+pricing an entire city for each exact hotel search. **View all** opens the city
+results for the requested stay.
+
+## Hotel rate country and photos
+
+The site supplies TBO’s required two-letter country automatically. It uses
+the first valid ISO country in `X-Vercel-IP-Country`, `CF-IPCountry` or
+`CloudFront-Viewer-Country`. Configure the deployment edge to overwrite or strip
+client-supplied copies of these headers. Without a country header the browser
+uses the IANA time zone, then an explicit region in its language preferences,
+then the UK storefront default (`GB`). No GPS prompt or third-party location
+lookup is needed. Location is an estimate. **Rates for…** lets a traveller
+correct the lead guest’s passport country and refresh results. The change
+stays in memory until reload or identity change. Shared links omit the rate
+country and ignore values in older links.
+
+For `HotelDetails` only, TBO sometimes returns `CityId: "0"` on a property
+with a matching hotel code, valid name and photos. Treat that value as
+missing and retain the verified catalogue city. Nonzero destination conflicts
+and mismatching hotel codes still fail validation.
+
+Cards near the viewport and open map previews with missing or broken images
+use the matching hotel’s detail gallery. At most three fallback detail reads
+run concurrently. Opening the property reuses the cached response. The web
+image optimiser accepts the TBO image resource path on the approved host
+with redirects disabled. A failed optimised request retries the original
+URL. Cards and gallery covers skip broken photos and stop after four
+consecutive failures. The UI never substitutes a different property’s photo.
+
+An empty browse lists the persisted account catalogue across all countries
+and cities. The catalogue list itself never issues supplier requests.
+Static hotels appear progressively during
 the scheduled import; `total` and pagination can grow while `syncing` is true.
 Progress comes from the durable run and survives process restarts. Failed runs
 retain last-good content; administrators inspect and retry through the sync status

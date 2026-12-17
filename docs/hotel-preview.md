@@ -98,8 +98,8 @@ to require complete stay criteria.
 
 The backend supplies a sample stay for pricing when criteria are omitted: 30 days
 ahead, seven nights (capped by `MAX_STAY_NIGHTS`), one room with two adults,
-nationality code `GB`, and the requested currency (USD by default). The nationality
-is a sample pricing input, not a claim about the visitor. With only check-in given,
+and the requested currency (USD by default). Sample stays use no nationality.
+With only check-in given,
 the sample duration follows that date; with only check-out given, it precedes that
 date and is shortened if needed to avoid starting in the past. Invalid or past
 explicit stays are rejected. The effective sample stay is returned as
@@ -151,7 +151,29 @@ the controls. Filter chips remove individual selections; reset preserves the sta
 
 Guests can select up to three hotels in the catalogue or a stay search for a side-by-side comparison of location, stars, review scores and facilities. Stay searches also show the lowest matching rate for each hotel and its meal and cancellation terms. Comparison selections are local to the search. Hotel prices and conditions are rechecked before booking.
 
-Open **View map** to explore one hotel at a time with OpenStreetMap. Only hotels with coordinates appear in the picker. The live catalogue maps validated supplier coordinates, and the preview labels its fictional locations. Opening the map loads the external map. The unpriced live catalogue also supports hotel-name and star-rating filters across all matching pages.
+Open **View map** on Hotels or **Map** on Flights + Hotel to explore matching
+hotels across every results page. Select a price to see that hotel and follow
+its deal link. For overlapping pins, use the arrows to compare nearby hotels
+or zoom in to separate them. The price basis and filters apply to the list and
+map together. On a phone, tap **Filters** to reach these controls.
+
+Open a holiday search at `/holidays/maps` with the usual holiday query to
+start in the map. Pan or zoom to update the heading and filter counts.
+The map shows at most 25 pins and groups more hotels together at wider
+scales. Closing the map restores the full list with your filters intact.
+
+Use **Map** or **Satellite** to switch layers, **Fit all hotels** to restore
+the complete view, and **Full screen** to hide the sidebar. Escape exits full
+screen before closing the map. The person icon opens Google Maps Street View
+at the selected hotel or map centre where coverage is available.
+
+Sample locations are approximate. Hotels without coordinates stay in the list.
+The map reports how many matching hotels have a location. Unpriced catalogue
+results use hotel symbols and counts until a stay search supplies prices.
+On a dated worldwide search, **Check prices in this area** checks a
+representative hotel for each visible pin. Hotels without an available
+rate keep their location markers.
+See [map data and deployment](live-hotel-search.md#hotel-results-map).
 
 ## Responsiveness and performance
 

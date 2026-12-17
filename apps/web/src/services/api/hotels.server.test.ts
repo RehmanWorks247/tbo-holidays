@@ -23,6 +23,17 @@ describe('hotel route reads', () => {
       expect(fetch).toHaveBeenCalledOnce();
     },
   );
+  it('treats network failures and unreadable responses as temporary outages', async () => {
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response('invalid JSON'))
+      .mockResolvedValueOnce(Response.json({ data: {} }));
+    vi.stubGlobal('fetch', fetch);
+    for (const id of ['123456', '123457', '123458']) {
+      await expect(readHotel(id)).rejects.toBeInstanceOf(CatalogUnavailableError);
+    }
+  });
   it('keeps an unavailable API distinct from a missing or sold-out hotel', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 503 })));
     await expect(readHotel('654321')).rejects.toBeInstanceOf(CatalogUnavailableError);

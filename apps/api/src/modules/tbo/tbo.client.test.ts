@@ -53,6 +53,9 @@ describe('supplier transport protection', () => {
     await expect(makeClient(false).read('Search', {})).rejects.toMatchObject({
       code: 'SUPPLIER_NOT_CONFIGURED',
     });
+    await expect(makeClient(false).read('hotelcodelist', {})).rejects.toMatchObject({
+      code: 'SUPPLIER_NOT_CONFIGURED',
+    });
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -146,6 +149,64 @@ describe('supplier transport protection', () => {
     expect(request.mock.calls[0]?.[1]).not.toHaveProperty('body');
   });
 
+  it('validates the global code list without Status on the lowercase catalogue GET route', async () => {
+    const response = { HotelCodes: [1000001, 1000002] };
+    const request = vi.fn().mockResolvedValue(Response.json(response));
+    vi.stubGlobal('fetch', request);
+    const client = makeClient(true, 0, 'https://supplier.example.test/directory/');
+    await expect(client.read('hotelcodelist', {})).resolves.toEqual(response);
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      'https://supplier.example.test/directory/hotelcodelist',
+      expect.objectContaining({ method: 'GET', redirect: 'error' }),
+    );
+    expect(request.mock.calls[0]?.[1]).not.toHaveProperty('body');
+  });
+
+  it.each([
+    { Status: { Code: 200 } },
+    { Status: { Code: '200' }, HotelCodes: [1] },
+    { HotelCodes: '100,200' },
+    { HotelCodes: [1, 1] },
+    { HotelCodes: [1, '2'] },
+    { HotelCodes: [0] },
+    { HotelCodes: [-1] },
+    { HotelCodes: [1.1] },
+    { HotelCodes: [Number.MAX_SAFE_INTEGER + 1] },
+  ])('rejects an invalid full directory without retrying (%#)', async (body) => {
+    const request = vi.fn().mockResolvedValue(Response.json(body));
+    vi.stubGlobal('fetch', request);
+    await expect(makeClient().read('hotelcodelist', {})).rejects.toMatchObject({
+      code: 'INVALID_SUPPLIER_RESPONSE',
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('honors a supplier failure even if global codes accompany the error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(Response.json({ Status: { Code: 401 }, HotelCodes: [1] })),
+    );
+    await expect(makeClient().read('hotelcodelist', {})).rejects.toMatchObject({
+      code: 'SUPPLIER_AUTHENTICATION_FAILED',
+    });
+  });
+
+  it('aborts oversized code lists before parsing and never retries a partial download', async () => {
+    const cancel = vi.fn();
+    const chunk = new Uint8Array(1_000_000);
+    const body = new ReadableStream<Uint8Array>({
+      pull: (controller) => controller.enqueue(chunk),
+      cancel,
+    });
+    const request = vi.fn().mockResolvedValue(new Response(body));
+    vi.stubGlobal('fetch', request);
+    await expect(makeClient().read('hotelcodelist', {})).rejects.toMatchObject({
+      code: 'INVALID_SUPPLIER_RESPONSE',
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('reads a country city directory with the documented POST body', async () => {
     const request = vi
       .fn()
@@ -188,7 +249,7 @@ describe('supplier transport protection', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['Book', 'Cancel', 'BookingDetail', '../Book', 'Hoteldetails'])(
+  it.each(['Book', 'Cancel', 'BookingDetail', '../Book', 'Hoteldetails', 'HotelCodeList'])(
     'rejects %s at runtime before a request even if the type boundary is bypassed',
     async (operation) => {
       const request = vi.fn();

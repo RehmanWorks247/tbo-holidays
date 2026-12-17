@@ -2,12 +2,12 @@
 
 import {
   ArrowRight,
+  Building2,
   CalendarDays,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
+  CirclePoundSterling,
   Heart,
-  Map as MapIcon,
+  type LucideIcon,
   MapPin,
   Plane,
   PlaneLanding,
@@ -17,20 +17,15 @@ import {
   SearchX,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Star,
+  ThumbsUp,
   Utensils,
+  Waves,
 } from 'lucide-react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { type ReactNode, useState } from 'react';
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import {
   holidayResultsHref,
   type HolidaySearchDraft,
@@ -57,6 +52,12 @@ import {
 } from '@/features/hotel-search/data/preview-hotels';
 import { updateShoppingUrl, useShoppingParams } from '@/lib/use-shopping-params';
 
+import { usePhotoFallback } from '../queries/use-hotel-photos';
+import { inMapArea, type MapArea } from '../utils/hotel-map';
+import { HotelCardGallery } from './hotel-card-gallery';
+import { HotelFilterSection, MapPriceToggle } from './hotel-filters';
+import filterStyles from './hotel-filters.module.css';
+import { HotelResultsMap } from './hotel-results-map';
 import styles from './preview-hotel-results.module.css';
 import { PreviewSearchForm } from './preview-search-form';
 
@@ -72,12 +73,27 @@ const boardOptions = [
   'Room only',
 ];
 const facilityOptions = [...new Set(previewHotels.flatMap((hotel) => hotel.facilities))].sort();
-const facilityGroups = [
-  { name: 'Facilities', options: facilityOptions.filter((item) => item !== 'Outdoor pool') },
-  { name: 'Pool', options: facilityOptions.filter((item) => item === 'Outdoor pool') },
-];
+const standardFacilities = facilityOptions.filter((item) => item !== 'Outdoor pool');
 
-function FilterGroup({ title, children }: { title: string; children: ReactNode }) {
+function FilterGroup({
+  title,
+  mapIcon: Icon,
+  children,
+}: {
+  title: string;
+  mapIcon?: LucideIcon;
+  children: ReactNode;
+}) {
+  if (Icon) {
+    return (
+      <HotelFilterSection
+        title={title}
+        icon={<Icon size={17} fill={Icon === Star ? 'currentColor' : 'none'} aria-hidden="true" />}
+      >
+        {children}
+      </HotelFilterSection>
+    );
+  }
   return (
     <details className={styles.filterGroup} aria-label={title} open>
       <summary>
@@ -171,7 +187,7 @@ function FlightsIncluded({ hotel, stay }: { hotel: PreviewHotel; stay: PreviewSt
   );
 }
 
-function MapArtwork() {
+function MapThumbnail() {
   return (
     <svg viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <rect width="640" height="400" fill="#eef0e6" />
@@ -198,7 +214,11 @@ function HotelCard({
   onSave,
   priority,
   perPerson,
-  returnSearch,
+  canonical,
+  href,
+  total,
+  displayPrice,
+  stayLabel,
 }: {
   hotel: PreviewHotel;
   stay: PreviewStay;
@@ -207,18 +227,15 @@ function HotelCard({
   onSave: () => void;
   priority: boolean;
   perPerson: boolean;
-  returnSearch?: string;
+  canonical: boolean;
+  href: string;
+  total: number;
+  displayPrice: string;
+  stayLabel: string;
 }) {
-  const [photoIndex, setPhotoIndex] = useState(0);
-  const total = resultPrice(hotel, stay, room);
-  const displayPrice = previewMoney(perPerson ? averagePrice(total, stay) : total);
+  const { usable, loaded, reject } = usePhotoFallback();
   const photos = hotel.images.length ? hotel.images : [hotel.image];
-  const href = previewHref(`/preview/hotels/${hotel.id}`, stay, {
-    room: room.id,
-    ...(returnSearch !== undefined ? { returnSearch } : {}),
-  });
   const withFlights = stay.product === 'hotel-flights';
-  const canonical = returnSearch !== undefined;
   const saveButton = (
     <button
       type="button"
@@ -234,44 +251,19 @@ function HotelCard({
   return (
     <article className={styles.hotelCard}>
       <div className={styles.photoArea}>
-        <Link href={href} className={styles.photoLink} aria-label={`View ${hotel.name}`}>
-          <Image
-            src={photos[photoIndex] ?? hotel.image}
-            alt={`Illustrative photo ${photoIndex + 1} of ${hotel.name}`}
-            fill
-            sizes="(max-width: 640px) 100vw, (max-width: 1000px) 40vw, 370px"
-            className={styles.photo}
-            priority={priority && photoIndex === 0}
-          />
-        </Link>
-
+        <HotelCardGallery
+          name={hotel.name}
+          href={href}
+          gallery={{ images: usable(photos), loaded, reject }}
+          sample
+          priority={priority}
+        />
         {saveButton}
         {canonical && room.refundable && (
           <span className={styles.photoLabel}>
             <ShieldCheck size={15} aria-hidden="true" /> Free cancellation option
           </span>
         )}
-        {photos.length > 1 ? (
-          <div className={styles.photoControls}>
-            <button
-              type="button"
-              aria-label={`Previous photo of ${hotel.name}`}
-              onClick={() => setPhotoIndex((index) => (index + photos.length - 1) % photos.length)}
-            >
-              <ChevronLeft size={17} aria-hidden="true" />
-            </button>
-            <span aria-live="polite">
-              {photoIndex + 1} / {photos.length}
-            </span>
-            <button
-              type="button"
-              aria-label={`Next photo of ${hotel.name}`}
-              onClick={() => setPhotoIndex((index) => (index + 1) % photos.length)}
-            >
-              <ChevronRight size={17} aria-hidden="true" />
-            </button>
-          </div>
-        ) : null}
       </div>
       <div className={styles.hotelInfo}>
         <div className={styles.titleRow}>
@@ -296,13 +288,7 @@ function HotelCard({
           <div className={styles.stayFacts}>
             <p>
               <CalendarDays size={17} aria-hidden="true" />
-              {new Intl.DateTimeFormat('en-GB', {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-                timeZone: 'UTC',
-              }).format(new Date(`${stay.checkIn}T12:00:00Z`))}{' '}
-              · {stay.nights} {stay.nights === 1 ? 'night' : 'nights'}
+              {stayLabel}
             </p>
             <p>
               <Utensils size={17} aria-hidden="true" />
@@ -351,14 +337,6 @@ function HotelCard({
 
 function updatePreviewStay(stay: PreviewStay) {
   updateShoppingUrl(previewHref('/preview/hotels', stay));
-}
-
-function averagePrice(total: number, stay: PreviewStay) {
-  const guests = stay.rooms.reduce(
-    (count, room) => count + room.adults + room.childrenAges.length,
-    0,
-  );
-  return Math.round(total / guests);
 }
 
 function updateResultParams(values: Record<string, string | undefined>, replace = false) {
@@ -505,22 +483,14 @@ function SampleResults({
             .toLocaleLowerCase('en-GB')
             .includes(destination.name.toLocaleLowerCase('en-GB')))),
   );
-  const boardCount = (board: string) =>
-    availableHotels.filter((hotel) => hotel.rooms.some((room) => room.board === board)).length;
-  const availableFacilities = new Set(availableHotels.flatMap((hotel) => hotel.facilities));
   const guests = stay.rooms.reduce(
     (count, room) => count + room.adults + room.childrenAges.length,
     0,
   );
   const priceDivisor = perPerson ? guests : 1;
   const budget = maxPrice === null ? null : Math.round(maxPrice / priceDivisor);
-  const maximum = availableHotels.reduce(
-    (highest, hotel) =>
-      hotel.rooms.reduce((price, room) => Math.max(price, resultPrice(hotel, stay, room)), highest),
-    0,
-  );
-  const budgetLimit =
-    Math.ceil(Math.max(250000 / priceDivisor, maximum / priceDivisor, budget ?? 0) / 5000) * 5000;
+  const stayLabel =
+    travelDate(stay.checkIn) + ' · ' + stay.nights + (stay.nights === 1 ? ' night' : ' nights');
   const filtered = availableHotels.flatMap((hotel) => {
     const room = lowestRoom(hotel, refundableOnly, boards);
     if (
@@ -532,7 +502,13 @@ function SampleResults({
     )
       return [];
     const total = resultPrice(hotel, stay, room);
-    return maxPrice !== null && total > maxPrice ? [] : [{ hotel, room, total }];
+    if (maxPrice !== null && total > maxPrice) return [];
+    const href = previewHref(`/preview/hotels/${hotel.id}`, stay, {
+      room: room.id,
+      ...(returnSearch !== undefined ? { returnSearch } : {}),
+    });
+    const displayPrice = previewMoney(Math.round(total / priceDivisor));
+    return [{ hotel, room, total, href, displayPrice }];
   });
   if (sort === 'PRICE_ASC' || sort === 'PRICE_DESC') {
     filtered.sort((a, b) => (a.total - b.total) * (sort === 'PRICE_ASC' ? 1 : -1));
@@ -607,16 +583,347 @@ function SampleResults({
       </button>
     </div>
   );
-  const map = (
-    <Dialog>
-      <DialogTrigger asChild>
-        {draft ? (
-          <button type="button" className={styles.mapButton}>
-            <MapIcon size={17} aria-hidden="true" /> Map
-          </button>
+  function filterPanel(inMap: boolean, area?: MapArea) {
+    // Panning changes the options and counts, never the underlying results or selected filters.
+    const facetHotels = area
+      ? availableHotels.filter((hotel) => inMapArea(hotel, area))
+      : availableHotels;
+    const boardCount = (board: string) =>
+      facetHotels.filter((hotel) => hotel.rooms.some((room) => room.board === board)).length;
+    const facilityCount = (facility: string) =>
+      facetHotels.filter((hotel) => hotel.facilities.includes(facility)).length;
+    const starCount = (rating: number) =>
+      facetHotels.filter((hotel) => hotel.stars === rating).length;
+    const scoreCount = (score: number) =>
+      facetHotels.filter((hotel) => hotel.reviewScore >= score).length;
+    const refundableCount = facetHotels.filter((hotel) =>
+      hotel.rooms.some((room) => room.refundable),
+    ).length;
+    const maximum = facetHotels.reduce(
+      (highest, hotel) =>
+        hotel.rooms.reduce(
+          (price, room) => Math.max(price, resultPrice(hotel, stay, room)),
+          highest,
+        ),
+      inMap ? 0 : 250000,
+    );
+    const budgetLimit = Math.ceil(Math.max(maximum / priceDivisor, budget ?? 0) / 5000) * 5000;
+
+    const option = inMap ? filterStyles.option : styles.checkbox;
+    const optionText = inMap ? filterStyles.optionText : undefined;
+
+    function countLabel(count: number) {
+      return inMap ? (
+        <span className={filterStyles.count} aria-hidden="true">
+          {count}
+        </span>
+      ) : null;
+    }
+    function facilityOption(facility: string) {
+      const count = facilityCount(facility);
+      return (
+        <label key={facility} className={option}>
+          <input
+            type="checkbox"
+            checked={facilities.includes(facility)}
+            disabled={!facilities.includes(facility) && !count}
+            onChange={() => toggleChoice('facilities', facilities, facility)}
+          />
+          <span className={optionText}>{facility}</span>
+          {countLabel(count)}
+        </label>
+      );
+    }
+    const poolFilter = (
+      <FilterGroup title="Pool" mapIcon={inMap ? Waves : undefined}>
+        {facilityOption('Outdoor pool')}
+      </FilterGroup>
+    );
+    const flexibilityFilter = (
+      <FilterGroup
+        title={inMap ? 'Flexibility' : 'A little more flexibility'}
+        mapIcon={inMap ? ShieldCheck : undefined}
+      >
+        <label className={option}>
+          <input
+            type="checkbox"
+            checked={refundableOnly}
+            disabled={inMap && !refundableOnly && !refundableCount}
+            onChange={(event) =>
+              updateResultParams({ refundable: event.target.checked ? '1' : undefined })
+            }
+          />
+          <span className={optionText}>Free cancellation option</span>
+          {countLabel(refundableCount)}
+        </label>
+      </FilterGroup>
+    );
+    const ratingFilter = (
+      <FilterGroup
+        title={inMap ? 'Star rating' : 'Hotel star rating'}
+        mapIcon={inMap ? Star : undefined}
+      >
+        {[5, 4, 3].map((rating) => (
+          <label key={rating} className={option}>
+            <input
+              type="checkbox"
+              checked={stars.includes(rating)}
+              disabled={inMap && !stars.includes(rating) && !starCount(rating)}
+              onChange={() => toggleChoice('stars', stars, rating)}
+            />
+            {inMap ? (
+              <span className={optionText}>{rating}-star hotel</span>
+            ) : (
+              <span aria-label={`${rating} stars`}>
+                {Array.from({ length: rating }, (_, index) => (
+                  <Star key={index} size={14} fill="currentColor" aria-hidden="true" />
+                ))}
+              </span>
+            )}
+            {countLabel(starCount(rating))}
+          </label>
+        ))}
+      </FilterGroup>
+    );
+    const nameInput = (
+      <div className={inMap ? filterStyles.searchInput : undefined}>
+        <Search size={17} aria-hidden="true" />
+        <input
+          aria-label={inMap ? 'Hotel name' : undefined}
+          value={name}
+          maxLength={150}
+          onChange={(event) => updateResultParams({ filterName: event.target.value }, true)}
+          placeholder="Search hotel name"
+        />
+      </div>
+    );
+    const options = (
+      <>
+        {(!inMap || activeCount > 0) && (
+          <div className={styles.filterTitle}>
+            <h2>Filters</h2>
+            {activeCount ? <span>{activeCount}</span> : null}
+            {inMap && (
+              <button type="button" onClick={resetFilters} className={styles.resetButton}>
+                Reset filters
+              </button>
+            )}
+          </div>
+        )}
+        <FilterGroup title="Popular filters" mapIcon={inMap ? Sparkles : undefined}>
+          <div className={inMap ? filterStyles.popularFilters : styles.quickFilters}>
+            {[4, 5].map((rating) => (
+              <button
+                key={rating}
+                type="button"
+                aria-pressed={stars.includes(rating)}
+                disabled={!stars.includes(rating) && !starCount(rating)}
+                onClick={() => toggleChoice('stars', stars, rating)}
+              >
+                {rating}-star hotel
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-pressed={minScore === 8}
+              disabled={inMap && minScore !== 8 && !scoreCount(8)}
+              onClick={() => updateResultParams({ score: minScore === 8 ? undefined : '8' })}
+            >
+              8+ guest score
+            </button>
+            <button
+              type="button"
+              aria-pressed={boards.includes('All inclusive')}
+              disabled={!boards.includes('All inclusive') && !boardCount('All inclusive')}
+              onClick={() => toggleChoice('boardBasis', boards, 'All inclusive')}
+            >
+              All inclusive
+            </button>
+            <button
+              type="button"
+              aria-pressed={facilities.includes('Private beach')}
+              disabled={!facilities.includes('Private beach') && !facilityCount('Private beach')}
+              onClick={() => toggleChoice('facilities', facilities, 'Private beach')}
+            >
+              Beach
+            </button>
+          </div>
+        </FilterGroup>
+        {inMap && flexibilityFilter}
+        {inMap && poolFilter}
+        <FilterGroup title="Board basis" mapIcon={inMap ? Utensils : undefined}>
+          {boardOptions.map((board) => {
+            const count = boardCount(board);
+            return (
+              <label key={board} className={option}>
+                <input
+                  type="checkbox"
+                  checked={boards.includes(board)}
+                  disabled={!count && !boards.includes(board)}
+                  onChange={() => toggleChoice('boardBasis', boards, board)}
+                />
+                <span className={optionText}>{board}</span>
+                <small className={inMap ? filterStyles.count : styles.filterCount}>{count}</small>
+              </label>
+            );
+          })}
+        </FilterGroup>
+        {inMap && ratingFilter}
+        {inMap ? (
+          <FilterGroup title="Hotel name" mapIcon={Search}>
+            {nameInput}
+          </FilterGroup>
         ) : (
+          <label className={styles.nameFilter}>
+            Hotel name
+            {nameInput}
+          </label>
+        )}
+        {budgetLimit > 0 && (
+          <FilterGroup title="Your budget" mapIcon={inMap ? CirclePoundSterling : undefined}>
+            <p className={styles.budgetValue}>
+              Up to <strong>{previewMoney(budget ?? budgetLimit)}</strong>
+            </p>
+            <input
+              aria-label={
+                withFlights ? 'Maximum sample holiday price' : 'Maximum sample stay price'
+              }
+              type="range"
+              className={inMap ? filterStyles.budgetRange : undefined}
+              min={0}
+              max={budgetLimit}
+              step={5000}
+              value={budget ?? budgetLimit}
+              onChange={(event) =>
+                updateResultParams(
+                  {
+                    maxPrice:
+                      Number(event.target.value) === budgetLimit
+                        ? undefined
+                        : String(Number(event.target.value) * priceDivisor),
+                  },
+                  true,
+                )
+              }
+            />
+            <div className={styles.rangeLabels}>
+              <span>£0</span>
+              <span>{previewMoney(budgetLimit)}</span>
+            </div>
+            <small>
+              {perPerson
+                ? 'Sample price per person'
+                : withFlights
+                  ? 'Illustrative hotel + flights total'
+                  : 'Illustrative total for the stay'}
+            </small>
+          </FilterGroup>
+        )}
+        {!inMap && ratingFilter}
+        {!inMap && flexibilityFilter}
+        <FilterGroup title="Guest score" mapIcon={inMap ? ThumbsUp : undefined}>
+          {[0, 8, 9].map((score) => (
+            <label key={score} className={option}>
+              <input
+                type="radio"
+                name={inMap ? 'map-rating' : 'preview-rating'}
+                checked={minScore === score}
+                disabled={inMap && score > 0 && minScore !== score && !scoreCount(score)}
+                onChange={() => updateResultParams({ score: score ? String(score) : undefined })}
+              />
+              <span className={optionText}>
+                {score ? `${score}+ out of 10` : 'Any guest score'}
+              </span>
+              {countLabel(scoreCount(score))}
+            </label>
+          ))}
+        </FilterGroup>
+        <FilterGroup title="Facilities" mapIcon={inMap ? Building2 : undefined}>
+          {standardFacilities.map(facilityOption)}
+        </FilterGroup>
+        {!inMap && poolFilter}
+        {withFlights ? (
+          <FilterGroup title="Flight options" mapIcon={inMap ? Plane : undefined}>
+            {(['outboundTime', 'returnTime'] as const).map((key) => (
+              <label key={key} className={styles.timeFilter}>
+                {key === 'outboundTime' ? 'Outbound departure time' : 'Return departure time'}
+                <select
+                  value={stay[key] ?? ''}
+                  onChange={(event) => changeFlightTime(key, event.target.value)}
+                >
+                  <option value="">Any time</option>
+                  <option value="morning">Morning · before 12:00</option>
+                  <option value="afternoon">Afternoon · 12:00–17:59</option>
+                  <option value="evening">Evening · from 18:00</option>
+                </select>
+              </label>
+            ))}
+            {!flightOptions.length ? <p>No sample flights match both times.</p> : null}
+            {flightOptions.map((flight) => (
+              <label key={flight.id} className={option}>
+                <input
+                  type="radio"
+                  name={inMap ? 'map-flight' : 'preview-flight'}
+                  checked={stay.flightId === flight.id}
+                  onChange={() => updateStay({ ...stay, flightId: flight.id })}
+                />
+                <span className={optionText}>
+                  {flight.label}
+                  {flight.priceMinor ? ` (+${previewMoney(flight.priceMinor)} per traveller)` : ''}
+                </span>
+              </label>
+            ))}
+          </FilterGroup>
+        ) : null}
+      </>
+    );
+    return inMap ? (
+      <aside
+        className={`${filterStyles.filters} ${filterStyles.mapFilters} ${styles.mapFilters}`}
+        aria-label="Filter sample hotels"
+      >
+        <MapPriceToggle
+          perPerson={perPerson}
+          onChange={(next) => updateResultParams({ priceView: next ? 'perPerson' : 'total' })}
+        />
+        {options}
+      </aside>
+    ) : (
+      <div
+        id="preview-filter-options"
+        className={`${styles.filterPanel} ${filtersOpen ? styles.filterPanelOpen : ''}`}
+      >
+        {options}
+      </div>
+    );
+  }
+  const map = (
+    <HotelResultsMap
+      sample
+      holidays={withFlights}
+      total={filtered.length}
+      places={filtered.map(({ hotel, room, total, displayPrice, href }) => ({
+        id: hotel.id,
+        latitude: hotel.latitude,
+        longitude: hotel.longitude,
+        name: hotel.name,
+        location: hotel.location,
+        stars: hotel.stars,
+        reviewScore: hotel.reviewScore,
+        reviewCount: hotel.reviewCount,
+        image: hotel.image,
+        href,
+        price: displayPrice + (perPerson ? ' pp' : ''),
+        priceAmount: total,
+        stay: stayLabel,
+        flightsIncluded: withFlights,
+        board: room.board,
+      }))}
+      renderAreaFilters={(area) => filterPanel(true, area)}
+      trigger={
+        draft ? undefined : (
           <button type="button" className={styles.mapPreview}>
-            <MapArtwork />
+            <MapThumbnail />
             <MapPin
               className={styles.mapPin}
               size={33}
@@ -626,42 +933,9 @@ function SampleResults({
             />
             <span>Show on map</span>
           </button>
-        )}
-      </DialogTrigger>
-      <DialogContent className={styles.mapDialog} lang="en" dir="ltr">
-        <DialogTitle>Explore your hotel options</DialogTitle>
-        <DialogDescription>
-          Illustrative map layout for this UI preview. Pins do not represent real hotel locations.
-        </DialogDescription>
-        <div className={styles.largeMap}>
-          <MapArtwork />
-          {filtered.slice(0, 8).map(({ hotel, room, total }, index) => (
-            <Link
-              key={hotel.id}
-              className={styles.mapMarker}
-              style={{
-                left: `${15 + (index % 3) * 29}%`,
-                top: `${18 + Math.floor(index / 3) * 28}%`,
-              }}
-              href={previewHref(`/preview/hotels/${hotel.id}`, stay, {
-                room: room.id,
-                ...(returnSearch !== undefined ? { returnSearch } : {}),
-              })}
-              aria-label={`View ${hotel.name}`}
-            >
-              <MapPin size={16} aria-hidden="true" />
-              {previewMoney(perPerson ? averagePrice(total, stay) : total)}
-              {perPerson && ' pp'}
-            </Link>
-          ))}
-        </div>
-        <p className={styles.mapHelp}>
-          {filtered.length
-            ? 'Choose a price pin to explore a hotel.'
-            : 'Clear a filter to see sample hotels on the map.'}
-        </p>
-      </DialogContent>
-    </Dialog>
+        )
+      }
+    />
   );
   return (
     <div
@@ -814,220 +1088,7 @@ function SampleResults({
               Filters{activeCount ? ` (${activeCount})` : ''}
               <span>{filtersOpen ? 'Hide' : 'Show'}</span>
             </button>
-            <div
-              id="preview-filter-options"
-              className={`${styles.filterPanel} ${filtersOpen ? styles.filterPanelOpen : ''}`}
-            >
-              <div className={styles.filterTitle}>
-                <h2>Filters</h2>
-                {activeCount ? <span>{activeCount}</span> : null}
-              </div>
-              <FilterGroup title="Popular filters">
-                <div className={styles.quickFilters}>
-                  {[4, 5].map((rating) => (
-                    <button
-                      key={rating}
-                      type="button"
-                      aria-pressed={stars.includes(rating)}
-                      disabled={
-                        !stars.includes(rating) &&
-                        !availableHotels.some((hotel) => hotel.stars === rating)
-                      }
-                      onClick={() => toggleChoice('stars', stars, rating)}
-                    >
-                      {rating}-star hotel
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    aria-pressed={minScore === 8}
-                    onClick={() => updateResultParams({ score: minScore === 8 ? undefined : '8' })}
-                  >
-                    8+ guest score
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={boards.includes('All inclusive')}
-                    disabled={!boards.includes('All inclusive') && !boardCount('All inclusive')}
-                    onClick={() => toggleChoice('boardBasis', boards, 'All inclusive')}
-                  >
-                    All inclusive
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={facilities.includes('Private beach')}
-                    disabled={
-                      !facilities.includes('Private beach') &&
-                      !availableFacilities.has('Private beach')
-                    }
-                    onClick={() => toggleChoice('facilities', facilities, 'Private beach')}
-                  >
-                    Beach
-                  </button>
-                </div>
-              </FilterGroup>
-              <FilterGroup title="Board basis">
-                {boardOptions.map((board) => {
-                  const count = boardCount(board);
-                  return (
-                    <label key={board} className={styles.checkbox}>
-                      <input
-                        type="checkbox"
-                        checked={boards.includes(board)}
-                        disabled={!count && !boards.includes(board)}
-                        onChange={() => toggleChoice('boardBasis', boards, board)}
-                      />
-                      {board}
-                      <small className={styles.filterCount}>{count}</small>
-                    </label>
-                  );
-                })}
-              </FilterGroup>
-              <label className={styles.nameFilter}>
-                Hotel name
-                <div>
-                  <Search size={17} aria-hidden="true" />
-                  <input
-                    value={name}
-                    maxLength={150}
-                    onChange={(event) =>
-                      updateResultParams({ filterName: event.target.value }, true)
-                    }
-                    placeholder="Search hotel name"
-                  />
-                </div>
-              </label>
-              <FilterGroup title="Your budget">
-                <p className={styles.budgetValue}>
-                  Up to <strong>{previewMoney(budget ?? budgetLimit)}</strong>
-                </p>
-                <input
-                  aria-label={
-                    withFlights ? 'Maximum sample holiday price' : 'Maximum sample stay price'
-                  }
-                  type="range"
-                  min={0}
-                  max={budgetLimit}
-                  step={5000}
-                  value={budget ?? budgetLimit}
-                  onChange={(event) =>
-                    updateResultParams(
-                      {
-                        maxPrice:
-                          Number(event.target.value) === budgetLimit
-                            ? undefined
-                            : String(Number(event.target.value) * priceDivisor),
-                      },
-                      true,
-                    )
-                  }
-                />
-                <div className={styles.rangeLabels}>
-                  <span>£0</span>
-                  <span>{previewMoney(budgetLimit)}</span>
-                </div>
-                <small>
-                  {perPerson
-                    ? 'Sample price per person'
-                    : withFlights
-                      ? 'Illustrative hotel + flights total'
-                      : 'Illustrative total for the stay'}
-                </small>
-              </FilterGroup>
-              <FilterGroup title="Hotel star rating">
-                {[5, 4, 3].map((rating) => (
-                  <label key={rating} className={styles.checkbox}>
-                    <input
-                      type="checkbox"
-                      checked={stars.includes(rating)}
-                      onChange={() => toggleChoice('stars', stars, rating)}
-                    />
-                    <span aria-label={`${rating} stars`}>
-                      {Array.from({ length: rating }, (_, index) => (
-                        <Star key={index} size={14} fill="currentColor" aria-hidden="true" />
-                      ))}
-                    </span>
-                  </label>
-                ))}
-              </FilterGroup>
-              <FilterGroup title="A little more flexibility">
-                <label className={styles.checkbox}>
-                  <input
-                    type="checkbox"
-                    checked={refundableOnly}
-                    onChange={(event) =>
-                      updateResultParams({ refundable: event.target.checked ? '1' : undefined })
-                    }
-                  />
-                  <span>Free cancellation option</span>
-                </label>
-              </FilterGroup>
-              <FilterGroup title="Guest score">
-                {[0, 8, 9].map((score) => (
-                  <label key={score} className={styles.checkbox}>
-                    <input
-                      type="radio"
-                      name="preview-rating"
-                      checked={minScore === score}
-                      onChange={() =>
-                        updateResultParams({ score: score ? String(score) : undefined })
-                      }
-                    />
-                    {score ? `${score}+ out of 10` : 'Any guest score'}
-                  </label>
-                ))}
-              </FilterGroup>
-              {facilityGroups.map((group) => (
-                <FilterGroup title={group.name} key={group.name}>
-                  {group.options.map((facility) => (
-                    <label key={facility} className={styles.checkbox}>
-                      <input
-                        type="checkbox"
-                        checked={facilities.includes(facility)}
-                        disabled={
-                          !facilities.includes(facility) && !availableFacilities.has(facility)
-                        }
-                        onChange={() => toggleChoice('facilities', facilities, facility)}
-                      />
-                      {facility}
-                    </label>
-                  ))}
-                </FilterGroup>
-              ))}
-              {withFlights ? (
-                <FilterGroup title="Flight options">
-                  {(['outboundTime', 'returnTime'] as const).map((key) => (
-                    <label key={key} className={styles.timeFilter}>
-                      {key === 'outboundTime' ? 'Outbound departure time' : 'Return departure time'}
-                      <select
-                        value={stay[key] ?? ''}
-                        onChange={(event) => changeFlightTime(key, event.target.value)}
-                      >
-                        <option value="">Any time</option>
-                        <option value="morning">Morning · before 12:00</option>
-                        <option value="afternoon">Afternoon · 12:00–17:59</option>
-                        <option value="evening">Evening · from 18:00</option>
-                      </select>
-                    </label>
-                  ))}
-                  {!flightOptions.length ? <p>No sample flights match both times.</p> : null}
-                  {flightOptions.map((option) => (
-                    <label key={option.id} className={styles.checkbox}>
-                      <input
-                        type="radio"
-                        name="preview-flight"
-                        checked={stay.flightId === option.id}
-                        onChange={() => updateStay({ ...stay, flightId: option.id })}
-                      />
-                      {option.label}
-                      {option.priceMinor
-                        ? ` (+${previewMoney(option.priceMinor)} per traveller)`
-                        : ''}
-                    </label>
-                  ))}
-                </FilterGroup>
-              ) : null}
-            </div>
+            {filterPanel(false)}
           </aside>
           <section
             className={styles.hotelList}
@@ -1042,12 +1103,13 @@ function SampleResults({
               </p>
             )}
             {filtered.length ? (
-              filtered.map(({ hotel, room }, index) => (
+              filtered.map(({ hotel, ...deal }, index) => (
                 <HotelCard
                   key={hotel.id}
                   hotel={hotel}
                   stay={stay}
-                  room={room}
+                  stayLabel={stayLabel}
+                  {...deal}
                   saved={saved.includes(hotel.id)}
                   onSave={() =>
                     setSaved(
@@ -1058,7 +1120,7 @@ function SampleResults({
                   }
                   priority={index === 0}
                   perPerson={perPerson}
-                  returnSearch={returnSearch}
+                  canonical={Boolean(draft)}
                 />
               ))
             ) : (

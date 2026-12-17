@@ -1,0 +1,157 @@
+.card {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  gap: 8px 12px;
+  padding: 9px;
+  border-radius: inherit;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  color: var(--foreground);
+}
+.photo {
+  grid-row: 1 / -1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 110px;
+  border-radius: 8px;
+  background: var(--surface-accent);
+  color: var(--text-link);
+  overflow: hidden;
+}
+.photo img {
+  object-fit: cover;
+}
+.details {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline-end: 1.75rem;
+}
+.details h3 {
+  font-size: 1.1rem;
+  font-weight: 750;
+  line-height: 1.15;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.stars,
+.dots,
+.reviews,
+.stay p,
+.offer b {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.location,
+.stay span,
+.reviews > span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reviews,
+.location {
+  color: var(--text-secondary);
+}
+.reviews {
+  gap: 7px;
+  font-size: 0.82rem;
+}
+.reviews bdi {
+  font-weight: 700;
+  color: var(--foreground);
+}
+.dots {
+  color: var(--text-link);
+}
+.dots span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+.booking {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 8px;
+}
+.stay {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.stay p {
+  gap: 7px;
+}
+.stay svg {
+  flex-shrink: 0;
+}
+.offer {
+  flex-shrink: 0;
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  max-width: 55%;
+  text-align: end;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+.offer strong {
+  font-weight: 750;
+  font-size: 1.15rem;
+}
+.offer small {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+.offer b {
+  color: var(--text-link);
+  font-size: 0.93rem;
+}
+:global([dir='rtl']) .offer b svg {
+  transform: scaleX(-1);
+}
+.card:hover .offer b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 650px), (max-height: 500px) {
+  .card {
+    grid-template-columns: 26% minmax(0, 1fr);
+    gap: 7px 10px;
+    font-size: 0.81rem;
+  }
+  .photo {
+    grid-row: 1;
+    min-height: 76px;
+  }
+  .details {
+    padding-inline-end: 1.4rem;
+  }
+  .details h3,
+  .offer strong {
+    font-size: 1rem;
+  }
+  .reviews {
+    font-size: 0.77rem;
+  }
+  .booking {
+    grid-column: 1 / -1;
+  }
+  .offer,
+  .offer b {
+    font-size: 0.86rem;
+  }
+}

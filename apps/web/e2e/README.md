@@ -69,23 +69,76 @@ against the reviewed itinerary.
 
 ### TBO staging hotel rates
 
-With the local staging storefront running, choose an exact hotel name from the
-imported TBO catalogue. This command drives fresh desktop and mobile Chromium
-sessions, picks the property in the homepage’s **Hotels → Where to?** field and
-selects a two-night stay starting 30 days ahead. It checks the property,
-room names and displayed prices against the currency and amounts on the supplier-backed
-availability response.
+Run these read-only checks against the local storefront and API with TBO
+staging inventory. They use fresh desktop and mobile Chromium sessions, two
+adults and two nights starting 30 days ahead. Set `E2E_WEB_URL` to the
+storefront origin (default `http://localhost:3116`) and optionally set
+`E2E_TBO_HOTEL_CHECK_IN` to a future date in `YYYY-MM-DD` format. Choose a
+stay with available rooms and a property photo. Use a local origin without
+an upstream country override to exercise browser time zone detection.
+For a hosted preview, set `E2E_VISITOR_COUNTRY` to the expected two-letter
+country of the test runner's public IP. A country supplied by the hosting edge
+takes precedence over the browser's time zone. Use `E2E_SHOPPING_PREVIEW=true`
+to check the tab's saved hotel list on the read-only team preview.
+
+For **Hotel picks for two**, run the comparison on the homepage against
+the staging catalogue with the four featured properties available.
 
 ```sh
-E2E_TBO_HOTEL_NAME='Mercure Aberdeen Caledonian Hotel' pnpm --filter @hotel/web test:staging-hotel
+E2E_WEB_URL=http://localhost:3000 \
+  pnpm --filter @hotel/web test:staging-hotel hotel-picks.spec.ts
 ```
 
-The test uses `http://localhost:3116` by default. Set `E2E_WEB_URL` for a
-different staging storefront. Set `E2E_TBO_HOTEL_CITY` if the same hotel name
-appears in multiple cities. Set `E2E_TBO_HOTEL_CURRENCY` to assert an account's
-verified currency. A hotel without availability on those dates fails
-the rate assertion. The test also verifies the appropriate action for each
-room in the storefront's configured staging mode.
+The test checks each photo against the corresponding hotel or gallery,
+including Hilton Dubai Jumeirah. It verifies that price searches start only
+after **Show hotel prices**, that prices match each property's returned
+rates and that changing the stay clears prices and updates both room and
+holiday links. It also checks that no country picker interrupts the comparison.
+
+For **Hotels**, supply an exact imported property name. Set
+`E2E_TBO_HOTEL_CITY` to disambiguate duplicate names and
+`E2E_TBO_HOTEL_CURRENCY` to assert the expected currency.
+
+```sh
+E2E_WEB_URL=http://localhost:3000 E2E_TBO_HOTEL_NAME='JAZ Aquamarine' \
+  pnpm --filter @hotel/web test:staging-hotel hotel-rates.spec.ts
+```
+
+The test checks that the London browser sends `GB` in the hotel request
+without a country prompt or nationality in the page URL. It verifies the
+result photo loads, opens the property, expands all rooms and compares each
+room name, board, currency and total with the availability response. It
+checks the room actions for the configured staging checkout mode. It then
+reopens the same stay from recently viewed hotels, checks the dates and rooms
+and clears the history across a reload.
+
+For **Flight + Hotel**, use the full API with Air reads enabled. The test
+selects JAZ Aquamarine in Hurghada and Gatwick as the departure airport.
+It checks automatic `PK` selection in the Karachi browser, the hotel rates
+and preview photo, then opens **View deal** and verifies the actual
+`POST /flights/search` for LGW–HRG with the selected dates and party.
+Choose an expected Air outcome explicitly. The test skips if
+`E2E_TBO_AIR_EXPECTED` is unset.
+
+```sh
+E2E_WEB_URL=http://localhost:3000 E2E_TBO_AIR_EXPECTED=fares \
+  pnpm --filter @hotel/web test:staging-hotel holiday-rates.spec.ts
+```
+
+The `fares` check requires at least one staging offer, visible flight results
+and **Change flights**. To reproduce the
+[13 December 2026 Air authentication failure](../../../docs/tbo-air-staging.md#staging-diagnosis-on-13-december-2026),
+run the recovery check separately.
+
+```sh
+E2E_WEB_URL=http://localhost:3000 E2E_TBO_AIR_EXPECTED=authentication-failed \
+  pnpm --filter @hotel/web test:staging-hotel holiday-rates.spec.ts
+```
+
+This check requires HTTP 503 with `FLIGHT_AUTHENTICATION_FAILED`, a visible
+retry option and the correct hotel price. It follows **Continue with hotel
+only** and checks the same property, dates and **Add flights** option. A
+passing recovery check leaves actual fares unverified.
 
 ### Authenticated staging room review
 
@@ -126,11 +179,34 @@ Install Chromium with `pnpm --filter @hotel/web exec playwright install chromium
 
 From the repository root, run `pnpm test:clerk-checkout`. The command builds the API and contracts, starts temporary PostgreSQL and Redis containers, launches the local Postman supplier and payment simulations, and opens an isolated production build of the web application in headless Chrome. It requires a running Docker engine, the Postman CLI with simulation support, Google Chrome, and a matched pair of Clerk development keys in `apps/web/.env.local` or the shell environment. The runner selects free local ports for the web app and API. Set `E2E_CHROME_CHANNEL` to use a different installed Chromium channel. To watch the traveller and staff complete their bookings in a visible browser, run `E2E_HEADED=true pnpm test:clerk-checkout`.
 
-The browser starts at the homepage, selects a hotel, sets the dates, party and nationality, and chooses a room from the results. It registers a disposable Clerk development identity, saves a customer profile, returns to the room, accepts its rechecked conditions and fills the guest form. After the hosted payment redirect, the browser leaves without paying, returns to checkout and verifies that the original session is still unpaid when resumed with the saved guest details.
+The browser starts at the homepage, selects a hotel, sets the dates and party, verifies automatic country selection and chooses a room from the results. It registers a disposable Clerk development identity, saves a customer profile, returns to the room, accepts its rechecked conditions and fills the guest form. After the hosted payment redirect, the browser leaves without paying, returns to checkout and verifies that the original session is still unpaid when resumed with the saved guest details.
 
 On the local hosted page, the traveller clicks Pay for the displayed test amount. The simulator marks the session paid, signs a payment completion event and redirects the browser to the success URL that the app originally supplied. After the worker confirms the hotel with the TBO simulation, it downloads the receipt and voucher and checks the booking reference, guest, £120.00 total and property charge in both. It reopens the reservation from Upcoming in My trips and opens the booking from the confirmation email received in the test inbox. The confirmation screenshot and downloaded documents are saved under `test-results/booking-acceptance/`. The temporary identities, containers, web build and browser profiles are removed on completion. [Merchant and supplier acceptance requirements](../../../docs/launch-handover.md)
 
-The same signed-in traveller then selects a room and a return flight for Dubai.
+### Hotel payment and cancellation in Chrome
+
+Run `pnpm test:clerk-checkout --hotels` from the root to test all three hotel
+funding modes. It uses the same isolated stack and temporary Clerk development
+identities described above. Customer and staff sign-in use Clerk development.
+TBO, checkout, agency card retrieval and email delivery use simulations. All
+supplier and gateway credentials in the test are synthetic.
+
+For each of `Limit`, `SavedCard` and `NewCard`, the traveller selects a fresh
+stay, accepts the price, requests a quiet room and resumes the same unpaid
+Stripe session. A signed payment event starts the worker. The test verifies
+one £110 supplier reservation against the £120 customer payment, confirmation,
+receipt, voucher, My trips and the confirmation link. A staff member offers
+a £20 cancellation charge for the simulated reservation. The customer accepts
+it. The test checks voucher withdrawal, a single £100 refund, the updated
+receipt, all four messages in the local inbox and the final database amounts.
+Evidence for each mode goes in `test-results/hotel-e2e/<mode>/`.
+
+Run `pnpm test:providers` for the companion failure cases, including loss of
+a checkout or booking response, duplicate work and agency card rejection.
+
+### Full suite with flight and package bookings
+
+Without `--hotels`, the same signed-in traveller then selects a room and a return flight for Dubai.
 Both supplier simulators recheck the itinerary. The test compares the reviewed
 room, board and flight schedules with the private shortlist, restores the saved
 holiday after reloading, and removes it while the enquiry inbox is still empty.

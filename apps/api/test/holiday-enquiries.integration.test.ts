@@ -46,6 +46,11 @@ describe('package enquiries', () => {
     }
   });
   afterAll(async () => {
+    const rows = await db.holidayEnquiry.findMany({
+      where: { userId: { in: ids } },
+      select: { id: true },
+    });
+    await db.outboxEvent.deleteMany({ where: { aggregateId: { in: rows.map((row) => row.id) } } });
     await db.auditLog.deleteMany({ where: { userId: { in: ids } } });
     await db.user.deleteMany({ where: { id: { in: ids } } });
     await db.$disconnect();
@@ -65,6 +70,11 @@ describe('package enquiries', () => {
       enquiries.answer(advisor, a.id, response),
     ]);
     expect(replies[0]).toEqual(replies[1]);
+    const events = await db.outboxEvent.findMany({ where: { aggregateId: a.id } });
+    expect(events.map((event) => event.kind).sort()).toEqual([
+      'ENQUIRY_ANSWERED_EMAIL',
+      'ENQUIRY_RECEIVED_EMAIL',
+    ]);
     await expect(enquiries.answer(advisor, a.id, 'A different offer')).rejects.toMatchObject({
       code: 'ENQUIRY_ANSWERED',
     });

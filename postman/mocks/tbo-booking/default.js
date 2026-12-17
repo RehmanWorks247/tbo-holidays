@@ -12,6 +12,34 @@ const hotels = [
   HotelFacilities: ['Wi-Fi', 'Pool'],
 }));
 
+function historyDate(day) {
+  const [year, month, date] = day.split('-');
+  const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+  return `${date}-${months[Number(month) - 1]}-${year}`;
+}
+
+// Only synthetic payment fixtures are accepted. No payment object enters state or a response.
+function validSettlement(body, hotel) {
+  const info = body.PaymentInfo;
+  if (body.PaymentMode === 'Limit') return info === undefined;
+  if (info?.CvvNumber !== '0'.repeat(3)) return false;
+  if (body.PaymentMode === 'SavedCard') return Object.keys(info).length === 1;
+  return (
+    body.PaymentMode === 'NewCard' &&
+    info.CardNumber === '42'.repeat(8) &&
+    info.CardExpirationMonth &&
+    info.CardExpirationYear &&
+    info.CardHolderFirstName &&
+    info.CardHolderLastName &&
+    info.CardHolderAddress?.AddressLine1 &&
+    info.CardHolderAddress.City &&
+    info.CardHolderAddress.CountryCode &&
+    info.CardHolderAddress.PostalCode &&
+    info.BillingAmount === hotel.Rooms[0].TotalFare &&
+    info.BillingCurrency === hotel.Currency
+  );
+}
+
 http
   .createServer(async (req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname;
@@ -23,6 +51,8 @@ http
     const status = (code, data = {}) => reply(200, { Status: { Code: code }, ...data });
     if (req.method === 'GET' && path === '/CountryList')
       return status(200, { CountryList: [{ Code: 'AE', Name: 'United Arab Emirates' }] });
+    if (req.method === 'GET' && path === '/hotelcodelist')
+      return reply(200, { HotelCodes: hotels.map((hotel) => Number(hotel.HotelCode)) });
     if (req.method !== 'POST') return reply(501, { error: 'simulation_endpoint_not_implemented' });
     switch (path) {
       case '/CityList':
@@ -82,9 +112,15 @@ http
       case '/PreBook': {
         const rate = await pm.state.get('tbo.rate.' + body.BookingCode);
         if (!rate) return status(315);
-        return body.PaymentMode === 'Limit'
-          ? status(200, { HotelResult: [rate.hotel] })
-          : status(400);
+        if (!['Limit', 'NewCard', 'SavedCard'].includes(body.PaymentMode) || body.PaymentInfo)
+          return status(400);
+        const hotel = { ...rate.hotel };
+        if (body.PaymentMode !== 'Limit') {
+          hotel.CreditCardBillingOptions = [
+            { Amount: hotel.Rooms[0].TotalFare, Currency: hotel.Currency, ConvenienceCharges: 0 },
+          ];
+        }
+        return status(200, { HotelResult: [hotel] });
       }
       case '/Book': {
         const rate = await pm.state.get('tbo.rate.' + body.BookingCode);
@@ -92,7 +128,7 @@ http
         if (
           !body.BookingReferenceId ||
           !body.ClientReferenceId ||
-          body.PaymentMode !== 'Limit' ||
+          !validSettlement(body, rate.hotel) ||
           body.BookingType !== 'Voucher' ||
           !Array.isArray(body.CustomerDetails) ||
           body.CustomerDetails.length !== rate.occupancy.length ||
@@ -128,7 +164,16 @@ http
         await pm.state.set('tbo.rate.' + body.BookingCode, { ...rate, consumed: true });
         await pm.state.set('tbo.lookup.' + row.BookingReferenceId, row.ConfirmationNumber);
         await pm.state.set('tbo.booking.' + row.ConfirmationNumber, row);
+        await pm.state.set('tbo.mode.' + row.ConfirmationNumber, body.PaymentMode);
+        const history = (await pm.state.get('tbo.history')) || [];
+        history.push({
+          bookedOn: new Date().toISOString().slice(0, 10),
+          confirmation: row.ConfirmationNumber,
+        });
+        await pm.state.set('tbo.history', history);
         // The second fixture commits the booking before the response fails.
+        if (rate.hotel.HotelCode === '102' && row.BookingReferenceId.startsWith('history-'))
+          return reply(504, { Status: { Code: 500 } });
         if (rate.hotel.HotelCode === '102') return reply(503, { Status: { Code: 500 } });
         return status(200, {
           ClientReferenceId: row.ClientReferenceId,
@@ -139,7 +184,45 @@ http
         const id =
           body.ConfirmationNumber || (await pm.state.get('tbo.lookup.' + body.BookingReferenceId));
         const row = await pm.state.get('tbo.booking.' + id);
+        if (row && (await pm.state.get('tbo.mode.' + id)) !== body.PaymentMode) return status(400);
+        // Reproduce an unavailable reference lookup while the confirmation still resolves.
+        if (
+          row?.HotelDetails.HotelCode === '102' &&
+          body.BookingReferenceId?.startsWith('history-')
+        )
+          return reply(200, {
+            Status: { Code: 400, Description: 'Booking does not exist for the requested input' },
+          });
         return row ? status(200, { BookingDetail: row }) : status(201);
+      }
+      case '/BookingDetailsbasedondate': {
+        const { FromDate, ToDate } = body;
+        if (
+          !/^\d{4}-\d{2}-\d{2}$/.test(FromDate) ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(ToDate) ||
+          FromDate > ToDate ||
+          Date.parse(ToDate) - Date.parse(FromDate) > 60 * 86_400_000
+        )
+          return status(400);
+        const history = (await pm.state.get('tbo.history')) || [];
+        const rows = [];
+        for (const { bookedOn, confirmation } of history) {
+          if (bookedOn < FromDate || bookedOn > ToDate) continue;
+          const booking = await pm.state.get('tbo.booking.' + confirmation);
+          rows.push({
+            Index: rows.length + 1,
+            ClientReferenceNumber: booking.ClientReferenceId,
+            ConfirmationNo: booking.ConfirmationNumber,
+            TBOHotelCode: booking.HotelDetails.HotelCode,
+            BookingDate: historyDate(bookedOn),
+            CheckInDate: historyDate(booking.CheckIn),
+            CheckOutDate: historyDate(booking.CheckOut),
+            BookingStatus: booking.BookingStatus === 'Confirmed' ? 'Vouchered' : 'Cancelled',
+            Currency: booking.Rooms[0].Currency,
+            BookingPrice: String(booking.Rooms[0].TotalFare),
+          });
+        }
+        return status(200, { BookingDetail: rows });
       }
       case '/Cancel': {
         const key = 'tbo.booking.' + body.ConfirmationNumber;

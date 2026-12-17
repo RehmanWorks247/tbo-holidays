@@ -16,18 +16,21 @@ import {
   MockHotelSupplier,
   rejectMockBooking,
 } from '../hotels/mock-hotel.supplier';
-import { browseHotelResults } from './hotel-results';
+import { browseHotelResults, mapHotelResults } from './hotel-results';
 import type { SearchService } from './search.service';
 
 /** Explicit read-only provider: reads PostgreSQL catalogue, never creates quotes or payments. */
 @Injectable()
-export class MockSearchService implements Pick<SearchService, 'searchHotels' | 'recheckHotelRate'> {
+export class MockSearchService implements Pick<
+  SearchService,
+  'searchHotels' | 'searchMap' | 'searchMapPrices' | 'recheckHotelRate'
+> {
   constructor(
     private readonly supplier: MockHotelSupplier,
     private readonly config: ConfigService<Environment, true>,
   ) {}
 
-  async searchHotels(input: MockHotelSearchRequest): Promise<HotelSearchResponse> {
+  private async inventoryForStay(input: MockHotelSearchRequest) {
     const previewStay = this.resolvePreviewStay(input);
     const { destinations: directory } = await this.supplier.getDestinations();
     const countryCities = input.destination
@@ -41,7 +44,7 @@ export class MockSearchService implements Pick<SearchService, 'searchHotels' | '
     const results = (
       await Promise.all(
         destinations.map((destination) =>
-          this.supplier.searchHotels({ ...input, ...previewStay, destination }),
+          this.supplier.searchHotels({ ...previewStay, destination, hotelId: input.hotelId }),
         ),
       )
     ).flat();
@@ -67,6 +70,24 @@ export class MockSearchService implements Pick<SearchService, 'searchHotels' | '
         expiresAt,
       })),
     }));
+    return { hotels, previewStay, countryCities };
+  }
+
+  async searchMap(input: MockHotelSearchRequest) {
+    const { hotels, previewStay } = await this.inventoryForStay(input);
+    return mapHotelResults(hotels, { ...input, rooms: previewStay.rooms }, 'mock');
+  }
+
+  searchMapPrices(): never {
+    throw new DomainError(
+      'SUPPLIER_NOT_CONFIGURED',
+      'Live hotel price checks are unavailable in preview mode.',
+      503,
+    );
+  }
+
+  async searchHotels(input: MockHotelSearchRequest): Promise<HotelSearchResponse> {
+    const { hotels, previewStay, countryCities } = await this.inventoryForStay(input);
     const response = browseHotelResults(
       hotels,
       { ...input, rooms: previewStay.rooms, pageSize: input.pageSize ?? 50 },
@@ -98,7 +119,6 @@ export class MockSearchService implements Pick<SearchService, 'searchHotels' | '
     return {
       checkIn,
       checkOut,
-      nationality: input.nationality ?? 'GB',
       rooms: input.rooms ?? [{ adults: 2, childrenAges: [] }],
       currency: input.currency,
     };

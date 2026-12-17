@@ -21,6 +21,7 @@ import { FlightItinerary } from '@/features/flights/flight-itinerary';
 import {
   FlightServices,
   quotedSelections,
+  requestsGroupBaggage,
   sameSelections,
 } from '@/features/flights/flight-services';
 import { formatDateTime } from '@/lib/format-date';
@@ -99,6 +100,7 @@ export function HolidayPriceReview({
     refetchOnReconnect: false,
   });
   const quote = review.data;
+  const groupBaggage = requestsGroupBaggage(returnTo);
   const priced = quotedSelections(quote?.flight.services ?? []);
   const selections = draft ?? priced;
   const dirty = !sameSelections(selections, priced);
@@ -211,9 +213,10 @@ export function HolidayPriceReview({
       <section className="mt-5 space-y-4">
         <h2 className="text-xl font-semibold">Return flights</h2>
         <FlightItinerary legs={quote.flight.segments} locale={locale} />
-        {quote.flight.services.length > 0 && (
+        {(groupBaggage || quote.flight.services.length > 0) && (
           <FlightServices
             quote={quote.flight}
+            groupBaggage={groupBaggage}
             locale={locale}
             selections={selections}
             disabled={update.isPending}

@@ -1,4 +1,8 @@
-import { hotelDestinationsResponseSchema, hotelSearchResponseSchema } from '@hotel/contracts';
+import {
+  hotelDestinationsResponseSchema,
+  hotelMapResponseSchema,
+  hotelSearchResponseSchema,
+} from '@hotel/contracts';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -89,7 +93,7 @@ describe('preview hotel HTTP boundaries', () => {
       total: 57,
       totalPages: 2,
       pageSize: 50,
-      previewStay: { currency: 'USD', nationality: 'GB', rooms: [{ adults: 2, childrenAges: [] }] },
+      previewStay: { currency: 'USD', rooms: [{ adults: 2, childrenAges: [] }] },
     });
   });
 
@@ -105,6 +109,41 @@ describe('preview hotel HTTP boundaries', () => {
     expect(data.hotels.every(({ hotel }) => [1, 2].includes(hotel.starRating!))).toBe(true);
     const totals = data.hotels.map(({ rates }) => rates[0]!.price.totalAmount);
     expect(totals).toEqual([...totals].sort((a, b) => a - b));
+  });
+
+  it('maps the entire preview search independently of pagination, with the list prices', async () => {
+    const query = { currency: 'GBP', page: 2, pageSize: 1, sort: 'price-asc' };
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/hotels/search/map')
+      .query(query)
+      .expect(200);
+    const data = hotelMapResponseSchema.parse(response.body.data);
+    expect(data).toMatchObject({ source: 'mock', total: 57, located: 57, clusters: [] });
+    expect(new Set(data.hotels.map((item) => item.id)).size).toBe(57);
+    const page = await request(app.getHttpServer())
+      .get('/api/v1/hotels/search')
+      .query(query)
+      .expect(200);
+    const result = hotelSearchResponseSchema.parse(page.body.data).hotels[0]!;
+    expect(data.hotels[1]).toMatchObject({
+      id: result.hotel.id,
+      image: result.hotel.images[0],
+      price: { currency: 'GBP', totalAmount: result.rates[0]!.price.totalAmount },
+      averagePerTraveller: result.rates[0]!.averagePerTraveller,
+    });
+    expect(response.body.data.hotels[1]).not.toHaveProperty('rates');
+    expect(response.body.data.hotels[1]).not.toHaveProperty('images');
+    expect(response.body.data.hotels[1].price).not.toHaveProperty('markupAmount');
+  });
+
+  it.each([
+    { west: 0 },
+    { north: 20, south: 25, east: 5, west: 2 },
+    { north: 91, south: 25, east: 5, west: 2 },
+    { north: 30, south: 25, east: 200, west: 2 },
+    { north: 30, south: 25, east: 5, west: '' },
+  ])('rejects malformed map viewports before catalogue access: %j', async (query) => {
+    await request(app.getHttpServer()).get('/api/v1/hotels/catalog/map').query(query).expect(400);
   });
 
   it('allows a destination alone while preserving unknown-destination empty results', async () => {

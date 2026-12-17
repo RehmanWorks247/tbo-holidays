@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { Environment } from '../../../config/environment';
 import { StripePaymentProvider } from './stripe-payment.provider';
@@ -69,6 +69,7 @@ describe('Stripe hosted payment boundary', () => {
     await expect(provider().verifyWebhook(event.raw, event.headers)).resolves.toEqual({
       id: 'evt_test',
       paymentId,
+      bookingId,
       providerPaymentId: session.id,
       amount: 12500,
       currency: 'USD',
@@ -108,12 +109,115 @@ describe('Stripe hosted payment boundary', () => {
       await expect(provider().verifyWebhook(event.raw, event.headers)).resolves.toBeNull();
   });
 
+  it('returns only a valid open Stripe URL and preserves the hotel identity on lookup', async () => {
+    const open = { ...session, status: 'open', payment_status: 'unpaid' };
+    const retrieve = vi.fn().mockResolvedValueOnce(open);
+    const adapter = provider();
+    Object.defineProperty(adapter, 'client', { value: { checkout: { sessions: { retrieve } } } });
+    await expect(adapter.verifyPayment(session.id)).resolves.toMatchObject({
+      paymentId,
+      bookingId,
+      status: 'pending',
+      openCheckout: {
+        redirectUrl: session.url,
+        expiresAt: new Date(session.expires_at * 1000),
+      },
+    });
+    for (const response of [
+      session,
+      { ...open, status: 'expired' },
+      { ...open, expires_at: 1 },
+      { ...open, url: 'https://other.example/checkout' },
+      { ...open, url: 'https://untrusted@checkout.stripe.com/checkout' },
+    ]) {
+      retrieve.mockResolvedValueOnce(response);
+      expect(await adapter.verifyPayment(session.id)).not.toHaveProperty('openCheckout');
+    }
+  });
+
+  it('does not recover an ambiguous payment split across Stripe result pages', async () => {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [session], has_more: true })
+      .mockResolvedValueOnce({ data: [{ ...session, id: 'cs_other' }], has_more: false });
+    const adapter = provider();
+    Object.defineProperty(adapter, 'client', { value: { checkout: { sessions: { list } } } });
+    await expect(adapter.findPayment({ paymentId, createdAt: new Date() })).rejects.toMatchObject({
+      code: 'PAYMENT_LOOKUP_AMBIGUOUS',
+    });
+    expect(list).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ starting_after: session.id }),
+    );
+  });
+
+  it('matches the original hotel session before issuing or locating a partial refund', async () => {
+    const adapter = provider();
+    const retrieve = vi.fn().mockResolvedValue(session);
+    const refund = {
+      id: 're_partial',
+      payment_intent: session.payment_intent,
+      metadata: { refundKey: 'refund-key' },
+      amount: 7500,
+      currency: session.currency,
+      status: 'succeeded',
+    };
+    const refunds = {
+      create: vi.fn().mockResolvedValue(refund),
+      list: vi.fn().mockResolvedValue({ data: [refund], has_more: false }),
+    };
+    Object.defineProperty(adapter, 'client', {
+      value: { checkout: { sessions: { retrieve } }, refunds },
+    });
+    const input = {
+      originalBooking: { paymentId, bookingId, grossAmount: session.amount_total },
+      providerPaymentId: session.id,
+      amount: refund.amount,
+      currency: 'USD',
+      idempotencyKey: refund.metadata.refundKey,
+    };
+    for (const wrong of [
+      { ...session, id: 'cs_other' },
+      { ...session, client_reference_id: bookingId, metadata: { paymentId: bookingId, bookingId } },
+      { ...session, metadata: { paymentId, bookingId: paymentId } },
+      { ...session, metadata: { paymentId, bookingId, merchantAccountId: 'acct_package' } },
+      { ...session, amount_total: session.amount_total + 1 },
+      { ...session, currency: 'gbp' },
+      { ...session, payment_status: 'unpaid' },
+    ]) {
+      retrieve.mockResolvedValueOnce(wrong).mockResolvedValueOnce(wrong);
+      const mismatch = { code: 'REFUND_PAYMENT_MISMATCH' };
+      await expect(adapter.refundPayment(input)).rejects.toMatchObject(mismatch);
+      await expect(adapter.findRefund(input)).rejects.toMatchObject(mismatch);
+    }
+    await expect(
+      adapter.refundPayment({ ...input, originalBooking: undefined }),
+    ).rejects.toMatchObject({
+      code: 'REFUND_PAYMENT_MISMATCH',
+    });
+    expect(refunds.create).not.toHaveBeenCalled();
+    expect(refunds.list).not.toHaveBeenCalled();
+    const issued = await adapter.refundPayment(input);
+    await expect(adapter.findRefund(input)).resolves.toEqual(issued);
+    expect(refunds.create).toHaveBeenCalledOnce();
+    expect(refunds.list).toHaveBeenCalledOnce();
+  });
+
   it('offers only configured currency-compatible candidates and gates sales', () => {
     expect(
       provider()
         .methods('USD')
         .methods.map((method) => method.id),
+    ).toEqual(['card']);
+    expect(
+      provider({ TBO_AIR_BOOKINGS_ENABLED: true })
+        .methods('USD', 'flight')
+        .methods.map((method) => method.id),
     ).toEqual(['card', 'klarna', 'paypal']);
+    expect(provider({ STRIPE_PAYMENT_METHODS: 'paypal' }).methods('USD')).toMatchObject({
+      checkoutAvailable: false,
+      methods: [],
+    });
     expect(
       provider()
         .methods('PKR')
@@ -178,7 +282,9 @@ describe('Stripe hosted payment boundary', () => {
       expect(requests[0]?.body.get('cancel_url')).toBe(
         `https://hotels.example/booking/${bookingId}`,
       );
-      expect(requests[0]?.body.get('allowed_payment_method_types[1]')).toBe('klarna');
+      expect(requests[0]?.body.get('allowed_payment_method_types[0]')).toBe('card');
+      expect(requests[0]?.body.has('allowed_payment_method_types[1]')).toBe(false);
+      expect(requests[0]?.body.get('billing_address_collection')).toBe('required');
     } finally {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -300,6 +406,7 @@ describe('Stripe hosted payment boundary', () => {
         status: 'succeeded',
       });
       const input = {
+        originalBooking: { paymentId, bookingId, grossAmount: 12500 },
         providerPaymentId: checkout.providerPaymentId,
         amount: 12500,
         currency: 'USD',

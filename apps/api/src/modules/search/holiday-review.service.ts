@@ -17,8 +17,7 @@ import { ConfigService } from '@nestjs/config';
 import { DomainError } from '../../common/errors/domain-error';
 import type { Environment } from '../../config/environment';
 import { FlightsService } from '../flights/flights.service';
-import { assertMinorAmount } from '../pricing/currency.service';
-import { averagePerTraveller } from './hotel-results';
+import { assertMinorAmount, averagePerTraveller } from '../pricing/currency.service';
 import { SearchService } from './search.service';
 
 const airports = parseFlightAirports(

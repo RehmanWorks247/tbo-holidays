@@ -8,7 +8,7 @@
   grid-template-columns: minmax(0, 2.2fr) minmax(205px, 1fr);
   align-items: start;
   gap: clamp(1.3rem, 2.45vw, 2.3rem);
-  width: min(1280px, calc(100% - clamp(32px, 8vw, 112px)));
+  width: var(--page-width);
   margin-inline: auto;
 }
 .content {
@@ -113,7 +113,7 @@
 }
 .reviewBadge strong,
 .rating strong {
-  background: #086bc2;
+  background: var(--holiday-blue);
   color: white;
   padding: 0.35rem;
   border-radius: 50%;
@@ -202,7 +202,7 @@
   margin-top: 1.4rem;
   border-radius: 0.65rem;
   padding: clamp(1.15rem, 2.1vw, 2rem);
-  background: color-mix(in srgb, var(--card) 94%, #987c5f);
+  background: var(--surface-subtle);
 }
 .glance h3,
 .categories h3,

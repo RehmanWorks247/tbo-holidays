@@ -9,6 +9,8 @@ import { ThemeProvider } from '@/components/shared/theme-provider';
 import { getServerEnvironment } from '@/config/server-env';
 import { loadClerkLocale } from '@/features/authentication/clerk-locales';
 import { HolidayInspirationProvider } from '@/features/hotel-search/components/holiday-inspiration-provider';
+import { VisitorCountryProvider } from '@/features/hotel-search/queries/lead-guest';
+import { requestCountry } from '@/features/hotel-search/utils/visitor-country';
 import { pageMessages } from '@/lib/page-messages';
 import { getRequestLocale } from '@/lib/request-locale';
 import { AppProviders } from '@/providers/app-providers';
@@ -26,7 +28,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const { authEnabled } = getServerEnvironment();
-  const nonce = (await headers()).get('x-nonce') ?? undefined;
+  const requestHeaders = await headers();
+  const nonce = requestHeaders.get('x-nonce') ?? undefined;
   const locale = await getRequestLocale();
   const initialLocalization = authEnabled ? await loadClerkLocale(locale) : undefined;
   return (
@@ -38,16 +41,18 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <ThemeProvider nonce={nonce}>
           <SitePreferencesProvider initialLocale={locale}>
-            <AppProviders
-              authEnabled={authEnabled}
-              initialLocalization={initialLocalization}
-              nonce={nonce}
-            >
-              <HolidayInspirationProvider>
-                <PageLanguage />
-                {children}
-              </HolidayInspirationProvider>
-            </AppProviders>
+            <VisitorCountryProvider country={requestCountry(requestHeaders)}>
+              <AppProviders
+                authEnabled={authEnabled}
+                initialLocalization={initialLocalization}
+                nonce={nonce}
+              >
+                <HolidayInspirationProvider>
+                  <PageLanguage />
+                  {children}
+                </HolidayInspirationProvider>
+              </AppProviders>
+            </VisitorCountryProvider>
           </SitePreferencesProvider>
         </ThemeProvider>
       </body>

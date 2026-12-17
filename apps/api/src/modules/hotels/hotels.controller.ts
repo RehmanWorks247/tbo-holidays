@@ -1,14 +1,19 @@
 import {
   type EnquiryPlacesQuery,
   enquiryPlacesQuerySchema,
+  type HotelCatalogMapQuery,
+  hotelCatalogMapQuerySchema,
   type HotelCatalogQuery,
   hotelCatalogQuerySchema,
+  type HotelMapPricesRequest,
+  hotelMapPricesRequestSchema,
   type HotelSuggestionsQuery,
   hotelSuggestionsQuerySchema,
   type RecheckRequest,
   recheckRequestSchema,
 } from '@hotel/contracts';
-import { Body, Controller, Get, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Public } from '../../common/decorators/public.decorator';
@@ -43,7 +48,9 @@ export class HotelsController {
 
   @Public()
   @Get('enquiry-places')
-  getEnquiryPlaces(@Query(new ZodValidationPipe(enquiryPlacesQuerySchema)) query: EnquiryPlacesQuery) {
+  getEnquiryPlaces(
+    @Query(new ZodValidationPipe(enquiryPlacesQuerySchema)) query: EnquiryPlacesQuery,
+  ) {
     return findEnquiryPlaces(query.query);
   }
 
@@ -51,6 +58,12 @@ export class HotelsController {
   @Get('catalog')
   browseHotels(@Query(new ZodValidationPipe(hotelCatalogQuerySchema)) query: HotelCatalogQuery) {
     return this.hotels.browseHotels(query);
+  }
+
+  @Public()
+  @Get('catalog/map')
+  browseMap(@Query(new ZodValidationPipe(hotelCatalogMapQuerySchema)) query: HotelCatalogMapQuery) {
+    return this.hotels.browseMap(query);
   }
 
   @Public()
@@ -62,6 +75,27 @@ export class HotelsController {
     }
     const input = new ZodValidationPipe(hotelSearchQuerySchema).transform(query);
     return this.search.searchHotels(input);
+  }
+
+  @Public()
+  @Get('search/map')
+  searchMap(@Query() query: unknown) {
+    if (this.search instanceof MockSearchService) {
+      const input = new ZodValidationPipe(mockHotelSearchQuerySchema).transform(query);
+      return this.search.searchMap(input);
+    }
+    const input = new ZodValidationPipe(hotelSearchQuerySchema).transform(query);
+    return this.search.searchMap(input);
+  }
+
+  @Public()
+  @Post('search/map/prices')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 12, ttl: 60_000 } })
+  searchMapPrices(
+    @Body(new ZodValidationPipe(hotelMapPricesRequestSchema)) input: HotelMapPricesRequest,
+  ) {
+    return this.search.searchMapPrices(input);
   }
 
   @Post('recheck')

@@ -5,7 +5,7 @@ export function contentSecurityPolicy(
   development: boolean,
   trustpilotWidget = false,
 ): string {
-  const apiOrigin = new URL(apiUrl).origin;
+  const apiOrigin = apiUrl === '/api/v1' ? '' : new URL(apiUrl).origin;
   let clerkOrigin = '';
   if (clerkKey) {
     try {

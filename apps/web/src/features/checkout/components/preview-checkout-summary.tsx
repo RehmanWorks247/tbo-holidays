@@ -1,14 +1,3 @@
-import {
-  BedDouble,
-  CalendarDays,
-  Info,
-  Moon,
-  ShieldCheck,
-  Star,
-  Users,
-  Utensils,
-} from 'lucide-react';
-import Image from 'next/image';
 import Link from 'next/link';
 
 import { previewEnquiryHref } from '@/features/holidays/holiday-search-draft';
@@ -28,16 +17,9 @@ import {
   type PreviewStay,
 } from '@/features/hotel-search/data/preview-hotels';
 
-import styles from './preview-checkout.module.css';
+import { CheckoutHotelDetails, CheckoutStayDetails } from './checkout-hotel-details';
+import styles from './checkout-summary.module.css';
 import type { transfersForPreviewStay } from './preview-transfer-options';
-
-const dateFormat = new Intl.DateTimeFormat('en-GB', {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
 
 export function PreviewCheckoutSummary({
   context,
@@ -63,126 +45,94 @@ export function PreviewCheckoutSummary({
   flight: PreviewFlight | undefined;
 }) {
   const dates = previewHotelDates(stay, flight);
-  const adults = stay.rooms.reduce((count, item) => count + item.adults, 0);
-  const children = stay.rooms.reduce((count, item) => count + item.childrenAges.length, 0);
+  const rooms = stay.rooms.map((occupancy, roomIndex) => ({
+    ...occupancy,
+    roomIndex,
+    name: room.name,
+  }));
+  const partySize = rooms.reduce(
+    (count, item) => count + item.adults + item.childrenAges.length,
+    0,
+  );
 
   return (
-    <aside className={styles.summary} aria-label="Your booking summary">
-      <div className={styles.summaryTop}>
-        <h2>Your booking</h2>
-        <span className={styles.previewBadge}>Preview</span>
-      </div>
-      <div className={styles.hotelIdentity}>
-        <Image
-          src={hotel.image}
-          alt={`Illustrative photograph of ${hotel.name}`}
-          width={92}
-          height={76}
-          className={styles.hotelImage}
-        />
-        <div>
-          <h3>{hotel.name}</h3>
-          <div className={styles.stars} aria-label={`${hotel.stars} star hotel`}>
-            {Array.from({ length: hotel.stars }, (_, index) => (
-              <Star key={index} size={11} fill="currentColor" aria-hidden="true" />
-            ))}
-          </div>
-          <p>{hotel.location}</p>
+    <aside className={styles.card} aria-label="Your booking summary">
+      <h2 className={styles.reference}>Your booking preview</h2>
+      <CheckoutHotelDetails
+        name={hotel.name}
+        photo={hotel.image}
+        stars={hotel.stars}
+        location={hotel.location}
+        detailsHref={previewHref(`/preview/hotels/${hotel.id}`, stay, {
+          ...context,
+          room: room.id,
+        })}
+        changeHref={previewResultsHref(stay, context.returnSearch)}
+        preview
+      />
+      <CheckoutStayDetails
+        rooms={rooms}
+        checkIn={dates.checkIn}
+        checkOut={dates.checkOut}
+        mealType={room.board}
+        locale="en-GB"
+      />
+      <p className={styles.previewTerms}>
+        {room.refundable ? 'Flexible cancellation · sample terms' : 'Non-refundable · sample terms'}
+      </p>
+      {flight && (
+        <div className={styles.section}>
+          <PreviewFlightSummary flight={flight} compact />
         </div>
-      </div>
-      <div className={styles.summaryLinks}>
-        <Link
-          href={previewHref(`/preview/hotels/${hotel.id}`, stay, { ...context, room: room.id })}
-        >
-          Hotel details
-        </Link>
-        <Link href={previewResultsHref(stay, context.returnSearch)}>Change hotel</Link>
-      </div>
-      <div className={styles.stayDetails}>
-        <p>
-          <CalendarDays size={16} aria-hidden="true" />
-          <span>
-            Check-in: <strong>{dateFormat.format(new Date(dates.checkIn))}</strong>
-            <br />
-            Check-out: <strong>{dateFormat.format(new Date(dates.checkOut))}</strong>
-          </span>
-        </p>
-        <p>
-          <Moon size={16} aria-hidden="true" />
-          {stay.nights} {stay.nights === 1 ? 'night' : 'nights'}
-        </p>
-        <p>
-          <Users size={16} aria-hidden="true" />
-          {adults} {adults === 1 ? 'Adult' : 'Adults'}
-          {children ? `, ${children} ${children === 1 ? 'Child' : 'Children'}` : ''} ·{' '}
-          {stay.rooms.length} {stay.rooms.length === 1 ? 'Room' : 'Rooms'}
-        </p>
-        <p>
-          <Utensils size={16} aria-hidden="true" />
-          {room.board}
-        </p>
-        <p>
-          <BedDouble size={16} aria-hidden="true" />
-          <span>
-            {room.name}
-            <small>
-              {room.refundable
-                ? 'Flexible cancellation · sample terms'
-                : 'Non-refundable · sample terms'}
-            </small>
-          </span>
-        </p>
-      </div>
-      {flight ? <PreviewFlightSummary flight={flight} compact /> : null}
-      <section className={styles.priceBreakdown} aria-labelledby="preview-price-heading">
-        <h3 id="preview-price-heading">Price breakdown</h3>
-        <dl>
+      )}
+      <section className={styles.section} aria-labelledby="preview-price-heading">
+        <h3 className={styles.subheading} id="preview-price-heading">
+          Price breakdown
+        </h3>
+        <dl className={styles.prices}>
           <div>
             <dt>Hotel stay</dt>
             <dd>{previewMoney(price.lodging)}</dd>
           </div>
-          {flight ? (
+          {flight && (
             <div>
               <dt>
-                Return flights <span>all travellers</span>
+                Return flights <small>All travellers</small>
               </dt>
               <dd>{previewMoney(price.flights)}</dd>
             </div>
-          ) : null}
+          )}
           <div>
             <dt>
               {transfer?.name ?? 'Transfers'}
-              {transfer && transferRoute && <span>{transferRoute}</span>}
+              {transfer && transferRoute && <small>{transferRoute}</small>}
             </dt>
             <dd>{transfer ? previewMoney(transfer.priceMinor) : 'Not included'}</dd>
           </div>
           <div className={styles.total}>
             <dt>
-              Total <span>GBP · sample price</span>
+              Total price<small>GBP · sample price</small>
             </dt>
             <dd aria-live="polite">{previewMoney(sampleTotal)}</dd>
           </div>
+          <div className={styles.perPerson}>
+            <dt>Average per person</dt>
+            <dd>{previewMoney(Math.round(sampleTotal / partySize))}</dd>
+          </div>
         </dl>
       </section>
-      <p className={styles.summaryNote}>
-        <Info size={16} aria-hidden="true" />
-        <span>Illustrative prices only. No room is reserved and no payment will be taken.</span>
-      </p>
       {flight && (
-        <Link
-          className="block py-2 font-semibold underline"
-          href={previewEnquiryHref(changePreviewDestination(stay, hotel.destination), {
-            airportTransfer,
-            board: room.board === 'Breakfast included' ? 'Breakfast' : 'Any board',
-          })}
-        >
-          Use these preferences for a real package enquiry
-        </Link>
+        <div className={styles.enquiry}>
+          <Link
+            href={previewEnquiryHref(changePreviewDestination(stay, hotel.destination), {
+              airportTransfer,
+              board: room.board === 'Breakfast included' ? 'Breakfast' : 'Any board',
+            })}
+          >
+            Use these preferences for a real package enquiry
+          </Link>
+        </div>
       )}
-      <p className={styles.secureNote}>
-        <ShieldCheck size={17} aria-hidden="true" />
-        Your holiday, one step closer
-      </p>
     </aside>
   );
 }

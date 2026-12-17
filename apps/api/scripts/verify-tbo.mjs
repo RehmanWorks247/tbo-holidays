@@ -38,6 +38,28 @@ try {
   });
   const config = new ConfigService(env);
   const client = new TboClient(config);
+  const flags = process.argv.slice(2);
+  if (flags.length === 1 && flags[0] === '--all-codes') {
+    // The large account-wide download is opt-in and independent of city searches.
+    stage = 'hotelcodelist';
+    const { HotelCodes } = await client.read('hotelcodelist', {}, undefined, { retry: false });
+    report({ count: HotelCodes.length, durationMs: Date.now() - started });
+  } else if (!flags.length) {
+    await verifyCity(client, config);
+  } else {
+    throw new Error('Unsupported verification option.');
+  }
+} catch (error) {
+  // Never print Error.message, Zod issues, fetch causes, headers or raw responses.
+  const code =
+    typeof error?.code === 'string' && /^[A-Z_]{2,80}$/.test(error.code)
+      ? error.code
+      : 'VERIFICATION_FAILED';
+  process.stderr.write(`${JSON.stringify({ stage, code, durationMs: Date.now() - started })}\n`);
+  process.exitCode = 1;
+}
+
+async function verifyCity(client, config) {
   const money = new CurrencyService();
   const countryCode = process.env.TBO_VERIFY_COUNTRY ?? 'AE';
   const cityName = process.env.TBO_VERIFY_CITY ?? 'Dubai';
@@ -143,12 +165,4 @@ try {
     result:
       'Read schemas validated. Pricing semantics and sales certification still require account confirmation.',
   });
-} catch (error) {
-  // Never print Error.message, Zod issues, fetch causes, headers or raw responses.
-  const code =
-    typeof error?.code === 'string' && /^[A-Z_]{2,80}$/.test(error.code)
-      ? error.code
-      : 'VERIFICATION_FAILED';
-  process.stderr.write(`${JSON.stringify({ stage, code, durationMs: Date.now() - started })}\n`);
-  process.exitCode = 1;
 }

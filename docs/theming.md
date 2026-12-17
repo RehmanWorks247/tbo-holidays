@@ -1,9 +1,9 @@
 # Frontend design and theming
 
 The web application uses local shadcn-style components built on Radix primitives,
-Tailwind 4, and feature-owned CSS Modules. The travel homepage presents Best Holidays
-branding, destination photography, and the existing hotel-search flow. Route
-files compose features; presentation does not move booking rules into the browser.
+Tailwind 4, and feature-owned CSS Modules. The shared layout carries Best Holidays branding through
+discovery, search, checkout, account and admin screens. Route files compose
+features. Booking rules remain on the server.
 
 ## Component ownership
 
@@ -41,7 +41,7 @@ changes, and global styles honor reduced-motion preferences.
 
 The storefront uses Bricolage Grotesque for editorial headings and Source Sans 3 for body copy,
 navigation and controls. `--font-editorial` and `--font-family` in
-`apps/web/src/styles/globals.css` control those roles. The hero uses an upright blue second line. The heading’s variable optical size follows the rendered type size.
+`apps/web/src/styles/globals.css` control those roles. Main headings and footer section titles use the editorial face. Variable optical size follows the rendered type size.
 
 The application serves the unmodified Google Fonts WOFF2 subsets from
 `apps/web/public/fonts`. The font-face declarations in `src/styles/typography.css`
@@ -61,21 +61,41 @@ these values to utilities such as `bg-background`, `text-foreground`, and
 | ------------------------------------------------------------------------ | ----------------------------------------- |
 | `--background`, `--foreground`, `--card`                                 | Page and card surfaces with readable text |
 | `--primary`, `--primary-foreground`, `--text-link`                       | Theme-aware actions and links             |
-| `--brand`, `--accent-brand`                                              | Charcoal brand panels and blue accents    |
-| `--surface-subtle`, `--surface-accent`, `--surface-warm`                 | Secondary sections and panels             |
+| `--holiday-blue`, `--sun`                                                | Header and yellow navigation accents      |
+| `--surface-subtle`, `--surface-accent`                                   | Secondary sections and panels             |
 | `--text-secondary`, `--text-subtle`, `--muted-foreground`                | Supporting text                           |
 | `--border`, `--input`, `--ring`, `--destructive`                         | Control outlines, focus, and errors       |
-| `--search-button`, `--search-button-hover`, `--search-button-foreground` | Search action and its contrast pair       |
-| `--image-overlay`, `--shadow-card`                                       | Image readability and card elevation      |
+| `--search-button`, `--search-button-hover`, `--search-button-foreground` | Search and booking actions                |
+| `--shadow-card`                                                          | Card elevation                            |
 
 Use an existing semantic token when it describes the purpose. To add a new color,
 define its light and dark values together, add an `@theme inline` mapping if a
 Tailwind utility is needed, and check its foreground/background contrast in both
-modes. The original Best Holidays palette pairs charcoal (`#25241f`) with blue
-(`#00a7e1`). Links use a darker blue on light surfaces and a lighter blue on dark
-surfaces. The shared `SiteLogo` displays the original 1044 × 653 transparent
-blue travel logo in both themes. The homepage uses a locally served Makkah skyline photograph
-and a bold, two-line display headline. The booking controls use the same Source Sans 3 face as the navigation. The homepage and both results pages use an accessible tab list for Flights + Hotel and Hotels. The search strip groups labelled controls on a warm neutral background with a green search button. On small screens, results show a compact summary with an Edit search button. Each product retains its own controls, and shared travel details carry across. The header activates the search in place, and the footer links to the two-city planner. The Holiday types directory links to eight editorial collections. Budget stays sort dated hotel searches by the available backend price. Solo plans start with one adult, and last-minute plans start a week ahead. Five-star hotel links carry the catalogue rating filter through date entry. All-inclusive and family collections open an editable planner with their displayed board or room preferences.
+modes. Blue links lighten on navy surfaces. Success states use `--success` and
+`--success-surface`. The shared button's `action` variant uses the green search
+palette for search and booking progression.
+
+## Page layout
+
+The shared header presents the white Best Holidays logo on blue with yellow
+active navigation. Authentication uses a compact version with a return link.
+Use `--page-width` for content inside full-width sections and `.site-main` for
+ordinary pages. Both follow the same gutters. The standalone photo credits
+document uses a matching stylesheet and reads the same browser theme preference.
+
+The homepage pairs a locally served tropical bay image with links to the beach
+and city collections. On narrow screens the links move below the image. The
+destination gallery supports touch scrolling, arrow buttons, category filters
+and an expanded grid. Discovery and planning pages use the smaller shared
+`TravelBanner` with white headings and a curved yellow underline.
+
+Home and results pages share Flights + Hotel and Hotels tabs, labelled fields
+and a green search action. On small screens, results show a compact summary
+with an Edit search button. Each product retains its own controls and shared
+travel details carry across. The header activates the search in place and the
+footer links to the two-city planner.
+
+The Holiday types directory links to eight editorial collections. Budget stays sort dated hotel searches by the available backend price. Solo plans start with one adult, and last-minute plans start a week ahead. Five-star hotel links carry the catalogue rating filter through date entry. All-inclusive and family collections open an editable planner with their displayed board or room preferences.
 
 Popover, dropdown, and dialog content renders in a portal under the document
 body. Style it with global semantic tokens so it inherits the active theme even

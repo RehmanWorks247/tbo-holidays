@@ -43,6 +43,21 @@ describe('holiday flight itinerary', () => {
     expect(html).toContain('08:30');
   });
 
+  it('shows a direct flight on its local weekday with the day change and fare details', () => {
+    const flight = { ...outbound, checkedBaggage: '23 kg', cabinClass: 'economy' as const };
+    const html = renderToStaticMarkup(
+      <FlightItinerary legs={[[flight]]} locale="en-GB" layout="holiday" />,
+    );
+    expect(html).toMatch(/Sun,? 3 Feb 2030/);
+    expect(html).toContain('Outbound');
+    expect(html).toContain('EK4');
+    expect(html).toContain('Direct');
+    expect(html).toContain('6h 45m');
+    expect(html).toContain('+1</sup>');
+    expect(html).toContain('Checked baggage · 23 kg');
+    expect(html).toContain('Economy');
+  });
+
   it('keeps each connection and omits elapsed times for local-only schedules', () => {
     const first = {
       ...outbound,

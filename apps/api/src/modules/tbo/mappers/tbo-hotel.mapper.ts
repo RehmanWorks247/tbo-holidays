@@ -152,6 +152,8 @@ export function mapHotelDetails(hotel: TboDetails, existing?: Hotel): Hotel {
   return {
     ...existing,
     ...mapped,
+    // Without a detail city ID, keep the catalogue's verified destination.
+    ...(!hotel.CityId && existing.city ? { city: existing.city } : {}),
     images: hotel.Images === undefined ? existing.images : mapped.images,
     facilities: hotel.HotelFacilities === undefined ? existing.facilities : mapped.facilities,
   };

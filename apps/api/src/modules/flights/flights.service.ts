@@ -32,12 +32,16 @@ import { DomainError } from '../../common/errors/domain-error';
 import type { Environment } from '../../config/environment';
 import { DatabaseService } from '../../database/database.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
+import { averagePerTraveller } from '../pricing/currency.service';
 import { PricingService } from '../pricing/pricing.service';
 import { flightDocument, verifiedTickets } from './flight-documents';
 import { canRequestFlightCancellation, flightQuoteMatchesCabin } from './flight-lookup';
 import { FLIGHT_SUPPLIER, type FlightSupplier } from './flight-supplier';
 
 const offerTtlMs = 15 * 60_000;
+const searchTtlMs = 30_000;
+const maxCachedSearches = 64;
+const maxSearchBytes = 256 * 1024;
 const cachedOfferSchema = z.object({
   scope: z.string().min(1),
   reference: z.string().min(1),
@@ -144,6 +148,12 @@ function assertParty(
 
 @Injectable()
 export class FlightsService {
+  private readonly pendingSearches = new Map<string, Promise<FlightSearchResponse>>();
+  private readonly recentSearches = new Map<
+    string,
+    { until: number; response: FlightSearchResponse }
+  >();
+
   constructor(
     @Inject(FLIGHT_SUPPLIER) private readonly supplier: FlightSupplier,
     private readonly pricing: PricingService,
@@ -152,12 +162,68 @@ export class FlightsService {
     private readonly config: ConfigService<Environment, true>,
   ) {}
 
-  async search(criteria: FlightSearchRequest, endUserIp: string): Promise<FlightSearchResponse> {
+  async search(
+    criteria: FlightSearchRequest,
+    endUserIp: string,
+    searchSessionId?: string,
+  ): Promise<FlightSearchResponse> {
     if (criteria.departureDate < new Date().toISOString().slice(0, 10))
       throw new DomainError('DEPARTURE_PASSED', 'Choose a current or future departure date.', 422);
-    const expiresAt = new Date(Date.now() + offerTtlMs).toISOString();
+
+    // A booking can consume an Air trace. Only coalesce retries of one browser search,
+    // never unrelated customers sharing an IP or a new search after a manual refresh.
+    if (!searchSessionId || !this.config.get('TBO_AIR_READS_ENABLED', { infer: true }))
+      return this.loadOffers(criteria, endUserIp);
+
+    const key = createHash('sha256')
+      .update(
+        JSON.stringify([
+          this.supplier.cacheScope,
+          this.config.get('TBO_AIR_ENVIRONMENT', { infer: true }),
+          this.config.get('TBO_AIR_SERVER_IP', { infer: true }),
+          this.config.get('MARKUP_BASIS_POINTS', { infer: true }),
+          endUserIp,
+          searchSessionId,
+          criteria,
+        ]),
+      )
+      .digest('hex');
+    const recent = this.recentSearches.get(key);
+    if (recent && recent.until > Date.now()) return recent.response;
+    const pending = this.pendingSearches.get(key);
+    if (pending) return pending;
+
+    const request = this.loadOffers(criteria, endUserIp);
+    this.pendingSearches.set(key, request);
+    try {
+      const response = await request;
+      // Retain only the public result after Redis has accepted every private offer.
+      if (Buffer.byteLength(JSON.stringify(response)) <= maxSearchBytes) {
+        const now = Date.now();
+        for (const [id, entry] of this.recentSearches) {
+          if (entry.until <= now || this.recentSearches.size >= maxCachedSearches)
+            this.recentSearches.delete(id);
+        }
+        this.recentSearches.set(key, {
+          until: Math.min(now + searchTtlMs, Date.parse(response.expiresAt)),
+          response,
+        });
+      }
+      return response;
+    } finally {
+      this.pendingSearches.delete(key);
+    }
+  }
+
+  private async loadOffers(
+    criteria: FlightSearchRequest,
+    endUserIp: string,
+  ): Promise<FlightSearchResponse> {
+    const deadline = Date.now() + offerTtlMs;
+    const expiresAt = new Date(deadline).toISOString();
+    const travellers = criteria.adults + criteria.children + criteria.infants;
     const results = await this.supplier.search(criteria, endUserIp);
-    if (Date.parse(expiresAt) <= Date.now()) throw this.expired();
+    if (deadline <= Date.now()) throw this.expired();
     const entries = results
       .filter((result) =>
         result.segments.every((leg) =>
@@ -165,8 +231,6 @@ export class FlightsService {
         ),
       )
       .map((result) => {
-        const segments = flightSegmentsSchema.parse(result.segments);
-        assertItinerary(segments, criteria);
         const price = this.pricing.calculateBookingTotal(result.price);
         if (price.currency !== criteria.currency)
           throw new DomainError(
@@ -175,30 +239,33 @@ export class FlightsService {
             422,
             { availableCurrency: price.currency },
           );
-        const offerId = randomUUID();
+        const cache = cachedOfferSchema.parse({
+          scope: this.supplier.cacheScope,
+          price,
+          criteria,
+          segments: result.segments,
+          expiresAt,
+          reference: result.reference,
+          reconciliationReference: result.reconciliationReference,
+        });
+        assertItinerary(cache.segments, criteria);
         return {
-          offer: { offerId, segments, price, isLcc: result.isLcc, refundable: result.refundable },
-          cache: cachedOfferSchema.parse({
-            scope: this.supplier.cacheScope,
+          offer: {
+            offerId: randomUUID(),
+            segments: cache.segments,
             price,
-            criteria,
-            segments,
-            expiresAt,
-            reference: result.reference,
-            reconciliationReference: result.reconciliationReference,
-          }),
+            averagePerTraveller: averagePerTraveller(price.totalAmount, travellers),
+            isLcc: result.isLcc,
+            refundable: result.refundable,
+          },
+          cache,
         };
       });
     for (let offset = 0; offset < entries.length; offset += 100) {
       const pipeline = this.redis.client.pipeline();
       const part = entries.slice(offset, offset + 100);
       for (const { offer, cache } of part)
-        pipeline.set(
-          'flight-offer:' + offer.offerId,
-          JSON.stringify(cache),
-          'PXAT',
-          Date.parse(expiresAt),
-        );
+        pipeline.set('flight-offer:' + offer.offerId, JSON.stringify(cache), 'PXAT', deadline);
       try {
         const writes = await pipeline.exec();
         if (
@@ -214,7 +281,7 @@ export class FlightsService {
         );
       }
     }
-    if (Date.parse(expiresAt) <= Date.now()) throw this.expired();
+    if (deadline <= Date.now()) throw this.expired();
     return {
       environment: this.config.get('TBO_AIR_ENVIRONMENT', { infer: true }) ?? 'staging',
       offers: entries

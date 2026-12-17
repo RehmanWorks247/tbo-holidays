@@ -23,10 +23,12 @@ type TravelProduct = (typeof products)[number];
 
 export function TravelSearch({
   initialProduct,
+  inspirationLabel,
   initialSearch,
   initialDraft,
 }: {
   initialProduct: TravelProduct;
+  inspirationLabel?: string;
   initialSearch?: MockHotelSearchRequest | null;
   initialDraft?: HolidaySearchDraft;
 }) {
@@ -48,14 +50,12 @@ export function TravelSearch({
       }
     : initialSearch;
   const readHotel = useRef<(() => HotelTabDraft) | null>(null);
-  const nationality = useRef(initialSearch?.nationality ?? '');
 
   function select(next: TravelProduct) {
     setExpanded(true);
     if (product === next) return;
     if (product === 'hotels-only' && readHotel.current) {
-      const { nationality: guestNationality, ...stay } = readHotel.current();
-      nationality.current = guestNationality;
+      const stay = readHotel.current();
       setDraft((previous) => ({ ...previous, ...stay }));
     } else if (next === 'hotels-only') {
       setHotelStart({
@@ -65,7 +65,6 @@ export function TravelSearch({
         checkIn: draft.checkIn,
         checkOut: draft.checkOut,
         rooms: draft.rooms,
-        nationality: nationality.current,
       });
     }
     setProduct(next);
@@ -168,29 +167,36 @@ export function TravelSearch({
         </button>
       )}
       <div id={controlsId} className={isResults && !expanded ? styles.collapsed : undefined}>
-        <div className={styles.tabs} role="tablist" aria-label="Travel search">
-          {products.map((key) => {
-            const isHotel = key === 'hotels-only';
-            return (
-              <a
-                key={key}
-                href={'#' + key}
-                id={key}
-                role="tab"
-                aria-controls={key + '-panel'}
-                aria-selected={product === key}
-                lang={isHotel ? undefined : 'en'}
-                tabIndex={product === key ? 0 : -1}
-                onKeyDown={(event) => move(event, key)}
-                onClick={(event) => {
-                  event.preventDefault();
-                  select(key);
-                }}
-              >
-                {isHotel ? messages.header.hotels : 'Flights + Hotel'}
-              </a>
-            );
-          })}
+        <div className={styles.productBar}>
+          <div className={styles.tabs} role="tablist" aria-label="Travel search">
+            {products.map((key) => {
+              const isHotel = key === 'hotels-only';
+              return (
+                <a
+                  key={key}
+                  href={'#' + key}
+                  id={key}
+                  role="tab"
+                  aria-controls={key + '-panel'}
+                  aria-selected={product === key}
+                  lang={isHotel ? undefined : 'en'}
+                  tabIndex={product === key ? 0 : -1}
+                  onKeyDown={(event) => move(event, key)}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    select(key);
+                  }}
+                >
+                  {isHotel ? messages.header.hotels : 'Flights + Hotel'}
+                </a>
+              );
+            })}
+          </div>
+          {inspirationLabel && (
+            <a href="#holiday-inspiration" className={styles.inspire}>
+              {inspirationLabel}
+            </a>
+          )}
         </div>
         <div
           role="tabpanel"

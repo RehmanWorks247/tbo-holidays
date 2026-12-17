@@ -6,7 +6,7 @@ test('finds a flight with the selected travellers and cabin and carries it to fa
   const day = '2030-09-18';
   const offerId = 'b1f480f0-a943-46b4-b772-e3bce003886b';
   const calls: unknown[] = [];
-  await page.route('**/api/v1/flights/search', async (route) => {
+  await page.route('**/api/v1/flights/search*', async (route) => {
     if (route.request().method() === 'OPTIONS')
       return route.fulfill({
         status: 204,

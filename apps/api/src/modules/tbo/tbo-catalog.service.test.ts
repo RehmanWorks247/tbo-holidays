@@ -45,6 +45,7 @@ function setup(settings: Partial<Environment> = {}) {
     },
     $transaction: vi.fn().mockResolvedValue(undefined),
     $executeRaw: vi.fn().mockResolvedValue(1),
+    $queryRaw: vi.fn(),
   };
   const read = vi.fn<TboClient['read']>();
   const cache = { get: vi.fn().mockResolvedValue(null), set: vi.fn().mockResolvedValue('OK') };
@@ -74,6 +75,120 @@ describe('persistent TBO catalogue', () => {
     vi.useRealTimers();
   });
 
+  it('reuses worldwide clusters across pages and invalidates them on sync transitions', async () => {
+    const { database, cache, service, read } = setup();
+    const stored = new Map<string, string>();
+    cache.get.mockImplementation(async (key: string) => stored.get(key) ?? null);
+    cache.set.mockImplementation(async (key: string, value: string) => {
+      stored.set(key, value);
+      return 'OK';
+    });
+    const probe = Array.from({ length: 2001 }, (_, index) => ({ id: String(index) }));
+    const grid = [
+      { id: '1', count: 2001, ratings: [0, 0, 0, 1500, 501], north: 2, south: 1, east: 4, west: 3 },
+    ];
+    for (let i = 0; i < 3; i++)
+      database.$queryRaw.mockResolvedValueOnce(probe).mockResolvedValueOnce(grid);
+    const query = { query: '', stars: '5,4', page: 1, pageSize: 20 };
+    const first = await service.browseMap(query);
+    expect(first.clusters[0]?.representativeId).toBe('1');
+    expect(first.starCounts).toEqual({ 1: 0, 2: 0, 3: 0, 4: 1500, 5: 501 });
+    const next = await service.browseMap({ ...query, page: 3, stars: '4,5' });
+    expect(next).toEqual(first);
+    expect(database.$queryRaw).toHaveBeenCalledTimes(2);
+
+    database.tboCatalogSyncRun.findFirst.mockResolvedValue({ id: 'run', status: 'RUNNING' });
+    await service.browseMap(query);
+    database.tboCatalogSyncRun.findFirst.mockResolvedValue({ id: 'run', status: 'SUCCEEDED' });
+    await service.browseMap(query);
+    expect(database.$queryRaw).toHaveBeenCalledTimes(6);
+    expect(cache.set.mock.calls.map((call) => call.slice(2))).toEqual([
+      ['EX', 3600],
+      ['EX', 60],
+      ['EX', 3600],
+    ]);
+    expect(stored.size).toBe(3);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('reuses only recent exact clustered map areas and evicts the least recently viewed one', async () => {
+    vi.useFakeTimers();
+    const { database, cache, service, read } = setup();
+    const probe = Array.from({ length: 2001 }, (_, index) => ({ id: String(index) }));
+    const grid = [
+      { id: '1', count: 2001, ratings: [0, 0, 0, 1500, 501], north: 2, south: 1, east: 4, west: 3 },
+    ];
+    database.$queryRaw.mockImplementation(async (pieces: TemplateStringsArray) =>
+      pieces[0]?.includes('SELECT h.id') ? probe : grid,
+    );
+    const area = {
+      query: '',
+      stars: '5,4',
+      page: 1,
+      pageSize: 20,
+      south: 0,
+      north: 40,
+      west: -20,
+      east: 40,
+    };
+    const first = await service.browseMap(area);
+    const second = await service.browseMap({ ...area, page: 2, stars: '4,5' });
+    expect(second).toEqual(first);
+    expect(database.$queryRaw).toHaveBeenCalledTimes(2);
+    for (let east = 41; east <= 55; east++) await service.browseMap({ ...area, east });
+    await service.browseMap(area);
+    await service.browseMap({ ...area, stars: '5' });
+    expect(database.$queryRaw).toHaveBeenCalledTimes(34);
+    await service.browseMap(area);
+    expect(database.$queryRaw).toHaveBeenCalledTimes(34);
+    await service.browseMap({ ...area, east: 41 });
+    expect(database.$queryRaw).toHaveBeenCalledTimes(36);
+    vi.advanceTimersByTime(60_001);
+    await service.browseMap(area);
+    expect(database.$queryRaw).toHaveBeenCalledTimes(38);
+    for (let i = 0; i < 2; i++) await service.browseMap({ ...area, name: 'hotel' });
+    expect(database.$queryRaw).toHaveBeenCalledTimes(42);
+    database.$queryRaw.mockResolvedValue([]);
+    for (let i = 0; i < 2; i++) await service.browseMap({ ...area, west: -21 });
+    expect(database.$queryRaw).toHaveBeenCalledTimes(44);
+    expect(read).not.toHaveBeenCalled();
+    expect(cache.get).not.toHaveBeenCalled();
+    expect(cache.set).not.toHaveBeenCalled();
+  });
+
+  it('vets map price targets using only active entries in the account catalogue', async () => {
+    const { service, read, database } = setup();
+    database.tboHotel.findMany.mockResolvedValue([
+      { id: '100', content: { ...hotel, latitude: 0, longitude: 3 } },
+      { id: '101', content: { ...hotel, id: '101' } },
+    ]);
+    const ids = ['100', '101', '102'];
+    expect((await service.getMapHotels(ids)).map((item) => item.id)).toEqual(['100']);
+    expect(database.tboHotel.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          scope: service.scope,
+          id: { in: ids },
+          active: true,
+          destination: { active: true },
+        },
+      }),
+    );
+    database.tboHotel.findMany.mockResolvedValue([{ id: '102', content: hotel }]);
+    await expect(service.getMapHotels(ids)).rejects.toMatchObject({
+      code: 'INVALID_SUPPLIER_RESPONSE',
+    });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('honours the hotel read flag before resolving map price targets', async () => {
+    const { service, database } = setup({ TBO_READS_ENABLED: false });
+    await expect(service.getMapHotels(['100'])).rejects.toMatchObject({
+      code: 'SUPPLIER_NOT_CONFIGURED',
+    });
+    expect(database.tboHotel.findMany).not.toHaveBeenCalled();
+  });
+
   it('serves fresh validated hotel details from the account-scoped database without supplier calls', async () => {
     const { service, database, read } = setup();
     database.tboHotel.findUnique.mockResolvedValue({
@@ -97,7 +212,11 @@ describe('persistent TBO catalogue', () => {
     read.mockResolvedValue({
       Status: { Code: 200 },
       HotelDetails: [
-        { ...details.HotelDetails[0], HotelWebsiteUrl: 'www.example.test', RoomDetails: [{ RoomId: 52, RoomName: 'Junior suite' }] },
+        {
+          ...details.HotelDetails[0],
+          HotelWebsiteUrl: 'www.example.test',
+          RoomDetails: [{ RoomId: 52, RoomName: 'Junior suite' }],
+        },
       ],
     });
     const [one, two] = await Promise.all([
@@ -169,6 +288,37 @@ describe('persistent TBO catalogue', () => {
     await expect(service.getHotelDetails('100')).rejects.toMatchObject({ code });
     expect(database.tboHotel.update).not.toHaveBeenCalled();
     expect(database.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('adds photos without changing the catalogue city when the detail city ID is missing', async () => {
+    const { service, read, database } = setup();
+    const saved = { ...hotel, city: 'Makkah', countryCode: 'SA' };
+    database.tboHotel.findUnique.mockResolvedValue({
+      destinationId: '123',
+      active: true,
+      content: saved,
+    });
+    const images = ['https://images.example.test/property.jpg'];
+    const detail = {
+      HotelCode: '100',
+      HotelName: saved.name,
+      CityId: '0',
+      CityName: 'Unverified city',
+      Images: images,
+    };
+    read.mockResolvedValueOnce({
+      Status: { Code: 200 },
+      HotelDetails: [{ ...detail, CountryCode: '' }],
+    });
+    await expect(service.getHotelDetails('100', true)).resolves.toMatchObject({ ...saved, images });
+    read.mockResolvedValueOnce({
+      Status: { Code: 200 },
+      HotelDetails: [{ ...detail, CountryCode: 'ES' }],
+    });
+    await expect(service.getHotelDetails('100', true)).rejects.toMatchObject({
+      code: 'INVALID_SUPPLIER_RESPONSE',
+    });
+    expect(database.tboHotel.update).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a saved supplier name for a matching sparse detail without accepting contradictory locations', async () => {
@@ -502,7 +652,66 @@ describe('catalogue suggestions', () => {
     expect(read).not.toHaveBeenCalled();
   });
 
-  it('shortlists stored active hotels on request with an optional safe thumbnail', async () => {
+  it('orders active featured hotels before applying the requested limit and uses their canonical cities', async () => {
+    const { service, database, read, cache } = setup();
+    const ids = ['1287473', '1376948', '1013588', '5021318'];
+    const hotels = ids.map((id, index) => ({
+      id,
+      name: `Catalogue property ${index}`,
+      destination: {
+        id: String(30 + index),
+        name: `City ${index}`,
+        countryCode: 'GB',
+        country: { name: 'United Kingdom' },
+      },
+      content: { destinationId: 'outdated', images: [`https://example.test/${id}.jpg`] },
+    }));
+    database.tboHotel.findMany.mockResolvedValue(hotels.reverse());
+    const items = await service.getSuggestions({ query: ' ', featured: 'hotels', limit: 2 });
+    expect(items.suggestions).toMatchObject([
+      {
+        id: '1287473',
+        name: 'Catalogue property 0',
+        destinationId: '30',
+        destinationName: 'City 0',
+        countryCode: 'GB',
+        image: 'https://example.test/1287473.jpg',
+      },
+      { id: '1376948', name: 'Catalogue property 1', destinationId: '31' },
+    ]);
+    expect(database.tboHotel.findMany).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        where: {
+          scope: service.scope,
+          active: true,
+          destination: { active: true },
+          id: { in: ids },
+        },
+        take: 4,
+      }),
+    );
+    const key = expect.stringContaining(`tbo:suggestions:featured:v5:${service.scope}:`);
+    expect(cache.get).toHaveBeenCalledExactlyOnceWith(key);
+    expect(cache.set).toHaveBeenCalledExactlyOnceWith(key, JSON.stringify(items), 'EX', 300);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('omits unavailable featured hotels without padding partial matches with unrelated properties', async () => {
+    const { service, database, read } = setup();
+    database.tboHotel.findMany.mockResolvedValue([
+      {
+        id: '5021318',
+        name: 'Only active property',
+        destination: { ...destination, country: { name: 'Saudi Arabia' } },
+      },
+    ]);
+    const items = await service.getSuggestions({ query: '', featured: 'hotels', limit: 12 });
+    expect(items.suggestions).toMatchObject([{ id: '5021318', destinationId: destination.id }]);
+    expect(database.tboHotel.findMany).toHaveBeenCalledTimes(1);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('falls back to bounded active hotels with safe thumbnails when no featured IDs match', async () => {
     const { service, database, read } = setup();
     const destination = {
       id: '23',
@@ -510,7 +719,7 @@ describe('catalogue suggestions', () => {
       countryCode: 'GB',
       country: { name: 'United Kingdom' },
     };
-    database.tboHotel.findMany.mockResolvedValue([
+    database.tboHotel.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
       {
         id: '80',
         name: 'Green Hotel',
@@ -531,12 +740,26 @@ describe('catalogue suggestions', () => {
     ]);
     expect(items.suggestions[1]).not.toHaveProperty('image');
     expect(JSON.stringify(items)).not.toContain('hidden');
-    expect(database.tboHotel.findMany).toHaveBeenCalledExactlyOnceWith(
+    expect(database.tboHotel.findMany).toHaveBeenNthCalledWith(
+      2,
       expect.objectContaining({
         where: { scope: service.scope, active: true, destination: { active: true } },
+        orderBy: { id: 'asc' },
         take: 4,
       }),
     );
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('respects smaller fallback limits and leaves an empty catalogue uncached', async () => {
+    const { service, database, read, cache } = setup();
+    const items = await service.getSuggestions({ query: '', featured: 'hotels', limit: 1 });
+    expect(items.suggestions).toEqual([]);
+    expect(database.tboHotel.findMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ take: 1 }),
+    );
+    expect(cache.set).not.toHaveBeenCalled();
     expect(read).not.toHaveBeenCalled();
   });
 
@@ -557,10 +780,14 @@ describe('catalogue suggestions', () => {
       ],
     };
     cache.get.mockResolvedValue(JSON.stringify(result));
-    await expect(service.getSuggestions({ query: 'RIYADH', limit: 8 })).resolves.toEqual(result);
+    await expect(
+      service.getSuggestions({ query: 'RIYADH', featured: 'hotels', limit: 8 }),
+    ).resolves.toEqual(result);
     expect(database.tboDestination.findMany).not.toHaveBeenCalled();
     expect(read).not.toHaveBeenCalled();
-    expect(cache.get).toHaveBeenCalledWith(expect.stringContaining(service.scope));
+    expect(cache.get).toHaveBeenCalledWith(
+      expect.stringContaining(`tbo:suggestions:v4:${service.scope}:`),
+    );
   });
 
   it('escapes SQL wildcards, bounds both indexed queries, and never calls suppliers on a cache miss', async () => {
@@ -824,6 +1051,97 @@ describe('real catalogue name resolution and browsing', () => {
     const load = vi.spyOn(service, 'getCityHotels').mockResolvedValue([hotel]);
     await expect(service.getSearchHotels('  ISTANBUL  ', '100')).resolves.toEqual([hotel]);
     expect(load).toHaveBeenCalledExactlyOnceWith('123', '100', undefined);
+  });
+
+  it('shares one catalogue lookup across calendar dates for 30 seconds without extending expiry', async () => {
+    vi.useFakeTimers();
+    const { service, database } = setup({ TBO_CATALOG_SYNC_ENABLED: true });
+    database.tboCountry.findMany.mockResolvedValue([{ code: 'TR', name: 'Türkiye' }]);
+    database.tboDestination.findMany.mockResolvedValue([{ id: '123', name: 'İstanbul' }]);
+    database.tboHotel.findMany.mockResolvedValue([{ content: hotel }]);
+    const [first, second] = await Promise.all([
+      service.getSearchHotels('  ISTANBUL  ', '100', Date.now() + 5000),
+      service.getSearchHotels('İstanbul', '100', Date.now() + 6000),
+    ]);
+    expect(first).toEqual([hotel]);
+    expect(second).toEqual([hotel]);
+    expect(first[0]).not.toBe(second[0]);
+    vi.advanceTimersByTime(29_999);
+    await expect(service.getSearchHotels('Istanbul', '100')).resolves.toEqual([hotel]);
+    await expect(service.getSearchHotels('Istanbul', '100', Date.now())).rejects.toMatchObject({
+      code: 'SUPPLIER_SEARCH_TIMEOUT',
+    });
+    expect(database.tboCountry.findMany).toHaveBeenCalledTimes(1);
+    expect(database.tboDestination.findMany).toHaveBeenCalledTimes(1);
+    expect(database.tboHotel.findMany).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    database.tboHotel.findMany.mockResolvedValue([]);
+    await expect(service.getSearchHotels('Istanbul', '100')).resolves.toEqual([]);
+    expect(database.tboHotel.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps property and destination membership separate and bypasses entire-city queries', async () => {
+    const { service } = knownCatalog();
+    const load = vi
+      .spyOn(service, 'getCityHotels')
+      .mockResolvedValueOnce([hotel])
+      .mockResolvedValue([]);
+    await expect(service.getSearchHotels('123', '100')).resolves.toEqual([hotel]);
+    await expect(service.getSearchHotels('123', '101')).resolves.toEqual([]);
+    await expect(service.getSearchHotels('456', '100')).resolves.toEqual([]);
+    await expect(service.getSearchHotels('123')).resolves.toEqual([]);
+    await expect(service.getSearchHotels('123')).resolves.toEqual([]);
+    expect(load).toHaveBeenCalledTimes(5);
+  });
+
+  it('retries failed, missing and oversized catalogue matches', async () => {
+    const { service } = knownCatalog();
+    const failure = new DomainError('SUPPLIER_UNAVAILABLE', 'Unavailable', 503);
+    const oversized = { ...hotel, description: 'x'.repeat(64 * 1024) };
+    const load = vi
+      .spyOn(service, 'getCityHotels')
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([oversized])
+      .mockResolvedValue([hotel]);
+    await expect(service.getSearchHotels('123', '100')).rejects.toBe(failure);
+    await expect(service.getSearchHotels('123', '100')).resolves.toEqual([]);
+    await expect(service.getSearchHotels('123', '100')).resolves.toEqual([oversized]);
+    await expect(service.getSearchHotels('123', '100')).resolves.toEqual([hotel]);
+    expect(load).toHaveBeenCalledTimes(4);
+  });
+
+  it('evicts the oldest property when the catalogue cache is full', async () => {
+    const { service } = knownCatalog();
+    const load = vi
+      .spyOn(service, 'getCityHotels')
+      .mockImplementation(async (_city, id) => [{ ...hotel, id: id ?? hotel.id }]);
+    for (let id = 200; id < 265; id++) await service.getSearchHotels('123', String(id));
+    await service.getSearchHotels('123', '264');
+    expect(load).toHaveBeenCalledTimes(65);
+    await service.getSearchHotels('123', '200');
+    expect(load).toHaveBeenCalledTimes(66);
+  });
+
+  it('honours a shorter caller deadline without cancelling the original catalogue lookup', async () => {
+    vi.useFakeTimers();
+    const { service } = knownCatalog();
+    const load = vi.spyOn(service, 'getCityHotels').mockImplementation(async () => {
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+      return [hotel];
+    });
+    const original = service.getSearchHotels('123', '100', Date.now() + 1000);
+    const impatient = expect(
+      service.getSearchHotels('123', '100', Date.now() + 5),
+    ).rejects.toMatchObject({
+      code: 'SUPPLIER_SEARCH_TIMEOUT',
+    });
+    await vi.advanceTimersByTimeAsync(5);
+    await impatient;
+    await vi.advanceTimersByTimeAsync(50);
+    await expect(original).resolves.toEqual([hotel]);
+    await expect(service.getSearchHotels('123', '100')).resolves.toEqual([hotel]);
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it('resolves an exact hotel name before broader partial hotel names', async () => {

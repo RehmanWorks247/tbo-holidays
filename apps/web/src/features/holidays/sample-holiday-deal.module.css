@@ -75,17 +75,17 @@
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 50%;
-  background: #157742;
+  background: var(--success);
 }
 .summary {
-  border: 2px solid #1976cf;
+  border: 2px solid var(--holiday-blue);
   background: var(--card);
   border-radius: 0.85rem;
   overflow: hidden;
 }
 .summary h2 {
   color: white;
-  background: #1976cf;
+  background: var(--holiday-blue);
   padding: 0.88rem 1.05rem;
 }
 .summaryBody {
@@ -101,6 +101,7 @@
 }
 .itinerary {
   margin-block: 0.9rem;
+  padding-top: 0.9rem;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
@@ -108,7 +109,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding-bottom: 0.9rem;
+  padding-block: 0.9rem;
   text-decoration: underline;
   font-size: 0.9rem;
   font-weight: 650;
@@ -155,12 +156,12 @@
   text-align: center;
   border-radius: 0.5rem;
   color: white;
-  background: #087747;
+  background: var(--search-button);
   padding: 0.65rem 1rem;
   font-weight: 700;
 }
 .continue:hover {
-  background: #075f3a;
+  background: var(--search-button-hover);
 }
 @media (max-width: 1030px) and (min-width: 761px) {
   .layout {

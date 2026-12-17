@@ -5,6 +5,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { publicEnvironment } from '@/config/env';
+import {
+  LeadGuestProvider,
+  VisitorCountryProvider,
+} from '@/features/hotel-search/queries/lead-guest';
 import { SitePreferencesProvider } from '@/providers/site-preferences-provider';
 
 import { HotelDetails } from './hotel-details';
@@ -99,11 +103,15 @@ const rate: HotelRate = {
     ],
   },
 };
-const render = () =>
+const render = (country?: string) =>
   renderToStaticMarkup(
     <SitePreferencesProvider initialLocale="en-GB">
       <QueryClientProvider client={new QueryClient()}>
-        <HotelDetails hotelId={hotel.id} />
+        <VisitorCountryProvider country={country}>
+          <LeadGuestProvider>
+            <HotelDetails hotelId={hotel.id} />
+          </LeadGuestProvider>
+        </VisitorCountryProvider>
       </QueryClientProvider>
     </SitePreferencesProvider>,
   );
@@ -145,7 +153,7 @@ describe('hotel detail sample and live boundaries', () => {
       publicEnvironment.hotelSupplierEnvironment = previous;
     });
     fixture.source = 'live';
-    const html = render();
+    const html = render('GB');
     expect(html).toContain('/checkout?rateId=' + rate.rateId);
     expect(html).not.toContain('Sample rate — booking unavailable');
   });
@@ -160,7 +168,6 @@ describe('hotel detail sample and live boundaries', () => {
     fixture.previewStay = {
       checkIn: '2030-07-01',
       checkOut: '2030-07-08',
-      nationality: 'GB',
       rooms: [{ adults: 3, childrenAges: [8] }],
       currency: 'GBP',
     };
@@ -200,7 +207,18 @@ describe('hotel detail sample and live boundaries', () => {
     expect(fixture.requests).toHaveLength(0);
   });
 
-  it('checks the exact live hotel for a one-night stay and displays the editable default market', ({
+  it('waits for browser location during server rendering when no edge country is available', () => {
+    fixture.source = 'live';
+    fixture.query = 'currency=GBP';
+    const html = render();
+    expect(fixture.requests).toEqual([null]);
+    expect(html).not.toContain('Check room rates');
+    expect(html).not.toContain('name="nationality"');
+    expect(html).not.toContain('/checkout?');
+    expect(html).not.toContain('£110.00 total');
+  });
+
+  it('checks a direct stay for the detected country despite a different country in the old link', ({
     onTestFinished,
   }) => {
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -209,21 +227,21 @@ describe('hotel detail sample and live boundaries', () => {
       vi.useRealTimers();
     });
     fixture.source = 'live';
-    fixture.query = 'currency=GBP';
-    const html = render();
+    fixture.query = 'currency=GBP&nationality=GB';
+    const html = render('PK');
+    expect(html).toContain('Rates for Pakistan');
     expect(fixture.requests).toMatchObject([
       {
         hotelId: hotel.id,
         destination: hotel.id,
         currency: 'GBP',
-        nationality: 'GB',
+        nationality: 'PK',
         checkIn: '2028-06-01',
         checkOut: '2028-06-02',
         rooms: [{ adults: 2, childrenAges: [] }],
       },
     ]);
-    expect(html).toContain('Rates for United Kingdom guests · Change');
-    expect(html).toContain('name="nationality"');
+    expect(html).not.toContain('name="nationality"');
     expect(html).toContain('£110.00 total');
   });
 });

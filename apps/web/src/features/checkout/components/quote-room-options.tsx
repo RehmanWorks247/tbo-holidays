@@ -2,56 +2,24 @@
 
 import { type HotelRate, hotelSearchRequestSchema, type QuoteResponse } from '@hotel/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { BedDouble, Clock3, Star } from 'lucide-react';
+import { BedDouble, Star } from 'lucide-react';
 import Link from 'next/link';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { RequestError } from '@/components/shared/request-error';
 import { HotelPhoto } from '@/features/hotel-details/components/hotel-photo';
 import { RoomPhotos } from '@/features/hotel-details/components/hotel-tab-rooms';
 import { boardLabel } from '@/features/hotel-details/utils/board-label';
+import { useLeadGuest } from '@/features/hotel-search/queries/lead-guest';
 import { useHotelSearch } from '@/features/hotel-search/queries/use-hotel-search';
 import { formatDate } from '@/lib/format-date';
 import { formatMoney } from '@/lib/format-money';
 import { useSitePreferences } from '@/providers/site-preferences-provider';
 import { hotelsApi } from '@/services/api/hotels.api';
 
+import { CheckoutSteps } from './checkout-steps';
 import styles from './live-checkout.module.css';
-
-export function CheckoutSteps({ step }: { step: 'Extras' | 'Passengers' | 'Payment' }) {
-  return (
-    <ol className={styles.steps} aria-label="Checkout steps">
-      {(['Extras', 'Passengers', 'Payment'] as const).map((label, i) => (
-        <li key={label} aria-current={label === step ? 'step' : undefined}>
-          <b>{i + 1}</b>
-          {label}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function QuoteExpiry({ expiresAt }: { expiresAt: string }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const seconds = Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 1000));
-  return (
-    <div className={styles.expiry}>
-      <Clock3 aria-hidden="true" />
-      <span>
-        {seconds ? 'This quote expires in ' : 'This quote has expired'}
-        {seconds > 0 && (
-          <strong>
-            {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-          </strong>
-        )}
-      </span>
-    </div>
-  );
-}
+import { QuoteExpiry } from './quote-expiry';
 
 export function QuoteRoomOptions({
   quote,
@@ -75,6 +43,7 @@ export function QuoteRoomOptions({
   holiday?: boolean;
 }) {
   const { locale } = useSitePreferences();
+  const { country: visitorCountry } = useLeadGuest();
   const params = new URL(returnTo, 'https://hotel.invalid').searchParams;
   const criteria = hotelSearchRequestSchema.safeParse({
     hotelId: quote.hotel.id,
@@ -82,7 +51,7 @@ export function QuoteRoomOptions({
     rooms: quote.rooms,
     checkIn: quote.checkIn,
     checkOut: quote.checkOut,
-    nationality: params.get('dealNationality') || params.get('nationality'),
+    nationality: quote.rateCountry ?? visitorCountry,
     currency: quote.price.currency,
     page: 1,
     pageSize: 50,

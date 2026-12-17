@@ -1,11 +1,14 @@
 'use client';
 
 import {
+  ArrowRight,
   BedDouble,
   BookOpen,
   Building2,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Heart,
   Landmark,
@@ -18,12 +21,15 @@ import Link from 'next/link';
 import { useRef, useState } from 'react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { savedHotelsPath, shoppingPreview } from '@/config/env';
 import { useHolidayInspiration } from '@/features/hotel-search/components/holiday-inspiration-provider';
+import { HotelPicks } from '@/features/hotel-search/components/hotel-picks';
+import { RecentHotels } from '@/features/hotel-search/components/recent-hotels';
 import { TravelSearch } from '@/features/hotel-search/components/travel-search';
 import {
   type Destination,
   destinations,
-  holyCities,
+  englishGuides,
 } from '@/features/hotel-search/data/home-destinations';
 import { useSitePreferences } from '@/providers/site-preferences-provider';
 import { usePageMessages } from '@/providers/use-page-messages';
@@ -33,10 +39,10 @@ import styles from './holiday-home.module.css';
 type Category = 'all' | Destination['category'];
 const categories: { id: Category; icon: typeof Compass }[] = [
   { id: 'all', icon: Compass },
-  { id: 'umrah', icon: Landmark },
   { id: 'beach', icon: Palmtree },
   { id: 'city', icon: Building2 },
   { id: 'faraway', icon: Sun },
+  { id: 'umrah', icon: Landmark },
 ];
 
 export function HolidayHome() {
@@ -48,16 +54,27 @@ export function HolidayHome() {
   } = usePageMessages();
   const [category, setCategory] = useState<Category>('all');
   const { currency } = useSitePreferences();
-  const places = { ...copy.places, ...holyCities };
+  const places = { ...copy.places, ...englishGuides };
   const { savedIds, toggleSaved, storageError } = useHolidayInspiration();
   const [selected, setSelected] = useState<Destination | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
   const lastTrigger = useRef<HTMLButtonElement | null>(null);
   const filtered = destinations.filter((item) => category === 'all' || item.category === category);
-  const visible = showAll || category !== 'all' ? filtered : filtered.slice(0, 4);
+  const gallery = useRef<HTMLDivElement>(null);
   const saved = destinations.filter((item) => savedIds.includes(item.id));
   const selectedCopy = selected ? places[selected.id] : null;
+
+  function scrollGallery(direction: 1 | -1) {
+    const row = gallery.current;
+    if (!row) return;
+    const offset = direction * (dir === 'rtl' ? -1 : 1);
+    const end = row.scrollWidth - row.clientWidth;
+    const position = Math.abs(row.scrollLeft);
+    if (direction > 0 && position >= end - 1) row.scrollTo({ left: 0 });
+    else if (direction < 0 && position < 1) row.scrollTo({ left: -offset * end });
+    else row.scrollBy({ left: offset * row.clientWidth });
+  }
 
   function explore(destination: Destination, trigger: HTMLButtonElement) {
     lastTrigger.current = trigger;
@@ -65,46 +82,156 @@ export function HolidayHome() {
   }
   return (
     <div className={styles.home} data-home lang={locale} dir={dir}>
+      <section id="hotel-search" className={styles.searchBand} aria-label="Find a holiday or hotel">
+        <div className={styles.tripLinks}>
+          <Link href={shoppingPreview ? savedHotelsPath : '/bookings'} prefetch={false}>
+            {shoppingPreview ? 'Saved hotels' : copy.help.myBookings}
+          </Link>
+          <a href="#travel-help">{copy.help.title}</a>
+        </div>
+        <TravelSearch initialProduct="flights-and-hotels" inspirationLabel={copy.search.inspire} />
+      </section>
+
       <section className={styles.hero} aria-labelledby="home-heading">
         <div className={styles.heroPhoto}>
           <Image
-            src="/images/makkah-skyline.jpg"
-            alt="Makkah’s clock tower and city skyline at sunset"
-            lang="en"
+            src="/images/holiday-bay.webp"
+            alt=""
             fill
-            sizes="(max-width: 650px) 100vw, 60vw"
+            sizes="(max-width: 1152px) 1152px, 100vw"
             preload
           />
         </div>
         <div className={styles.heroInner}>
           <div className={styles.heroCopy}>
             <h1 id="home-heading">
-              {copy.hero.title
-                .split('\n')
-                .map((line, index) =>
-                  index === 0 ? <span key={line}>{line} </span> : <em key={line}>{line}</em>,
-                )}
+              {copy.hero.title.split('\n').map((line) => (
+                <span key={line}>{line} </span>
+              ))}
             </h1>
             <p>{copy.hero.description}</p>
+            <Link className={styles.heroAction} href="/holidays">
+              {copy.hero.action}
+            </Link>
           </div>
-          <span className={styles.photoCaption} lang="en">
-            <MapPin size={15} aria-hidden="true" /> Makkah, Saudi Arabia
-          </span>
+          <div className={styles.collections}>
+            <Link href="/holiday-types/beach-stays">
+              <span>{copy.inspiration.beachAction}</span>
+              <Palmtree aria-hidden="true" />
+            </Link>
+            <Link href="/holiday-types/city-breaks">
+              <span>{copy.inspiration.cityAction}</span>
+              <Building2 aria-hidden="true" />
+            </Link>
+          </div>
         </div>
-      </section>
-
-      <section id="hotel-search" className={styles.searchBand} aria-label="Find a holiday or hotel">
-        <TravelSearch initialProduct="flights-and-hotels" />
       </section>
 
       <section id="holiday-inspiration" className={styles.exploreSection}>
         <div id="destinations" />
-
         <div className={styles.sectionHeading}>
-          <div>
-            <h2>{copy.destinations.title}</h2>
-            <p className={styles.sectionDescription}>{copy.destinations.description}</p>
+          <h2>{copy.destinations.title}</h2>
+          <div
+            className={styles.filterTabs}
+            role="group"
+            aria-label={copy.destinations.categoriesLabel}
+          >
+            {categories.map(({ id, icon: Icon }) => (
+              <button
+                key={id}
+                aria-pressed={category === id}
+                className={category === id ? styles.selectedFilter : undefined}
+                onClick={() => {
+                  setCategory(id);
+                  setShowAll(false);
+                }}
+              >
+                <Icon size={16} aria-hidden="true" />
+                {id === 'umrah' ? 'Umrah' : copy.categories[id]}
+              </button>
+            ))}
           </div>
+
+          {category === 'all' && !showAll && (
+            <div className={styles.galleryControls} lang="en">
+              <button aria-label="Previous destinations" onClick={() => scrollGallery(-1)}>
+                <ChevronLeft aria-hidden="true" />
+              </button>
+              <button aria-label="Next destinations" onClick={() => scrollGallery(1)}>
+                <ChevronRight aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
+        <div
+          ref={gallery}
+          key={category}
+          className={styles.destinationGrid}
+          data-scroll={category === 'all' && !showAll}
+        >
+          {filtered.map((destination) => (
+            <article
+              key={destination.id}
+              className={styles.destinationCard}
+              lang={destination.id in englishGuides ? 'en' : undefined}
+            >
+              <button
+                className={styles.imageButton}
+                onClick={(event) => explore(destination, event.currentTarget)}
+                aria-label={t(copy.destinations.explore, { name: places[destination.id].name })}
+              >
+                <Image
+                  src={`/images/${destination.image}`}
+                  alt={places[destination.id].imageAlt}
+                  fill
+                  sizes="(max-width: 900px) 50vw, 360px"
+                />
+                <span className={styles.destinationDetails}>
+                  <span className={styles.destinationCountry}>
+                    <MapPin size={14} aria-hidden="true" />
+                    {places[destination.id].country}
+                  </span>
+                  <strong>{places[destination.id].name}</strong>
+                </span>
+              </button>
+              <button
+                className={`${styles.saveButton} ${savedIds.includes(destination.id) ? styles.isSaved : ''}`}
+                onClick={() => toggleSaved(destination.id)}
+                aria-pressed={savedIds.includes(destination.id)}
+                aria-label={t(
+                  savedIds.includes(destination.id)
+                    ? copy.destinations.unsave
+                    : copy.destinations.save,
+                  { name: places[destination.id].name },
+                )}
+              >
+                <Heart
+                  size={20}
+                  aria-hidden="true"
+                  fill={savedIds.includes(destination.id) ? 'currentColor' : 'none'}
+                />
+              </button>
+            </article>
+          ))}
+        </div>
+        <div className={styles.galleryLinks}>
+          {category === 'all' ? (
+            <button
+              aria-expanded={showAll}
+              className={styles.seeMore}
+              onClick={() => setShowAll((value) => !value)}
+            >
+              {showAll ? copy.destinations.showFewer : copy.destinations.showMore}
+              <ChevronDown
+                className={showAll ? styles.rotated : undefined}
+                size={18}
+                aria-hidden="true"
+              />
+            </button>
+          ) : null}
+          <Link href="/destinations" className={styles.directoryLink} lang="en">
+            View all destinations <ArrowRight size={17} aria-hidden="true" />
+          </Link>
           <a
             href="#saved-destinations"
             className={styles.savedLink}
@@ -118,96 +245,10 @@ export function HolidayHome() {
             </span>
           </a>
         </div>
-        <div
-          className={styles.filterTabs}
-          role="group"
-          aria-label={copy.destinations.categoriesLabel}
-        >
-          {categories.map(({ id, icon: Icon }) => (
-            <button
-              key={id}
-              aria-pressed={category === id}
-              className={category === id ? styles.selectedFilter : undefined}
-              onClick={() => {
-                setCategory(id);
-                setShowAll(false);
-              }}
-            >
-              <Icon size={16} aria-hidden="true" />
-              {id === 'umrah' ? 'Umrah' : copy.categories[id]}
-            </button>
-          ))}
-        </div>
-        <div className={styles.destinationGrid}>
-          {visible.map((destination) => (
-            <article
-              key={destination.id}
-              className={styles.destinationCard}
-              lang={destination.category === 'umrah' ? 'en' : undefined}
-            >
-              <div className={styles.destinationImage}>
-                <button
-                  className={styles.imageButton}
-                  onClick={(event) => explore(destination, event.currentTarget)}
-                  aria-label={t(copy.destinations.explore, {
-                    name: places[destination.id].name,
-                  })}
-                >
-                  <Image
-                    src={`/images/${destination.image}`}
-                    alt={places[destination.id].imageAlt}
-                    fill
-                    sizes="(max-width: 640px) 50vw, (max-width: 900px) 45vw, 300px"
-                  />
-                </button>
-                <button
-                  className={`${styles.saveButton} ${savedIds.includes(destination.id) ? styles.isSaved : ''}`}
-                  onClick={() => toggleSaved(destination.id)}
-                  aria-pressed={savedIds.includes(destination.id)}
-                  aria-label={t(
-                    savedIds.includes(destination.id)
-                      ? copy.destinations.unsave
-                      : copy.destinations.save,
-                    { name: places[destination.id].name },
-                  )}
-                >
-                  <Heart
-                    size={20}
-                    aria-hidden="true"
-                    fill={savedIds.includes(destination.id) ? 'currentColor' : 'none'}
-                  />
-                </button>
-              </div>
-              <button
-                className={styles.destinationDetails}
-                onClick={(event) => explore(destination, event.currentTarget)}
-              >
-                <span>
-                  <span className={styles.destinationCountry}>
-                    <MapPin size={12} aria-hidden="true" />
-                    {places[destination.id].country}
-                  </span>
-                  <strong>{places[destination.id].name}</strong>
-                </span>
-              </button>
-            </article>
-          ))}
-        </div>
-        {category === 'all' ? (
-          <button className={styles.seeMore} onClick={() => setShowAll((value) => !value)}>
-            {showAll ? copy.destinations.showFewer : copy.destinations.showMore}
-            <ChevronDown
-              className={showAll ? styles.rotated : undefined}
-              size={18}
-              aria-hidden="true"
-            />
-          </button>
-        ) : null}
-        <Link href="/destinations" className={styles.directoryLink} lang="en">
-          Browse the hotel destination directory
-        </Link>
       </section>
 
+      <HotelPicks />
+      <RecentHotels />
       <section id="saved-destinations" className={styles.savedSection}>
         <button
           className={styles.savedHeading}
@@ -300,7 +341,13 @@ export function HolidayHome() {
               <ChevronDown size={18} aria-hidden="true" />
             </summary>
             <p>
-              {copy.help.bookingAnswer} <a href="/bookings">{copy.help.myBookings}</a>
+              {shoppingPreview ? (
+                'This preview lets you search and save stays. Booking and payments are disabled.'
+              ) : (
+                <>
+                  {copy.help.bookingAnswer} <a href="/bookings">{copy.help.myBookings}</a>
+                </>
+              )}
             </p>
           </details>
         </div>
@@ -339,7 +386,7 @@ export function HolidayHome() {
                 </DialogTitle>
                 <DialogDescription
                   className={styles.dialogDescription}
-                  lang={selected.category === 'umrah' ? 'en' : undefined}
+                  lang={selected.id in englishGuides ? 'en' : undefined}
                 >
                   {selectedCopy.description}
                 </DialogDescription>

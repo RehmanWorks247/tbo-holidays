@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import {
+  type HotelMapPricesRequest,
   type HotelSearchRequest,
   type HotelSearchResponse,
   type HotelSearchResult,
@@ -15,10 +16,16 @@ import { ConfigService } from '@nestjs/config';
 import { DomainError } from '../../common/errors/domain-error';
 import type { Environment } from '../../config/environment';
 import { RedisService } from '../../infrastructure/redis/redis.service';
-import { HOTEL_SUPPLIER, type HotelSupplier } from '../hotels/hotel-supplier';
+import {
+  HOTEL_SUPPLIER,
+  type HotelSupplier,
+  type SupplierSearchResult,
+} from '../hotels/hotel-supplier';
 import { PricingService } from '../pricing/pricing.service';
-import { browseHotelResults } from './hotel-results';
+import { browseHotelResults, mapHotelResults } from './hotel-results';
 import { cachedHotelInventorySchema, cachedRateSchema } from './search.schemas';
+
+type InventoryRequest = HotelSearchRequest | HotelMapPricesRequest;
 
 const RATE_TTL_SECONDS = 15 * 60;
 const INVENTORY_TTL_SECONDS = 30;
@@ -51,27 +58,60 @@ export class SearchService {
   ) {}
 
   async searchHotels(input: HotelSearchRequest): Promise<HotelSearchResponse> {
+    const hotels = await this.inventoryForStay(input);
+    return browseHotelResults(hotels, input, 'live', destinationLabel(input.destination, hotels));
+  }
+
+  async searchMap(input: HotelSearchRequest) {
+    return mapHotelResults(await this.inventoryForStay(input), input, 'live');
+  }
+
+  async searchMapPrices(input: HotelMapPricesRequest) {
+    if (!this.supplier.searchMapPrices || !this.config.get('TBO_READS_ENABLED', { infer: true }))
+      throw new DomainError(
+        'SUPPLIER_NOT_CONFIGURED',
+        'Live hotel price checks are unavailable.',
+        503,
+      );
+    return mapHotelResults(await this.inventoryForStay(input), input, 'live');
+  }
+
+  private async inventoryForStay(input: InventoryRequest) {
     this.assertStay(input);
-    const criteria: HotelSearchRequest = {
-      destination: input.destination,
-      ...(input.hotelId ? { hotelId: input.hotelId } : {}),
+    const stay = {
       checkIn: input.checkIn,
       checkOut: input.checkOut,
       nationality: input.nationality,
       rooms: input.rooms,
       currency: input.currency,
     };
-    const key = `hotel-inventory:v5:${createHash('sha256')
-      .update(
-        JSON.stringify({
-          supplier: this.supplier.name,
-          scope: this.supplier.cacheScope,
-          environment: this.config.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
-          markup: this.config.get('MARKUP_BASIS_POINTS', { infer: true }),
-          criteria: { ...criteria, destination: searchText(criteria.destination) },
-        }),
-      )
-      .digest('hex')}`;
+    const criteria: InventoryRequest =
+      'hotelIds' in input
+        ? { hotelIds: [...input.hotelIds].sort(), ...stay }
+        : {
+            destination: input.destination,
+            ...(input.hotelId ? { hotelId: input.hotelId } : {}),
+            ...stay,
+          };
+    // A map-only check never creates selectable room references. It must never
+    // satisfy a regular availability or checkout request, even for one hotel.
+    const prefix = 'hotelIds' in criteria ? 'hotel-map-inventory:v1:' : 'hotel-inventory:v5:';
+    const key =
+      prefix +
+      createHash('sha256')
+        .update(
+          JSON.stringify({
+            supplier: this.supplier.name,
+            scope: this.supplier.cacheScope,
+            environment: this.config.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true }),
+            markup: this.config.get('MARKUP_BASIS_POINTS', { infer: true }),
+            criteria:
+              'hotelIds' in criteria
+                ? criteria
+                : { ...criteria, destination: searchText(criteria.destination) },
+          }),
+        )
+        .digest('hex');
     const cached = await this.readInventory(key, criteria.currency);
     let hotels = cached;
     if (!hotels) {
@@ -86,7 +126,7 @@ export class SearchService {
         if (this.pendingInventory.get(key) === pending) this.pendingInventory.delete(key);
       }
     }
-    return browseHotelResults(hotels, input, 'live', destinationLabel(input.destination, hotels));
+    return hotels;
   }
 
   private async readInventory(
@@ -126,15 +166,69 @@ export class SearchService {
   }
 
   private async loadInventory(
-    input: HotelSearchRequest,
+    input: InventoryRequest,
     inventoryKey: string,
   ): Promise<HotelSearchResult[]> {
     // Anchor the lifetime before supplier I/O: a large city may require several search batches.
     // Finishing later must not extend the lifetime of the earliest returned supplier token.
     const expiresAt = new Date(Date.now() + RATE_TTL_SECONDS * 1000).toISOString();
-    const results = await this.supplier.searchHotels(input);
+    const results =
+      'hotelIds' in input
+        ? await this.supplier.searchMapPrices!(input)
+        : await this.supplier.searchHotels(input);
     if (Date.parse(expiresAt) <= Date.now())
       throw new DomainError('RATE_EXPIRED', 'Please search again to refresh these rooms.', 409);
+    const hotels = results.map(({ hotel, rates }) => ({
+      hotel: hotelSummarySchema.parse(hotel),
+      rates: rates.map((rate) => {
+        const rateId = randomUUID();
+        return {
+          rateId,
+          roomName: rate.roomName,
+          ...(rate.roomTypeKeys ? { roomTypeKeys: rate.roomTypeKeys } : {}),
+          ...(rate.mealType ? { mealType: rate.mealType } : {}),
+          refundable: rate.refundable,
+          cancellationPolicies: rate.cancellationPolicies,
+          ...(rate.terms ? { terms: rate.terms } : {}),
+          price: this.pricing.calculateBookingTotal(rate.price),
+          expiresAt,
+        };
+      }),
+    }));
+    if (!('hotelIds' in input)) await this.saveRateReferences(input, results, hotels, expiresAt);
+    if (Date.parse(expiresAt) <= Date.now())
+      throw new DomainError('RATE_EXPIRED', 'Please search again to refresh these rooms.', 409);
+    // Save inventory only after every opaque rate reference has been persisted.
+    // A cache hit reuses those references and their original expiry without extending either.
+    try {
+      const saved = await this.redis.client.set(
+        inventoryKey,
+        JSON.stringify({
+          hotels,
+          expiresAt: new Date(
+            Math.min(Date.now() + INVENTORY_TTL_SECONDS * 1000, Date.parse(expiresAt)),
+          ).toISOString(),
+        }),
+        'EX',
+        INVENTORY_TTL_SECONDS,
+      );
+      if (saved !== 'OK') throw new Error('Search inventory persistence failed.');
+    } catch {
+      throw new DomainError(
+        'SEARCH_UNAVAILABLE',
+        'Search could not be saved. Please try again.',
+        503,
+      );
+    }
+    return hotels;
+  }
+
+  private async saveRateReferences(
+    input: HotelSearchRequest,
+    results: SupplierSearchResult[],
+    hotels: HotelSearchResult[],
+    expiresAt: string,
+  ) {
     let pipeline = this.redis.client.pipeline();
     let pendingWrites = 0;
     const persistRates = async () => {
@@ -158,23 +252,6 @@ export class SearchService {
       pendingWrites = 0;
     };
     const supplierEnvironment = this.config.get('TBO_SUPPLIER_ENVIRONMENT', { infer: true });
-    const hotels = results.map(({ hotel, rates }) => ({
-      hotel: hotelSummarySchema.parse(hotel),
-      rates: rates.map((rate) => {
-        const rateId = randomUUID();
-        return {
-          rateId,
-          roomName: rate.roomName,
-          ...(rate.roomTypeKeys ? { roomTypeKeys: rate.roomTypeKeys } : {}),
-          ...(rate.mealType ? { mealType: rate.mealType } : {}),
-          refundable: rate.refundable,
-          cancellationPolicies: rate.cancellationPolicies,
-          ...(rate.terms ? { terms: rate.terms } : {}),
-          price: this.pricing.calculateBookingTotal(rate.price),
-          expiresAt,
-        };
-      }),
-    }));
     for (let hotelIndex = 0; hotelIndex < results.length; hotelIndex++) {
       const result = results[hotelIndex]!;
       for (let rateIndex = 0; rateIndex < result.rates.length; rateIndex++) {
@@ -205,31 +282,6 @@ export class SearchService {
       }
     }
     await persistRates();
-    if (Date.parse(expiresAt) <= Date.now())
-      throw new DomainError('RATE_EXPIRED', 'Please search again to refresh these rooms.', 409);
-    // Save inventory only after every opaque rate reference has been persisted.
-    // A cache hit reuses those references and their original expiry without extending either.
-    try {
-      const saved = await this.redis.client.set(
-        inventoryKey,
-        JSON.stringify({
-          hotels,
-          expiresAt: new Date(
-            Math.min(Date.now() + INVENTORY_TTL_SECONDS * 1000, Date.parse(expiresAt)),
-          ).toISOString(),
-        }),
-        'EX',
-        INVENTORY_TTL_SECONDS,
-      );
-      if (saved !== 'OK') throw new Error('Search inventory persistence failed.');
-    } catch {
-      throw new DomainError(
-        'SEARCH_UNAVAILABLE',
-        'Search could not be saved. Please try again.',
-        503,
-      );
-    }
-    return hotels;
   }
 
   private async cachedRate(rateId: string) {
@@ -318,6 +370,7 @@ export class SearchService {
     });
     return {
       id: quote.id,
+      rateCountry: cached.criteria.nationality,
       roomName: rate.roomName,
       hotel: cached.hotel,
       checkIn: cached.criteria.checkIn,
@@ -332,7 +385,7 @@ export class SearchService {
     };
   }
 
-  private assertStay(input: HotelSearchRequest): void {
+  private assertStay(input: InventoryRequest): void {
     const error = validateStay(
       input.checkIn,
       input.checkOut,

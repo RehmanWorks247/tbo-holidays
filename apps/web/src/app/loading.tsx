@@ -8,7 +8,7 @@ export default function Loading() {
     messages: { app },
   } = usePageMessages();
   return (
-    <div role="status" aria-label={app.loadingPage} className="space-y-5">
+    <div role="status" aria-label={app.loadingPage} className="site-main space-y-5">
       <Skeleton className="h-9 w-56" />
       <Skeleton className="h-48 w-full" />
       <Skeleton className="h-48 w-full" />

@@ -46,7 +46,7 @@
   padding: 0.5rem;
   border: 1px solid var(--border);
   border-radius: 0.65rem;
-  background: color-mix(in srgb, var(--card) 97%, #ab9a88);
+  background: var(--surface-subtle);
   overflow-wrap: anywhere;
 }
 .photo,
@@ -170,8 +170,7 @@
 }
 .continue,
 .addFlights,
-.more,
-.nationality button {
+.more {
   min-height: 2.35rem;
   display: inline-flex;
   align-items: center;
@@ -183,18 +182,18 @@
   text-align: center;
 }
 .continue {
-  background: #087644;
+  background: var(--search-button);
   color: #fff;
 }
 .continue:hover {
-  background: #075e38;
+  background: var(--search-button-hover);
 }
 .continue:disabled {
   opacity: 0.6;
 }
 .addFlights {
   color: var(--foreground);
-  background: color-mix(in srgb, var(--card) 83%, #b7ae98);
+  background: var(--surface-subtle);
 }
 .addFlights:hover {
   text-decoration: underline;
@@ -204,7 +203,7 @@
   width: fit-content;
   margin-inline-start: auto;
   margin-block-start: 1.5rem;
-  background: #0874bf;
+  background: var(--holiday-blue);
   color: white;
   min-height: 2.7rem;
   padding-inline: 1.35rem;
@@ -285,28 +284,6 @@
   font-weight: 650;
   color: var(--text-link);
   text-decoration: underline;
-}
-.nationality {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 0.8rem;
-  padding-top: 1rem;
-}
-.nationality label {
-  display: grid;
-  gap: 0.25rem;
-  font-weight: 600;
-}
-.nationality input {
-  border: 1px solid var(--input);
-  border-radius: 0.4rem;
-  padding: 0.5rem;
-  max-width: 10rem;
-  text-transform: uppercase;
-}
-.nationality button {
-  margin: 0;
 }
 @container (max-width: 660px) {
   .option {

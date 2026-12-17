@@ -11,6 +11,7 @@ export function returnToHotel(value: string | undefined): string {
     const url = new URL(value, 'https://hotel.invalid');
     if (url.origin !== 'https://hotel.invalid' || !/^\/hotels\/[a-zA-Z0-9-]+$/.test(url.pathname))
       return '/hotels';
+    url.searchParams.delete('nationality');
     return `${url.pathname}${url.search}`;
   } catch {
     return '/hotels';

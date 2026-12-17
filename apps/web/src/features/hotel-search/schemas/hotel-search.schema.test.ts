@@ -62,6 +62,14 @@ describe('hotel search form modes', () => {
     },
   );
 
+  it('lets a traveller browse dated stays before checking live prices', () => {
+    const stay = { ...completeStay, nationality: undefined };
+    const schema = createHotelSearchFormSchema('live');
+    expect(schema.parse(stay)).toEqual(stay);
+    expect(schema.safeParse({ ...stay, checkOut: '2030-08-10' }).success).toBe(false);
+    expect(schema.safeParse({ ...stay, rooms: undefined }).success).toBe(false);
+  });
+
   it('accepts a complete future stay in both modes', () => {
     expect(createHotelSearchFormSchema('live').parse(completeStay)).toEqual(completeStay);
     expect(createHotelSearchFormSchema('mock').parse(completeStay)).toEqual(completeStay);

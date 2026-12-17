@@ -45,7 +45,6 @@ export async function reviewStagingRoom(page, identity) {
     checkOut,
     currency: process.env.E2E_TBO_HOTEL_CURRENCY || 'GBP',
     rooms: JSON.stringify(rooms),
-    nationality: 'GB',
   });
   const searching = page.waitForResponse(
     (response) => {
@@ -156,15 +155,18 @@ export async function reviewStagingPayment(page, api, quote, openStripe = false)
   }
   if (!methods.checkoutAvailable)
     await expect(page.getByText('Online payment is not available yet')).toBeVisible();
-  await form.getByLabel('Contact email').fill('hotel-review@example.test');
-  await form.getByLabel('Contact phone').fill('+447700900123');
+  await form.getByLabel('Email address').fill('hotel-review@example.test');
+  await form.getByLabel('Contact number').fill('+447700900123');
   for (const [index, name] of ['Taylor', 'Alex'].entries()) {
     await form.getByLabel('First name').nth(index).fill(name);
-    await form.getByLabel('Last name').nth(index).fill('Traveller');
+    await form.getByLabel('Surname').nth(index).fill('Traveller');
   }
-  await form.getByRole('button', { name: 'Save guests and continue to payment' }).click();
-  await expect(page.getByRole('heading', { name: 'Payment', exact: true })).toBeVisible();
-  const pay = page.getByRole('button', { name: 'Continue payment with saved guest details' });
+  await form.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Choose a payment option' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Pay in full' })).toBeChecked();
+  await expect(page.getByRole('button', { name: /PayPal/i })).toBeDisabled();
+  const total = formatMinorAmount(quote.price.totalAmount, quote.price.currency, 'en-GB');
+  const pay = page.getByRole('button', { name: 'Pay ' + total + ' today', exact: true });
   if (methods.checkoutAvailable) {
     await expect(pay).toBeEnabled();
     console.log('PASS passenger details saved and hosted payment available.');
@@ -184,7 +186,6 @@ export async function reviewStagingPayment(page, api, quote, openStripe = false)
       await expect(page.getByText(/sandbox|test mode|test environment/i).first()).toBeVisible({
         timeout: 35000,
       });
-      const total = formatMinorAmount(quote.price.totalAmount, quote.price.currency, 'en-GB');
       await expect(page.getByText(total, { exact: false }).first()).toBeVisible();
       console.log(
         'PASS Stripe-hosted test checkout displays the accepted TBO total ' + total + '.',
@@ -203,7 +204,7 @@ async function run() {
   const browser = await chromium.launch();
   let identity;
   try {
-    const context = await browser.newContext({ locale: 'en-GB' });
+    const context = await browser.newContext({ locale: 'en-GB', timezoneId: 'Europe/London' });
     const page = await context.newPage();
     page.setDefaultTimeout(45000);
     identity = await createDevelopmentIdentity(context);

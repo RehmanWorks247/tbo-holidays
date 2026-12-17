@@ -5,7 +5,9 @@ import { resolve } from 'node:path';
 export const dynamic = 'force-static';
 
 export async function GET() {
-  const directory = await readFile(resolve('../../packages/contracts/data/flight-airports.tsv'));
+  const directory = await readFile(
+    resolve('node_modules/@hotel/contracts/data/flight-airports.tsv'),
+  );
   return new Response(directory.toString('utf8'), {
     headers: { 'Content-Type': 'text/tab-separated-values; charset=utf-8' },
   });

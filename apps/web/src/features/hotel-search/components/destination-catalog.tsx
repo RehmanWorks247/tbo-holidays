@@ -3,6 +3,7 @@
 import type { HotelCatalogResponse } from '@hotel/contracts';
 import Link from 'next/link';
 
+import { TravelBanner } from '@/components/shared/travel-banner';
 import { Button } from '@/components/ui/button';
 import { useSitePreferences } from '@/providers/site-preferences-provider';
 
@@ -28,13 +29,11 @@ export function DestinationCatalog({
         <span>/</span>
         <span>{destination}</span>
       </nav>
-      <div className="rounded-2xl bg-muted p-6 sm:p-10">
-        <h1 className="my-4 text-3xl font-bold sm:text-5xl">Hotels in {destination}</h1>
-        <p className="mb-6 max-w-2xl text-muted-foreground">
-          Explore places to stay, then choose your dates to see live room availability and prices.
-        </p>
-        <HotelSearchForm initialSearch={{ destination, currency }} />
-      </div>
+      <TravelBanner
+        title={`Hotels in ${destination}`}
+        description="Explore places to stay, then choose your dates to see live room availability and prices."
+      />
+      <HotelSearchForm initialSearch={{ destination, currency }} />
       <div className="space-y-5">
         {catalog.hotels.map((hotel) => (
           <HotelCard

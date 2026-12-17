@@ -216,7 +216,7 @@ export function FlightForm({ initial = {} }: { initial?: FlightSearchFields }) {
         </label>
         <TravellersPicker initial={initial} />
         <input type="hidden" name="search" value="1" />
-        <Button type="submit">
+        <Button type="submit" variant="action">
           <Search aria-hidden="true" size={16} /> Search flights
         </Button>
       </div>

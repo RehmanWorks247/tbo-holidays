@@ -325,3 +325,139 @@
     border: 1px solid var(--border);
   }
 }
+
+.mapFilters {
+  --filters-ink: #071b28;
+  --filters-outline: #9aa6ae;
+  --filters-border: #f2eee8;
+  --filters-surface: #fff;
+}
+
+:global(.dark) .mapFilters {
+  --filters-border: var(--border);
+  --filters-surface: var(--card);
+}
+
+.mapFilters,
+.mapStack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mapFilters .section,
+.mapPrice {
+  margin: 0;
+  border: 1px solid var(--filters-border);
+  border-radius: 15px;
+  background: var(--filters-surface);
+}
+
+.mapPrice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 65px;
+  padding: 12px 20px;
+  font-size: 15.5px;
+  color: var(--text-secondary);
+  text-align: start;
+  cursor: pointer;
+}
+
+.track {
+  display: flex;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 12px;
+  background: #697780;
+}
+
+.track::before {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+  transition: transform 130ms ease;
+}
+
+.mapPrice[aria-checked='true'] .track::before {
+  transform: translateX(16px);
+}
+
+:global(html[dir='rtl']) .mapPrice[aria-checked='true'] .track::before {
+  transform: translateX(-16px);
+}
+
+.mapFilters .section summary {
+  line-height: 22px;
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.mapFilters .section[open] summary {
+  padding-bottom: 22px;
+}
+
+.mapFilters .sectionTitle svg {
+  order: 1;
+  width: 16px;
+  height: 16px;
+}
+
+.mapFilters .sectionBody {
+  gap: 0;
+  padding-bottom: 8px;
+}
+
+.mapFilters .sectionBody:has(.popularFilters, .budgetInputs, .searchInput) {
+  gap: 10px;
+  padding-bottom: 16px;
+}
+
+.mapFilters .popularFilters button {
+  min-height: 33px;
+  padding: 6px 12px;
+  font-size: 15.5px;
+  font-weight: 400;
+}
+
+.mapFilters .option {
+  align-items: center;
+  min-height: 35px;
+  gap: 10px;
+  font-size: 17px;
+}
+
+.mapFilters .option input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.mapFilters .option input:not(:checked) {
+  border-color: #697780;
+}
+
+.mapFilters .optionText {
+  overflow-wrap: anywhere;
+}
+
+.mapFilters .count {
+  padding-top: 0;
+  color: inherit;
+  font-size: 14px;
+}
+
+.mapReset {
+  align-self: flex-start;
+  padding: 8px 0;
+  font-size: 14px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -33,6 +33,12 @@ export async function apiRequest<T>(
   schema: z.ZodType<T>,
   options: RequestOptions = {},
 ): Promise<T> {
+  // A query can lose its last observer synchronously during a remount.
+  // Avoid dispatching work that was already cancelled in the same turn.
+  if (options.signal) {
+    await Promise.resolve();
+    options.signal.throwIfAborted();
+  }
   const headers = new Headers({ Accept: 'application/json' });
   const form = options.body instanceof FormData ? options.body : undefined;
   if (options.body !== undefined && !form) headers.set('Content-Type', 'application/json');

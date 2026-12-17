@@ -160,6 +160,11 @@ export function BookingDetails({
             {guest.leadGuest ? ` · ${copy.details.leadGuest}` : ''}
           </p>
         ))}
+        {data.specialRequest && (
+          <p lang="en" className="text-sm">
+            Requested {data.specialRequest.toLowerCase()} (subject to hotel availability)
+          </p>
+        )}
       </Card>
       {data.contactEmail ? (
         <Card className="space-y-2" lang="en">
@@ -366,7 +371,7 @@ export function BookingDetails({
         </div>
       ) : null}
       {cancellation.error ? <RequestError error={cancellation.error} /> : null}
-      <BookingRequests key={data.id} target={{product:'hotel',bookingId:data.id}} />
+      <BookingRequests key={data.id} target={{ product: 'hotel', bookingId: data.id }} />
       <Card lang="en" className="space-y-3">
         <h2 className="font-semibold">Help with this booking</h2>
         <div className="flex flex-wrap gap-3">

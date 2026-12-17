@@ -95,8 +95,7 @@ export const italianPage: PageMessages = {
       description: 'Le risposte ad alcune delle tue domande.',
       action: 'Inizia a esplorare',
       searchQuestion: 'Come trovo un hotel?',
-      searchAnswer:
-        'Inserisci il codice della destinazione, le date di arrivo e partenza e gli ospiti. Imposta la nazionalità dell’ospite principale nel pannello ospiti, scegli la valuta in alto e premi Cerca.',
+      searchAnswer: 'Scegli la destinazione, le date e gli ospiti, poi cerca gli hotel.',
       priceQuestion: 'Quando viene confermato il prezzo?',
       priceAnswer:
         'Prezzo e disponibilità vengono ricontrollati prima di prenotare. Puoi esaminare il totale aggiornato e le condizioni di cancellazione prima di continuare.',
@@ -307,9 +306,6 @@ export const italianPage: PageMessages = {
     nameError: 'Inserisci un nome da 1 a 100 caratteri.',
     optionalPhone: 'Telefono (facoltativo)',
     phoneError: 'Inserisci un numero di telefono da 5 a 30 caratteri.',
-    optionalNationality: 'Nazionalità (facoltativa, codice di 2 lettere)',
-    nationalityPlaceholder: 'es. PK',
-    nationalityError: 'Inserisci un codice paese di due lettere.',
     saving: 'Salvataggio…',
     saveProfile: 'Salva profilo',
     profileSaved: 'Profilo salvato.',

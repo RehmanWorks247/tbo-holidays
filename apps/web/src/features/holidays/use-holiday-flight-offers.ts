@@ -1,7 +1,7 @@
 'use client';
 
 import { dateOnlySchema, type FlightOffer, type FlightSearchRequest } from '@hotel/contracts';
-import { useQueries } from '@tanstack/react-query';
+import { type QueryClient, useQueries } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
 import { parseFlightSearch } from '@/features/flights/flight-search-params';
@@ -27,20 +27,22 @@ function searchBlocked(error: unknown): error is ApiError {
   );
 }
 
-// A regional departure can cover many airports. Use at most three simultaneous
-// searches and stop queued work if the connection is disabled or rate-limited.
-export function createFlightSearchQueue() {
+// A regional departure can cover many airports. Limit simultaneous searches
+// and stop queued work if the connection is disabled or rate-limited.
+export function createFlightSearchQueue(concurrency = 3) {
+  if (!Number.isInteger(concurrency) || concurrency < 1)
+    throw new RangeError('Flight search concurrency must be a positive integer.');
   let active = 0;
   const waiting: (() => void)[] = [];
   let blocked: ApiError | undefined;
   return {
-    async search(criteria: FlightSearchRequest, signal: AbortSignal) {
-      if (active === 3) await new Promise<void>((resolve) => waiting.push(resolve));
+    async search(criteria: FlightSearchRequest, signal: AbortSignal, client?: QueryClient) {
+      if (active === concurrency) await new Promise<void>((resolve) => waiting.push(resolve));
       else active++;
       try {
         signal.throwIfAborted();
         if (blocked) throw blocked;
-        return await fetchFlightOffers(criteria, signal);
+        return await fetchFlightOffers(criteria, signal, client);
       } catch (error) {
         if (!signal.aborted && searchBlocked(error)) blocked = error;
         throw error;
@@ -111,10 +113,10 @@ export function useHolidayFlightOffers(
   const queries = useQueries({
     queries: requests.map((criteria) => ({
       queryKey: ['flight-search', criteria],
-      queryFn: ({ signal }: { signal: AbortSignal }) => queue.search(criteria, signal),
+      queryFn: ({ signal, client }: { signal: AbortSignal; client: QueryClient }) =>
+        queue.search(criteria, signal, client),
       staleTime: 30_000,
       retry: false,
-      retryOnMount: false,
       refetchOnWindowFocus: false,
     })),
   });

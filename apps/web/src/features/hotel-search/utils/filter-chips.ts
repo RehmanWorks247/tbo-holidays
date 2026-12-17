@@ -1,5 +1,7 @@
 import type { HotelResultsFilters } from '@hotel/contracts';
 
+import { boardLabel } from '@/features/hotel-details/utils/board-label';
+
 export type FilterChip = { key: keyof HotelResultsFilters; value?: string | number; label: string };
 
 export function activeFilterChips(
@@ -32,7 +34,10 @@ export function activeFilterChips(
     'propertyTypes',
     'neighbourhoods',
   ] as const) {
-    for (const value of filters[key] ?? []) chips.push({ key, value, label: value });
+    for (const value of filters[key] ?? []) {
+      const label = key === 'mealTypes' ? (boardLabel(value) ?? value) : value;
+      chips.push({ key, value, label });
+    }
   }
   if (filters.transfersIncluded)
     chips.push({ key: 'transfersIncluded', label: 'Transfers included' });

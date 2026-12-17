@@ -12,14 +12,17 @@ import { catalogEmptyTitle } from '@/features/hotel-search/messages/catalog-empt
 import {
   hotelCatalogRequest,
   serializeHotelCatalog,
-  serializeHotelSearch,
+  serializeHotelLink,
 } from '@/features/hotel-search/utils/search-params';
 import { usePageMessages } from '@/providers/use-page-messages';
 import { hotelsApi } from '@/services/api/hotels.api';
 
+import { useDebouncedSearch } from '../queries/use-debounced-search';
 import { useSavedHotels } from '../queries/use-saved-hotels';
 import { HotelCollection } from './hotel-collection';
+import { HotelFilters } from './hotel-filters';
 import styles from './hotel-results.module.css';
+import { HotelResultsMap } from './hotel-results-map';
 import { SelectedHotelHeading, SuggestedHotels } from './suggested-hotels';
 
 export function HotelCatalog({
@@ -33,12 +36,16 @@ export function HotelCatalog({
   const { locale, messages } = usePageMessages();
   const resultsRef = useRef<HTMLElement>(null);
   const request = hotelCatalogRequest(search);
+  const debounced = useDebouncedSearch(search, 'mock');
+  const editingName =
+    debounced.settling && debounced.request?.filters?.name !== search.filters?.name;
   const allHotels = request.query.trim().length === 0;
   const loadingMessage = allHotels
     ? 'Updating the hotel catalogue.'
     : 'Loading more matching hotels.';
   const catalog = useQuery({
     queryKey: ['hotel-catalog', request],
+    enabled: !editingName,
     initialData:
       initialCatalog?.query === serializeHotelCatalog(request) ? initialCatalog.data : undefined,
     queryFn: ({ signal }) => hotelsApi.catalog(request, signal),
@@ -48,16 +55,104 @@ export function HotelCatalog({
   });
   const data = catalog.data;
   const filtered = Boolean(request.name || request.stars);
-  const clearHref = `/hotels?${serializeHotelSearch({ ...search, filters: undefined, page: 1 })}`;
+  const clearHref = `/hotels?${serializeHotelLink({ ...search, filters: undefined, page: 1 })}`;
 
   const cityHref =
     search.hotelId && search.destination && search.hotelId !== search.destination
-      ? '/hotels?' + serializeHotelSearch({ ...search, hotelId: undefined, page: 1 })
+      ? '/hotels?' + serializeHotelLink({ ...search, hotelId: undefined, page: 1 })
       : undefined;
+  const results = (data?.hotels ?? [])
+    .filter((hotel) => !search.hotelId || search.hotelId === hotel.id)
+    .map((hotel) => ({ hotel, rates: [] }));
+  const catalogFilters = (
+    <form
+      key={JSON.stringify([request.query, request.name, request.stars])}
+      className={styles.catalogFilters}
+      aria-label="Filter hotel catalogue"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const values = new FormData(event.currentTarget);
+        const name = String(values.get('name') ?? '').trim();
+        const starRatings = values.getAll('stars').map(Number);
+        const filters = {
+          ...(name ? { name } : {}),
+          ...(starRatings.length ? { starRatings } : {}),
+        };
+        window.history.pushState(
+          null,
+          '',
+          `/hotels?${serializeHotelLink({ ...search, page: 1, filters })}`,
+        );
+      }}
+    >
+      <label className={styles.catalogName}>
+        Hotel name
+        <input
+          type="search"
+          name="name"
+          maxLength={100}
+          placeholder="Search by hotel name"
+          defaultValue={request.name ?? ''}
+        />
+      </label>
+      <fieldset>
+        <legend>Star rating</legend>
+        <div>
+          {[5, 4, 3, 2, 1].map((rating) => (
+            <label key={rating}>
+              <input
+                type="checkbox"
+                name="stars"
+                value={rating}
+                aria-label={`${rating} star${rating === 1 ? '' : 's'}`}
+                defaultChecked={search.filters?.starRatings?.includes(rating)}
+              />
+              {rating} ★
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <button type="submit">Apply filters</button>
+      {filtered ? (
+        <Link
+          href={clearHref}
+          onClick={(event) => {
+            event.preventDefault();
+            window.history.pushState(null, '', clearHref);
+          }}
+        >
+          Clear filters
+        </Link>
+      ) : null}
+    </form>
+  );
   return (
     <section ref={resultsRef} className={styles.resultsArea} lang="en" aria-label="Hotel catalogue">
       <div className={styles.resultsHeading}>
         <h1>{allHotels ? 'All hotels' : 'Explore hotels'}</h1>
+        <HotelResultsMap
+          total={search.hotelId ? results.length : (data?.total ?? 0)}
+          loading={editingName || catalog.isPending}
+          failed={Boolean(catalog.error)}
+          renderAreaFilters={(_, area) => (
+            <HotelFilters
+              mapArea={area}
+              mapPrices={Boolean(search.checkIn && search.checkOut)}
+              variant="catalog-map"
+              idPrefix="catalog-map"
+              value={search.filters ?? {}}
+              onChange={(filters) => {
+                const replace = filters.name !== search.filters?.name;
+                window.history[replace ? 'replaceState' : 'pushState'](
+                  null,
+                  '',
+                  `/hotels?${serializeHotelLink({ ...search, filters, page: 1 })}`,
+                );
+              }}
+            />
+          )}
+          request={{ search, results, catalog: true }}
+        />
       </div>
       <div className={styles.resultsContext}>
         <p>
@@ -65,56 +160,7 @@ export function HotelCatalog({
           Choose dates and guests above to check room availability and prices.
         </p>
       </div>
-      <form
-        key={JSON.stringify([request.query, request.name, request.stars])}
-        className={styles.catalogFilters}
-        aria-label="Filter hotel catalogue"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const values = new FormData(event.currentTarget);
-          const name = String(values.get('name') ?? '').trim();
-          const starRatings = values.getAll('stars').map(Number);
-          const filters = {
-            ...(name ? { name } : {}),
-            ...(starRatings.length ? { starRatings } : {}),
-          };
-          window.history.pushState(
-            null,
-            '',
-            `/hotels?${serializeHotelSearch({ ...search, page: 1, filters })}`,
-          );
-        }}
-      >
-        <label className={styles.catalogName}>
-          Hotel name
-          <input
-            type="search"
-            name="name"
-            maxLength={100}
-            placeholder="Search by hotel name"
-            defaultValue={request.name ?? ''}
-          />
-        </label>
-        <fieldset>
-          <legend>Star rating</legend>
-          <div>
-            {[5, 4, 3, 2, 1].map((rating) => (
-              <label key={rating}>
-                <input
-                  type="checkbox"
-                  name="stars"
-                  value={rating}
-                  aria-label={`${rating} star${rating === 1 ? '' : 's'}`}
-                  defaultChecked={search.filters?.starRatings?.includes(rating)}
-                />
-                {rating} ★
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <button type="submit">Apply filters</button>
-        {filtered ? <Link href={clearHref}>Clear filters</Link> : null}
-      </form>
+      {catalogFilters}
       <p className={styles.catalogStatus} role="status" aria-live="polite">
         {data ? (
           `${new Intl.NumberFormat(locale).format(data.total)} ${data.total === 1 ? 'hotel' : 'hotels'}${data.syncing ? (catalog.error ? ' loaded before loading was interrupted.' : ` loaded so far. ${loadingMessage}`) : ' found'}`
@@ -127,7 +173,7 @@ export function HotelCatalog({
       {saved.error ? <p role="alert">{saved.error}</p> : null}
       {catalog.error ? (
         <div className={styles.error}>
-          <RequestError error={catalog.error} />
+          <RequestError context="hotel-search" error={catalog.error} />
           <button type="button" onClick={() => void catalog.refetch()}>
             Try again
           </button>
@@ -144,9 +190,7 @@ export function HotelCatalog({
         {cityHref && <SelectedHotelHeading removeHref={cityHref} />}
         <HotelCollection
           key={JSON.stringify([request.query, request.name, request.stars])}
-          results={(data?.hotels ?? [])
-            .filter((hotel) => !search.hotelId || search.hotelId === hotel.id)
-            .map((hotel) => ({ hotel, rates: [] }))}
+          results={results}
           search={search}
           saved={saved}
         />
@@ -156,7 +200,7 @@ export function HotelCatalog({
             {data.total > 0 ? (
               <>
                 <h2>This page has no hotels</h2>
-                <Link href={`/hotels?${serializeHotelSearch({ ...search, page: 1 })}`}>
+                <Link href={`/hotels?${serializeHotelLink({ ...search, page: 1 })}`}>
                   View the first page
                 </Link>
               </>
@@ -186,7 +230,7 @@ export function HotelCatalog({
         <nav className={styles.pagination} aria-label="Hotel catalogue pages">
           {data.page > 1 ? (
             <Link
-              href={`/hotels?${serializeHotelSearch({ ...search, page: data.page - 1 })}`}
+              href={`/hotels?${serializeHotelLink({ ...search, page: data.page - 1 })}`}
               aria-label="Previous page"
             >
               <ArrowLeft size={17} aria-hidden="true" />
@@ -200,7 +244,7 @@ export function HotelCatalog({
           </span>
           {data.page < data.totalPages ? (
             <Link
-              href={`/hotels?${serializeHotelSearch({ ...search, page: data.page + 1 })}`}
+              href={`/hotels?${serializeHotelLink({ ...search, page: data.page + 1 })}`}
               aria-label="Next page"
             >
               Next

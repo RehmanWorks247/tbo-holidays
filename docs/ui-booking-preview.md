@@ -38,8 +38,9 @@ itinerary with their chosen criteria from the results.
 
 Only stay and hotel/room selections appear in URLs. Passenger fields remain in
 component memory and are discarded on refresh/navigation; they are never logged,
-sent to a server or saved to browser storage. Payment uses static placeholder
-information, and the payment action is disabled. The preview never reports a
+sent to a server or saved to browser storage. Each room has fields for all its passengers. The payment step shows the submitted
+lead contact, two unavailable deposit plans, Pay in full and a disabled PayPal
+button. The sample Stripe checkout action is disabled. The preview never reports a
 successful payment or confirmed booking.
 
 ## Data and performance
@@ -55,8 +56,10 @@ preferences. Reviews, temperatures, location illustrations and hotel photography
 are samples; photos use the existing locally stored assets.
 
 The implementation reuses installed React/Next.js and Radix primitives, CSS
-Modules and local optimized images. There is no extra map SDK, external font,
-image service, data request, dependency or environment setting. Separate routes
+Modules and local optimized images. **Show on map** loads Leaflet and
+OpenStreetMap tiles on demand. All filtered fixtures use illustrative
+coordinates and the same room and price as the list. Selecting a marker
+opens a preview with a link to the matching sample deal. Separate routes
 keep checkout out of the search page's initial module graph. Images use bounded
 responsive sizes and are lazy loaded except for the main visible hotel image.
 

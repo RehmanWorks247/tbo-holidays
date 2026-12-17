@@ -15,6 +15,9 @@ export interface PreviewHotel {
   name: string;
   destination: string;
   location: string;
+  /** Illustrative positions for the sample map, never verified hotel addresses. */
+  latitude: number;
+  longitude: number;
   stars: number;
   image: string;
   images: string[];
@@ -194,6 +197,8 @@ export const previewHotels: PreviewHotel[] = [
     name: 'Makkah Courtyard House',
     destination: 'makkah',
     location: 'Makkah, Saudi Arabia',
+    latitude: 21.416,
+    longitude: 39.821,
     stars: 4,
     image: '/images/hotels/boutique-courtyard.jpg',
     images: [
@@ -213,6 +218,8 @@ export const previewHotels: PreviewHotel[] = [
     name: 'Makkah Hillside Suites',
     destination: 'makkah',
     location: 'Makkah, Saudi Arabia',
+    latitude: 21.429,
+    longitude: 39.847,
     stars: 5,
     image: '/images/hotels/luxury-suite.jpg',
     images: [
@@ -232,6 +239,8 @@ export const previewHotels: PreviewHotel[] = [
     name: 'Madinah Palm Court',
     destination: 'madinah',
     location: 'Madinah, Saudi Arabia',
+    latitude: 24.465,
+    longitude: 39.605,
     stars: 4,
     image: '/images/hotels/hotel-lobby.jpg',
     images: [
@@ -251,6 +260,8 @@ export const previewHotels: PreviewHotel[] = [
     name: 'Madinah Garden Suites',
     destination: 'madinah',
     location: 'Madinah, Saudi Arabia',
+    latitude: 24.474,
+    longitude: 39.622,
     stars: 5,
     image: '/images/hotels/luxury-suite.jpg',
     images: [
@@ -270,6 +281,8 @@ export const previewHotels: PreviewHotel[] = [
     name: 'Servigroup Pueblo Benidorm',
     destination: 'benidorm',
     location: 'Benidorm, Costa Blanca, Spain',
+    latitude: 38.542,
+    longitude: -0.111,
     stars: 3,
     image: '/images/hotels/resort-pool.jpg',
     images: [
@@ -297,6 +310,8 @@ export const previewHotels: PreviewHotel[] = [
     name: 'Leonardo Boutique Hotel The Lancaster Amsterdam',
     destination: 'amsterdam',
     location: 'Amsterdam, Holland · 0.6 km from the city centre',
+    latitude: 52.366,
+    longitude: 4.91,
     stars: 4,
     image: '/images/hotels/boutique-courtyard.jpg',
     images: [
@@ -322,6 +337,8 @@ export const previewHotels: PreviewHotel[] = [
     name: 'Leonardo Eden Hotel Amsterdam City Center',
     destination: 'amsterdam',
     location: 'Amsterdam, Holland · 0.4 km from the city centre',
+    latitude: 52.367,
+    longitude: 4.898,
     stars: 4,
     image: '/images/hotels/city-hotel.jpg',
     images: [
@@ -341,6 +358,8 @@ export const previewHotels: PreviewHotel[] = [
     name: 'The Dublin Courtyard Hotel',
     destination: 'dublin',
     location: 'Dublin, Leinster, Republic of Ireland',
+    latitude: 53.342,
+    longitude: -6.258,
     stars: 4,
     image: '/images/hotels/boutique-courtyard.jpg',
     images: ['/images/hotels/boutique-courtyard.jpg', '/images/hotels/deluxe-room.jpg'],
@@ -356,6 +375,8 @@ export const previewHotels: PreviewHotel[] = [
     name: 'Palm Bay Resort Dubai',
     destination: 'dubai',
     location: 'Palm Jumeirah, Dubai, United Arab Emirates',
+    latitude: 25.113,
+    longitude: 55.138,
     stars: 5,
     image: '/images/hotels/palm-resort.jpg',
     images: [
@@ -382,6 +403,8 @@ export const previewHotels: PreviewHotel[] = [
     name: 'London Garden House',
     destination: 'london',
     location: 'Kensington, London, England, United Kingdom',
+    latitude: 51.5,
+    longitude: -0.191,
     stars: 4,
     image: '/images/hotels/city-hotel.jpg',
     images: ['/images/hotels/city-hotel.jpg', '/images/hotels/luxury-suite.jpg'],

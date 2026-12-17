@@ -1,6 +1,6 @@
 .page {
   --detail-muted: var(--text-secondary);
-  width: min(100% - 64px, 1280px);
+  width: var(--page-width);
   margin-inline: auto;
   padding: 32px 0 56px;
   color: var(--foreground);
@@ -47,7 +47,7 @@
   margin-top: 1px;
 }
 .dealPage {
-  width: min(1280px, calc(100% - clamp(32px, 6vw, 84px)));
+  width: var(--page-width);
   padding-top: 0;
 }
 .dealPage .roomSection {
@@ -55,7 +55,7 @@
   margin-block: 2.25rem;
 }
 :global([data-ui-preview]):has(.dealPage) {
-  background: color-mix(in srgb, var(--background) 92%, #ad9576);
+  background: var(--surface-subtle);
 }
 .hotelPanel {
   min-width: 0;
@@ -93,12 +93,12 @@
   overflow-wrap: anywhere;
 }
 .hotelOption > article a {
-  background: #087644;
-  border-color: #087644;
+  background: var(--search-button);
+  border-color: var(--search-button);
   color: #fff;
 }
 .hotelOption > article a:hover {
-  background: #075e38;
+  background: var(--search-button-hover);
 }
 .roomPhoto {
   position: relative;

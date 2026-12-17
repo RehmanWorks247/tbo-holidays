@@ -165,7 +165,8 @@ async function visibleHotel() {
 }
 
 async function search(query) {
-  const selector = '[data-hotel-results] input[role="combobox"]';
+  const selector = '#hotels-only-panel input[role="combobox"]';
+  const previous = page.url();
   await page.waitForSelector(
     selector,
     usePuppeteer ? { visible: true, timeout } : { state: 'visible', timeout },
@@ -173,10 +174,20 @@ async function search(query) {
   await page.click(selector, { clickCount: 3 });
   await page.keyboard.press('Backspace');
   if (query) await page.type(selector, query);
-  await page.click('[data-hotel-results] form button[type="submit"]');
+  await page.click('#hotels-only-panel button[type="submit"]');
+  // An exact suggestion resolved on blur replaces the typed text with catalogue IDs.
   await waitInPage(
-    (destination) => (new URL(location.href).searchParams.get('destination') ?? '') === destination,
-    query,
+    ({ previous, query }) => {
+      const before = new URL(previous).searchParams;
+      const current = new URL(location.href).searchParams;
+      if (!query) return !current.get('destination') && !current.get('hotelId');
+      return (
+        Boolean(current.get('destination')) &&
+        (current.get('destination') !== before.get('destination') ||
+          current.get('hotelId') !== before.get('hotelId'))
+      );
+    },
+    { previous, query },
   );
   return visibleHotel();
 }
@@ -317,7 +328,7 @@ try {
         timeout,
       });
       await visibleHotel();
-      await page.click('nav[aria-label="Hotel catalogue pages"] button[aria-label="Next page"]');
+      await page.click('nav[aria-label="Hotel catalogue pages"] a[aria-label="Next page"]');
       await waitInPage(() => new URL(location.href).searchParams.get('page') === '2');
       await waitInPage(() =>
         document

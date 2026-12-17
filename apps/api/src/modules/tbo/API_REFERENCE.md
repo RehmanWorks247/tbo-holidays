@@ -19,11 +19,17 @@ does not enable supplier operations or certify the current adapter.
 | File metadata           | Creation/modification date: 30 December 2025; this is not a new API version declaration  |
 | Repository review       | 15 October 2026; documentation and read implementation, no live supplier verification    |
 
-All page references below mean **physical PDF pages, counting the cover as 1**.
+Unless otherwise marked, page references use **physical pages of the 71-page
+PDF, counting the cover as 1**.
 The table of contents is stale and the printed footers diverge at physical p.64;
 physical p.71 is printed as p.66. The v2.1 change log mentions booking history by
 date and deprecating a "Hotel Search Workflow" without defining its replacement.
 It does not establish that the documented `Search` method is removed.
+
+The [field-by-field reference](../../../../../docs/tbo-api/index.html) uses a
+second, 74-page v2.1 text extraction with different pagination. Its 2026 revisions
+update the staging URL, add room status to BookingDetail (24 April) and add
+`SpecialRequest` to Book (6 October). Confirm account-specific differences with TBO.
 
 The original stays at the supplied local location; it is not bundled in Git because
 its examples include personal/contact information, card/CVV fields and supplier
@@ -61,11 +67,11 @@ JSON requests use `Content-Type: application/json`. Endpoints follow
 `{BaseURL}/{MethodName}`. The authentication overview says POST, but individual
 catalog methods explicitly specify GET; use each operation's documented verb.
 
-The PDF requires HTTPS but prints an HTTP test address on host
-`api.tbotechnology.in`, path `/TBOHolidays_HotelAPI`. Its live base URL is only
-`{Live-URL}/HotelAPI`. Neither is an account-verified HTTPS configuration.
-**Application requirement:** obtain the assigned HTTPS URL and preserve environment
-validation; never send credentials over the printed HTTP example or guess a live URL.
+The older PDF requires HTTPS but prints an HTTP test address on
+`api.tbotechnology.in` at `/TBOHolidays_HotelAPI`. The newer guide lists
+`https://api.tbotechnology.in/HotelAPI` for staging. Use only assigned HTTPS
+routes. The [staging observations](INTEGRATION.md#staging-reservation-verified-on-28-november-2026)
+show separate transactional and reporting paths. Obtain the live URL from TBO.
 
 | Timing                        | PDF recommendation (p.8) | Application implications                                                                  |
 | ----------------------------- | ------------------------ | ----------------------------------------------------------------------------------------- |
@@ -84,28 +90,22 @@ expiry; neither extends supplier validity.
 
 ## Endpoint index
 
-Paths below preserve the spelling in each PDF endpoint section. The implemented
-reads use those paths, but account routing still requires verification; do not
-assume case-insensitive routing. All implemented reads remain disabled by default.
+The backend supports all 11 documented operations. Preserve path casing and verify
+account routing. The read, booking and cancellation gates default to off.
 
-| Method                              | Verb / path                       | Purpose                                               | PDF pages | Current adapter         |
-| ----------------------------------- | --------------------------------- | ----------------------------------------------------- | --------- | ----------------------- |
-| Search                              | `POST /Search`                    | Availability for hotel codes and occupancy            | 10-18     | Implemented read; gated |
-| PreBook                             | `POST /PreBook`                   | Recheck selected unit's price, availability and terms | 18-32     | Implemented read; gated |
-| Book (overview also says HotelBook) | `POST /Book`                      | Create/voucher reservation                            | 32-41     | Implemented; gated                |
-| Cancel                              | `POST /Cancel`                    | Cancel by TBO confirmation                            | 41-42     | Implemented; gated                |
-| BookingDetail                       | `POST /BookingDetail`             | Retrieve/reconcile one reservation                    | 42-51     | Implemented; read gate                |
-| CountryList                         | `GET /CountryList`                | Country catalog                                       | 51-52     | Catalogue read; gated   |
-| CityList                            | `POST /CityList`                  | Cities in a country                                   | 53-54     | Catalogue read; gated   |
-| HotelCodeList                       | `GET /hotelcodelist`              | Complete hotel-code catalog                           | 54-55     | Not implemented         |
-| HotelDetails                        | `POST /HotelDetails`              | Static hotel and optional room content                | 56-62     | Hotel-level read; gated |
-| HotelBookingDetailBasedOnDate       | `POST /BookingDetailsbasedondate` | Agency booking history                                | 62-64     | Internal single-day booking reconciliation |
-| TBOHotelCodeList                    | `POST /TBOHotelCodeList`          | Hotel catalog associated with a city                  | 65-69     | Implemented read; gated |
-
-Read operations do not all share a response shape. In particular, the
-`hotelcodelist` example has `HotelCodes` and no `Status`. Adding catalog or lookup
-methods requires explicit transport/schema support, not simply adding strings to
-the existing read allowlist.
+| Method                              | Verb / path                       | Purpose in this application                           | PDF pages | Gate         |
+| ----------------------------------- | --------------------------------- | ----------------------------------------------------- | --------- | ------------ |
+| Search                              | `POST /Search`                    | Dated availability for hotel codes and occupancy      | 10-18     | Reads        |
+| PreBook                             | `POST /PreBook`                   | Recheck the rate, terms and supplier funding          | 18-32     | Reads        |
+| Book (overview also says HotelBook) | `POST /Book`                      | Single reservation attempt after verified payment     | 32-41     | Bookings     |
+| Cancel                              | `POST /Cancel`                    | Cancel by TBO confirmation after penalty acceptance   | 41-42     | Cancellations |
+| BookingDetail                       | `POST /BookingDetail`             | Verify a reservation or reconcile an unknown outcome  | 42-51     | Reads        |
+| CountryList                         | `GET /CountryList`                | Country catalog                                       | 51-52     | Reads        |
+| CityList                            | `POST /CityList`                  | Cities in a country                                   | 53-54     | Reads        |
+| HotelCodeList                       | `GET /hotelcodelist`              | Optional account-wide code count via CLI              | 54-55     | Reads        |
+| HotelDetails                        | `POST /HotelDetails`              | Static hotel and optional room content                | 56-62     | Reads        |
+| HotelBookingDetailBasedOnDate       | `POST /BookingDetailsbasedondate` | Internal history lookup for a single dispatch day     | 62-64     | Reads        |
+| TBOHotelCodeList                    | `POST /TBOHotelCodeList`          | Hotel catalog associated with a city                  | 65-69     | Reads        |
 
 ## Supplier response codes
 
@@ -136,9 +136,10 @@ temporarily absent results remain pending until definitive evidence is available
 **Current read implementation:** Search code 201 produces empty inventory only
 when its payload contains no contradictory results. PreBook codes 201/207 become
 `HOTEL_NOT_AVAILABLE`, and 315 becomes `RATE_EXPIRED`. Body codes 400, 401, 402 and
-300 map to distinct safe request/account errors. Body code 429 uses bounded retry,
-as do HTTP 429/500/502/503/504 and network/timeouts; unsupported body codes,
-including body 500, fail without replay. Malformed JSON/status/operation payloads
+300 map to distinct safe request/account errors. The read client can retry body
+429, HTTP 429/500/502/503/504 and network timeouts within its budget. Only the
+exact empty CityList and TBOHotelCodeList responses allow body 500 as empty
+catalogs. Other unsupported codes fail without retry. Invalid JSON or payloads
 produce `INVALID_SUPPLIER_RESPONSE`. Supplier descriptions never become public
 errors or logs. The PDF's request for complete logs on 500 does not override
 repository redaction. None of this read handling implements Book/Cancel outcomes.
@@ -249,28 +250,33 @@ policies from an incomplete mapper do not mean free cancellation. Verify whether
 PreBook can return a refreshed `BookingCode` and its validity; the PDF does not
 provide a sufficiently explicit token-rotation contract.
 
-**Current code:** sends `PaymentMode: 'Limit'`, requires exactly one candidate unit
-and the unchanged selected token, and validates explicit refundability and policy
-arrays. A refundable unit without policies is rejected. Fixed and percentage
-policies, room association, inclusions, amenities, promotions, transfers, rate
-conditions and supplements are mapped to provider-neutral terms. Policy dates
+The adapter sends the configured `PaymentMode` (default `Limit`), requires exactly
+one candidate unit and the unchanged selected token, and validates explicit
+refundability and policy arrays. A refundable unit without policies is rejected.
+Fixed and percentage policies, room association, inclusions, amenities, promotions,
+transfers, rate conditions and supplements map to provider-neutral terms. Policy dates
 remain validated property-local wall clocks; indices are interpreted as one-based
 and normalized to zero-based room indices. These date/index assumptions still need
-account verification. Card billing options are validated if present but are not
-used to collect cards or calculate customer checkout charges.
+account verification.
+
+Both card modes require exactly one `CreditCardBillingOptions[]` entry in the
+supplier fare currency. Its positive `Amount` must match the supplier net in
+exact minor units and `ConvenienceCharges` must be zero. A missing or ambiguous
+match, unsupported currency conversion, excess precision, fee or unavailable
+agency card blocks the quote. The backend checks these conditions again after
+customer payment, before Book. See [funding prerequisites](INTEGRATION.md#hotel-supplier-funding).
 
 The current pricing interpretation treats fare as inclusive of taxes and extra
 guests, with extra-guest amounts informational and property supplements separate.
 `RecommendedSellingRate` rounds up to minor units, then sets a floor on the final
 marked-up total by increasing markup only. The private floor and full accepted
-terms are persisted in quote/booking snapshots. Recheck responses expose normalized
-terms and prices; frontend term presentation remains work before sales. PreBook
-does not create a reservation or prove customer payment.
+terms are persisted in quote/booking snapshots. Checkout presents the normalized
+price and terms for acceptance. PreBook does not reserve a room or prove payment.
 
 ## Book and identifiers
 
-**PDF pp.32-41:** `POST /Book` confirms/vouchers the selected unit. This operation
-is implemented behind a default-disabled gate. Request fields documented by the PDF:
+**PDF pp.32-41:** `POST /Book` confirms and vouchers the selected unit. This operation
+requires the booking gate. The table includes the newer optional preference field.
 
 | Field                    | Meaning                                                                                                         |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
@@ -284,25 +290,39 @@ is implemented behind a default-disabled gate. Request fields documented by the 
 | `EmailId`, `PhoneNumber` | Guest contact details; never log or put in fixtures unchanged                                                   |
 | `BookingType`            | `Voucher`, the documented default and only listed value                                                         |
 | `PaymentMode`            | `Limit` default, `SavedCard`, `NewCard`                                                                         |
-| `PaymentInfo`            | Payment-mode-specific card/billing object; not needed merely to document or implement Limit mode                |
+| `SpecialRequest`         | Optional text in the newer guide (74-page edition, p.34). The guest may select one room preference.            |
+| `PaymentInfo`            | Private agency card and billing object for card modes only                                                       |
 
-The table lists `PaymentInfo.CvvNumber`, `CardNumber`, `CardExpirationMonth`,
-`CardExpirationYear`, `CardHolderFirstName`, `CardHolderLastName`, `BillingAmount`,
-`BillingCurrency`, and `CardHolderAddress` containing `AddressLine1`, `AddressLine2`,
-`City`, `PostalCode`, `CountryCode`. The NewCard example uses `CardHolderlastName`
-with different casing; SavedCard shows CVV only. Requiredness is not fully specified.
-The app does not currently collect supplier card details. Do not copy card examples
-or confuse supplier settlement with the separate customer payment gateway.
+The optional guest field `specialRequest` accepts only `Quiet room`, `High floor`
+or `Low floor`. The worker forwards the selected value from the booking snapshot
+as `SpecialRequest` and omits it when empty. The hotel decides availability.
 
-Book response: `Status`, echoed `ClientReferenceId`, and supplier-generated
-`ConfirmationNumber`. The PDF provides no reliable mutation idempotency guarantee,
+Stripe Checkout collects the customer total separately. The server selects
+supplier settlement via `TBO_HOTEL_PAYMENT_MODE`. It never forwards a guest card.
+
+| Mode | Book payload |
+| ---- | ------------ |
+| `Limit` (default) | Uses the agency credit line. Omits `PaymentInfo`. |
+| `SavedCard` | Sends only `PaymentInfo.CvvNumber` (string). Requires `TBO_SAVED_CARD_VERIFIED=true` after the agency confirms that TBO holds the same virtual card. |
+| `NewCard` | Sends the agency virtual card fields below in `PaymentInfo`. |
+
+For `NewCard`, `CardNumber`, `CvvNumber`, `CardExpirationMonth`, `CardExpirationYear`,
+`CardHolderFirstName`, `CardHolderLastName` and `BillingCurrency` are strings.
+`BillingAmount` is the supplier net in major units (number). `CardHolderAddress`
+contains strings `AddressLine1`, `AddressLine2`, `City`, `PostalCode` and `CountryCode`.
+The adapter follows the table spelling `CardHolderLastName`. Confirm the sample's
+different casing (`CardHolderlastName`) and required fields before use.
+
+The Book receipt requires `Status.Code` 200, the echoed `ClientReferenceId`
+and a supplier-generated `ConfirmationNumber`. BookingDetail then verifies the
+reservation. The PDF provides no reliable mutation idempotency guarantee,
 reference length/character limits, or duplicate-reference behavior.
 
-| Identifier                                 | Purpose and future application mapping                                                                              |
+| Identifier                                 | Purpose and application mapping                                                                                     |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
 | Application booking ID / `clientReference` | Existing durable identity and reconciliation key in `HotelSupplier`                                                 |
 | `ClientReferenceId`                        | Client tracking/echo field; not documented as a BookingDetail request key                                           |
-| `BookingReferenceId`                       | Client-supplied unique lookup key; persist and explicitly map from the durable application identity before dispatch |
+| `BookingReferenceId`                       | Durable supplier lookup reference persisted before dispatch, separate from the application booking ID                |
 | `ConfirmationNumber`                       | TBO reservation identifier returned by Book; used by Cancel and BookingDetail                                       |
 | `HotelConfirmationNumber`                  | Hotel's own confirmation (HCN), which may arrive later                                                              |
 
@@ -317,16 +337,16 @@ does not define child-age/lead-guest fields, so resolve that mapping with TBO.
 ## BookingDetail and recovery
 
 **PDF pp.42-51:** `POST /BookingDetail` looks up using `ConfirmationNumber` **or**
-`BookingReferenceId`; examples show separate requests. `PaymentMode` has the same
-three values and default `Limit`.
+`BookingReferenceId`. Lookup and cancellation recovery send the original quote's
+`PaymentMode`, defaulting to `Limit` for legacy quotes. No `PaymentInfo` is sent.
 
 **PDF p.42:** after a Book timeout/failure/HTTP/network error, call BookingDetail
 by `BookingReferenceId` after **120 seconds following the Book response/error**.
-This is a lookup obligation, not authorization to resend Book. The app currently
-schedules reconciliation using a five-minute grace period from persisted dispatch;
-the future adapter must deliberately align that timing with the supplier rule.
-Lookup consistency delays, terminal failure evidence and retry limits for booking
-outcomes are not defined by this PDF and need sandbox/account confirmation.
+Never resend Book. After a valid Book receipt the application immediately checks
+its confirmation number. For unknown outcomes the scheduled check waits five
+minutes from persisted dispatch. Confirm that timing and the evidence needed for
+terminal failure with TBO. A missing record or missing echoed identifiers can
+trigger a [single-day history lookup](#booking-history-by-date).
 
 Response summary:
 
@@ -338,14 +358,17 @@ Response summary:
   determines the wire key.
 - `Rooms[]` with `Currency`, `Name[]`, `Inclusion`, `TotalFare`, `TotalTax`,
   `RoomPromotion`, `CancelPolicies`, `MealType`, `IsRefundable`, `Supplements` and
-  customer details. Confirm precise nesting against fixtures.
+  customer details. The newer guide adds `Rooms[].Status` (string). During
+  confirmation the adapter accepts an omitted status, `Not Cancelled` or
+  `Confirmed`. Other values leave the booking unresolved.
 - `CustomerDetails` / `CustomerNames` with the Book guest fields, `RateConditions`,
   and card-mode `CreditCardOptions` (a different name from PreBook's
   `CreditCardBillingOptions`).
 
-`VoucherStatus` is declared Boolean and sampled as true, but described using
-Confirm/Voucher labels. Booking status and payment status must remain separate;
-unrecognized or incomplete results must not silently become confirmed/failed.
+Fulfillment requires `BookingStatus: Confirmed`, `VoucherStatus: true`, verified
+identity and matching property, dates, room count and ordered names. A verified
+stay with a different settlement amount or currency enters financial review.
+Conflicting history and detail amounts leave the result pending.
 
 ### Hotel confirmation number follow-up
 
@@ -397,6 +420,10 @@ deliberately; they are identifiers, not arithmetic values.
 **PDF pp.54-55:** `GET /hotelcodelist` has no request body. Its example response is
 `HotelCodes[]` containing numeric identifiers without a `Status` envelope. This is
 the complete code list, distinct from the city-scoped `TBOHotelCodeList` method.
+
+The [optional verifier](INTEGRATION.md#before-enabling-reads) checks unique,
+positive safe integers and accepts an omitted `Status` or a valid status with
+code 200. It reports a count without importing codes or changing availability.
 
 ### HotelDetails
 
@@ -466,11 +493,9 @@ matching hotel code, and an empty hotel name. The durable worker checks each
 unknown code individually, stores observed city memberships, and counts codes
 for which the supplier still returns no name. [Catalogue name recovery](../../../../../docs/catalogue-sync.md#completeness-and-detail-content)
 
-The current adapter persists normalized city hotel content and refreshes it after
-the application-configured static content TTL (default 15 days). The PDF
-does not establish cache lifetime, pagination, deletions, rate limits or catalog
-refresh policy; confirm those before building synchronization. Non-detailed
-response fields must be verified before using them with the schema requiring names.
+The adapter persists normalized content. The scheduled import runs every 15 days
+when enabled. Confirm pagination, deletion semantics and rate limits with TBO
+before treating a completed run as an exhaustive catalog.
 
 ## Booking history by date
 
@@ -521,9 +546,8 @@ detail must identify the same itinerary. Public APIs never expose agency history
 | Supplement `Type`            | `Included`, `AtProperty`                                                                                                                                   |
 | Policy `ChargeType` examples | `Fixed`, `Percentage` (not established as an exhaustive enum)                                                                                              |
 
-Do not coerce unknown status values to a successful or final financial state.
-`Vouchered` appears in booking-history samples but is missing from the enum table;
-validate its meaning before adding an explicit internal mapping.
+The history matcher accepts `Vouchered` or `Confirmed` as a lead for independent
+BookingDetail verification. A history row alone cannot confirm a reservation.
 
 ## Specification discrepancies
 
@@ -547,71 +571,20 @@ Do not make production schemas permissive just to accept contradictory examples.
 | Token/reference lifecycle   | No complete expiry, token refresh, duplicate Book, reference-format or lookup-consistency contract                                     |
 | Catalog completeness        | Language values, numeric versus named ratings, attractions shape and room-ID types differ                                              |
 | Booking date history        | Heading/path/key casing differ; 60-day boundary inclusivity unspecified                                                                |
-| Documentation versioning    | Changelog ends at 2023 v2.1, metadata 2025 and added HCN/room notes; no verified certification date                                    |
+| Documentation versioning    | Both editions say v2.1. The 74-page edition adds the updated test URL, room status and optional special request.                       |
 
 ## Current code and verification gaps
 
-**20 November 2026 implementation update (supersedes historical rows below):**
-The durable account-wide catalogue worker refreshes countries/cities/hotels on a
-15-day schedule, with optional per-hotel details, fenced tasks and safe soft
-removal only after a verified-complete successful run. Browse requests read the
-stored catalogue. Rates remain short-lived and are rechecked live.
-Book, BookingDetail and Cancel are implemented through a separate non-retrying
-transport with durable references, dispatch claims and lookup recovery. Payment
-and email jobs use real opt-in Stripe and Resend adapters. Checkout presents
-accepted policies and mandatory charges. Cancellation quotes require operator
-verification and explicit customer acceptance. Local synthetic HTTP simulations
-and database tests verify application behavior, not account certification.
-See [current integration status](INTEGRATION.md) for gates, identity requirements,
-limits and remaining supplier verification; all historical claims below describe
-their dated implementation only.
+As of 12 December 2026, [the integration guide](INTEGRATION.md) covers all
+11 hotel operations, their gates and historical staging observations. The new
+code-list verifier, room preference and card funding paths were reviewed with
+local fixtures. This update made no live supplier or payment calls.
 
-**29 October 2026 search update:** the application resolves country/city/hotel
-names without case or accent sensitivity, including Turkey/Türkiye aliases.
-Country search loads every city catalogue with bounded concurrency; a separate
-paginated static catalogue supports browsing without dates or invented rates.
-Country names are imported globally; city/hotel content loads on selection.
-An unfiltered catalogue browse imports every country and city in the background,
-shares that work across paginated requests, and reuses fresh static content.
-The staging read check remains blocked by DNS (`ENOTFOUND`), so this is implemented
-application behavior verified by synthetic tests, not certified account behavior.
-
-**28 October 2026 update:** CountryList/CityList now populate an indexed,
-account-scoped PostgreSQL catalogue. Hotel catalogues/details are cached, and
-public suggestions use database reads plus a short Redis cache. The homepage
-hotel flow now uses real search instead of the separate preview. The supplied
-staging endpoint's CountryList verification was attempted but blocked by DNS
-(`ENOTFOUND`); no real account fixture or performance claim is certified. See
-[live hotel search](../../../../../docs/live-hotel-search.md) and the safe
-`tbo:verify` command in [integration notes](INTEGRATION.md).
-
-The historical read-contract review below describes the implementation reviewed
-on 15 October 2026 (catalogue/transport descriptions are superseded above), **not certified
-account behavior**. Read mappings have synthetic contract fixtures; no live TBO
-verification has been performed. `TBO_READS_ENABLED=false` remains the default.
-
-| Area / file                                 | Current behavior                                                                                                              | Remaining verification or implementation                                                                            |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| [Client](tbo.client.ts)                     | POST JSON + Basic; HTTPS base URL excludes embedded credentials/query/fragment; redirects rejected; four reads only           | Verify assigned endpoint routing; other catalog methods need explicit transport support                             |
-| Client errors/retry                         | Distinct empty Search, expired/unavailable PreBook and account errors; bounded transient HTTP/network/body-429 retry          | Verify account response codes and QPS; mutation retries remain prohibited                                           |
-| [Service](tbo.service.ts) Search            | Detailed city catalog per search; 100-code batches, at most three calls; response time 23; minimal Search response            | Confirm catalog completeness/refresh/QPS, zero-child arrays and omitted room filter                                 |
-| Service identity/currency                   | Numeric codes; rejects unrequested/duplicate hotels and tokens, wrong room count and profile-currency mismatch                | Verify account fixtures; no FX conversion or token substitution                                                     |
-| Service details                             | Single matching hotel. Public property reads opt into static room details and may join opaque room keys to Search rates. | Staging confirmed room metadata on 10 December 2026. Account-specific presence and coverage vary. |
-| Service PreBook                             | Limit mode; one unit with the same token; explicit refundability/policies; ordered-room identity checked on recheck           | Verify token lifecycle; refundable units without policies fail closed                                               |
-| [Schemas](dto/tbo.schemas.ts)               | Validate read prices, policies, conditions, supplements, room IDs and documented scalar/array variants                        | Confirm actual account shapes, local policy dates and one-based room indices; other operations remain unimplemented |
-| [Mapper](mappers/tbo-hotel.mapper.ts) money | Fare minus tax gives base; fee zero; extra guests informational; selling floor rounded up and enforced through markup         | Confirm tax/extra-guest inclusion, rounding, selling floor and property currencies                                  |
-| Mapper room/policy                          | Ordered room names; fixed/percentage policies with room indices and property-local dates; full normalized terms               | Verify penalty currency/basis and policy completeness; percentages are not converted to speculative fixed amounts   |
-| Mapper content                              | Plain text from encoded markup; safe HTTPS images; optional hotel content and named/numeric ratings                           | Verify catalog content; no optional room-content structure is assumed                                               |
-| Quote/booking snapshots                     | Full policy/term snapshots, private selling floor, expiry capped by source cache; fulfillment checks accepted terms and floor | Account lifecycle verification and frontend presentation/acceptance before sales                                    |
-| Supplier mutations/lookup                   | `createBooking`, `getBooking`, `cancelBooking` return configuration-required error                                            | Implement behind [HotelSupplier](../hotels/hotel-supplier.ts) with durable reference/dispatch/reconciliation rules  |
-| Payment/jobs                                | Disabled provider and unfinished refund/reconciliation/notification handlers                                                  | Supplier reads do not complete gateway, cancellation, refund or notification integration                            |
-
-See [INTEGRATION.md](INTEGRATION.md), [booking recovery](../../../../../docs/booking-flow.md)
-and the root required checks before further changes. Synthetic fixtures cover the
-read contract and rejection paths; sanitized account fixtures must still confirm
-single/multiple rooms, no availability, expired rates, profile currency, policy
-indices, changed terms, minimum selling rates and property supplements. Database
-tests exercise snapshot persistence and pre-dispatch protection on the dedicated
-test database; they do not certify supplier outcomes. Future mutation work also
-requires unknown-outcome, duplicate-delivery and delayed-lookup scenarios. Live
-calls require an explicitly authorized setup.
+| Area | Implemented | Confirm with the agency before launch |
+| ---- | ----------- | ------------------------------------- |
+| [Read client](tbo.client.ts) and [schemas](dto/tbo.schemas.ts) | HTTPS, bounded responses and retries, per-method validation | Assigned routes, QPS, account response shapes and directory completeness |
+| [Search and recheck](tbo.service.ts) | Up to 100 hotel codes per batch, verified room combinations, unchanged token and currency | Child-age encoding, profile currency, token lifetime and room identifiers |
+| [Price and policy mapping](mappers/tbo-hotel.mapper.ts) | Fare includes tax and extra guests, selling floor enforced, property charges separate | Tax inclusion, rounding, local deadlines, room indices and percentage basis |
+| [Supplier funding](tbo-hotel-settlement.ts) | Credit by default, optional existing agency virtual card, exact fare and zero card fee | Mode eligibility, Issuing access, saved-card match, billing fields and supplier settlement currency |
+| [Booking lookup](tbo-booking-lookup.ts) | Confirmation or durable reference, single-day history fallback, itinerary and settlement checks | Delayed visibility, timing after a timeout, HCN follow-up and definitive failure evidence |
+| [Booking and payment recovery](../../../../../docs/booking-flow.md) | Verified payment, durable work, single dispatch, operator-reviewed cancellation and independent customer refund | Lost replies, duplicate delivery, actual penalty, refund and notification flows in authorized staging |

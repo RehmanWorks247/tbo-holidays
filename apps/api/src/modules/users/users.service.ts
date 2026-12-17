@@ -22,7 +22,10 @@ export class UsersService {
   }
 
   async getProfile(user: AuthenticatedUser): Promise<UserResponse> {
-    const profile = await this.database.customerProfile.findUnique({ where: { userId: user.id } });
+    const profile = await this.database.customerProfile.findUnique({
+      where: { userId: user.id },
+      select: { firstName: true, lastName: true, phone: true },
+    });
     return {
       ...user,
       profile: profile
@@ -30,7 +33,6 @@ export class UsersService {
             firstName: profile.firstName,
             lastName: profile.lastName,
             ...(profile.phone ? { phone: profile.phone } : {}),
-            ...(profile.nationality ? { nationality: profile.nationality } : {}),
           }
         : null,
     };

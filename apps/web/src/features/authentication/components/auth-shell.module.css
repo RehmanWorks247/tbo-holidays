@@ -9,21 +9,23 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  width: min(100% - 48px, 1120px);
-  margin-inline: auto;
-  min-height: 92px;
+  min-height: var(--header-height);
+  padding-inline: max(var(--gutter), calc((100% - var(--content-width)) / 2));
+  background: var(--holiday-blue);
+  color: white;
+  --ring: white;
 }
 .brand {
   display: block;
-  width: 130px;
+  width: 6.5rem;
+  filter: brightness(0) invert(1);
   flex-shrink: 0;
 }
 .back {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  color: var(--text-link);
-  font-size: 0.875rem;
+  font-size: 1rem;
   font-weight: 600;
   min-height: 44px;
 }
@@ -89,6 +91,10 @@
 }
 .social {
   gap: 0.75rem;
+}
+.primary {
+  background: var(--search-button);
+  color: var(--search-button-foreground);
 }
 .primary:hover {
   background: var(--search-button-hover);
@@ -174,13 +180,9 @@
 .status > svg {
   color: var(--text-link);
 }
-@media (max-width: 600px) {
-  .navigation {
-    width: calc(100% - 32px);
-    min-height: 80px;
-  }
+@media (max-width: 960px) {
   .brand {
-    width: 112px;
+    width: 5.5rem;
   }
   .back {
     font-size: 0.8rem;

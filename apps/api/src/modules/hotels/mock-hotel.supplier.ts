@@ -215,7 +215,9 @@ export class MockHotelSupplier implements HotelSupplier {
     return (await this.findDestination(destination))?.name ?? destination;
   }
 
-  async searchHotels(input: HotelSearchRequest): Promise<SupplierSearchResult[]> {
+  async searchHotels(
+    input: Omit<HotelSearchRequest, 'nationality'>,
+  ): Promise<SupplierSearchResult[]> {
     const error = validateStay(
       input.checkIn,
       input.checkOut,

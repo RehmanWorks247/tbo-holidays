@@ -95,8 +95,7 @@ export const germanPage: PageMessages = {
       description: 'Antworten auf einige Ihrer Fragen.',
       action: 'Jetzt entdecken',
       searchQuestion: 'Wie finde ich ein Hotel?',
-      searchAnswer:
-        'Geben Sie einen Zielcode ein, wählen Sie An- und Abreise und fügen Sie Gäste hinzu. Stellen Sie im Gästebereich die Staatsangehörigkeit des Hauptgastes und oben die Währung ein. Wählen Sie dann „Suchen“.',
+      searchAnswer: 'Wählen Sie Reiseziel, Reisedaten und Gäste aus und suchen Sie nach Hotels.',
       priceQuestion: 'Wann wird mein Preis bestätigt?',
       priceAnswer:
         'Zimmerpreis und Verfügbarkeit werden vor der Buchung erneut geprüft. Sie können den aktuellen Gesamtpreis und die Stornierungsbedingungen prüfen, bevor Sie fortfahren.',
@@ -306,9 +305,6 @@ export const germanPage: PageMessages = {
     nameError: 'Geben Sie einen Namen mit 1 bis 100 Zeichen ein.',
     optionalPhone: 'Telefon (optional)',
     phoneError: 'Geben Sie eine Telefonnummer mit 5 bis 30 Zeichen ein.',
-    optionalNationality: 'Staatsangehörigkeit (optional, zweistelliger Code)',
-    nationalityPlaceholder: 'z. B. PK',
-    nationalityError: 'Geben Sie einen zweistelligen Ländercode ein.',
     saving: 'Wird gespeichert…',
     saveProfile: 'Profil speichern',
     profileSaved: 'Profil gespeichert.',

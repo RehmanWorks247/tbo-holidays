@@ -1,5 +1,6 @@
 import { type FlightSegment, ukPassengerAirports } from '@hotel/contracts';
-import { Clock3, PlaneLanding, PlaneTakeoff } from 'lucide-react';
+import { Clock3, Plane, PlaneLanding, PlaneTakeoff } from 'lucide-react';
+import { memo } from 'react';
 
 import { formatDate } from '@/lib/format-date';
 import type { SiteLocale } from '@/lib/site-preferences';
@@ -49,28 +50,61 @@ function AirportStop({
   const date = time.slice(0, 10);
   const dayOffset = (Date.parse(date) - Date.parse(day)) / 86_400_000;
   const airportName = ukAirportNames[code] || name;
+  const label = airportName?.replace(/ International Airport$/i, '');
+  const dateLabel = weekdayDate(date, locale);
   return (
     <div className={holidayStyles.stop}>
-      <time dateTime={time} title={formatDate(date, locale)}>
+      <time dateTime={time} title={dateLabel}>
         {time.slice(11, 16)}
         {dayOffset !== 0 && (
-          <sup aria-label={formatDate(date, locale)}>
-            {dayOffset > 0 ? '+' + dayOffset : dayOffset}
-          </sup>
+          <sup aria-label={dateLabel}>{dayOffset > 0 ? '+' + dayOffset : dayOffset}</sup>
         )}
       </time>
-      <span>{airportName ? airportName + ' (' + code + ')' : code}</span>
+      <span title={label !== airportName ? airportName : undefined}>
+        {label ? label + ' (' + code + ')' : code}
+      </span>
     </div>
   );
 }
 
-function HolidayLeg({
+const weekdayDateFormats = new Map<SiteLocale, Intl.DateTimeFormat>();
+
+function weekdayDate(date: string, locale: SiteLocale) {
+  let format = weekdayDateFormats.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      calendar: 'gregory',
+      timeZone: 'UTC',
+    });
+    weekdayDateFormats.set(locale, format);
+  }
+  return format.format(new Date(date));
+}
+
+export function FlightCarrier({ airline }: { airline: string }) {
+  return (
+    <strong className={holidayStyles.airline} dir="auto" data-airline={airline.toLowerCase()}>
+      {airline}
+    </strong>
+  );
+}
+
+export const HolidayLeg = memo(function HolidayLeg({
   segments,
   inbound,
   locale,
   airportNames,
+  compact = false,
+  directDuration,
 }: {
   segments: FlightSegment[];
+  compact?: boolean;
+  /** The preview supplies a duration for its direct flights with local-only times. */
+  directDuration?: string;
   inbound: boolean;
   locale: SiteLocale;
   airportNames?: ReadonlyMap<string, string>;
@@ -80,12 +114,22 @@ function HolidayLeg({
   const date = first.departure.slice(0, 10);
   const Icon = inbound ? PlaneLanding : PlaneTakeoff;
   const connections = segments.length - 1;
+  const Segments = connections || compact ? 'ol' : 'div';
+  const Segment = connections || compact ? 'li' : 'div';
   return (
     <div className={holidayStyles.leg}>
       <div className={holidayStyles.direction}>
-        <Icon size={20} aria-hidden="true" />
+        {compact ? (
+          <Icon size={20} aria-hidden="true" />
+        ) : (
+          <Plane size={17} data-inbound={inbound || undefined} aria-hidden="true" />
+        )}
         <div>
-          <strong>{formatDate(date, locale)}</strong>
+          {compact ? (
+            <strong>{formatDate(date, locale)}</strong>
+          ) : (
+            <time dateTime={date}>{weekdayDate(date, locale)}</time>
+          )}
           <span>{inbound ? 'Inbound' : 'Outbound'}</span>
           {connections > 0 && (
             <small>
@@ -94,9 +138,10 @@ function HolidayLeg({
           )}
         </div>
       </div>
-      <ol className={holidayStyles.segments}>
+      <Segments className={holidayStyles.segments}>
         {segments.map((segment, index) => {
-          const duration = flightDurationMinutes(segment.departure, segment.arrival);
+          const elapsed = flightDurationMinutes(segment.departure, segment.arrival);
+          const duration = elapsed ? formatFlightDuration(elapsed) : !connections && directDuration;
           const flightNumber =
             /^[A-Z0-9]{2,3}$/.test(segment.airline) && /^\d+[A-Z]?$/.test(segment.flightNumber)
               ? segment.airline + segment.flightNumber
@@ -108,9 +153,13 @@ function HolidayLeg({
             segment.cabinBaggage && 'Cabin baggage · ' + segment.cabinBaggage,
           ].filter(Boolean);
           return (
-            <li key={index} className={holidayStyles.segment}>
+            <Segment key={index} className={holidayStyles.segment}>
               <div className={holidayStyles.carrier}>
-                <strong>{segment.airline}</strong>
+                {compact ? (
+                  <strong>{segment.airline}</strong>
+                ) : (
+                  <FlightCarrier airline={segment.airline} />
+                )}
                 <span>{flightNumber}</span>
               </div>
               <div className={holidayStyles.timeline}>
@@ -125,13 +174,15 @@ function HolidayLeg({
                   {duration && (
                     <span>
                       <Clock3 size={13} aria-hidden="true" />
-                      {formatFlightDuration(duration)}
+                      {duration}
                     </span>
                   )}
                   <span>
                     {connections
                       ? 'Flight ' + (index + 1) + ' of ' + segments.length
-                      : 'No connections'}
+                      : compact
+                        ? 'No connections'
+                        : 'Direct'}
                   </span>
                 </div>
                 <AirportStop
@@ -144,7 +195,11 @@ function HolidayLeg({
               </div>
               {terms.length > 0 && (
                 <details className={holidayStyles.terms}>
-                  <summary>Cabin and fare details</summary>
+                  <summary
+                    aria-label={compact ? undefined : 'Cabin and fare details for ' + flightNumber}
+                  >
+                    {compact ? 'Cabin and fare details' : 'Details'}
+                  </summary>
                   <ul>
                     {terms.map((term) => (
                       <li key={term}>{term}</li>
@@ -152,13 +207,13 @@ function HolidayLeg({
                   </ul>
                 </details>
               )}
-            </li>
+            </Segment>
           );
         })}
-      </ol>
+      </Segments>
     </div>
   );
-}
+});
 
 export function FlightItinerary({
   legs,
@@ -176,6 +231,7 @@ export function FlightItinerary({
           <HolidayLeg
             segments={segments}
             inbound={index > 0}
+            compact={layout === 'holiday-summary'}
             locale={locale}
             airportNames={airportNames}
             key={index}

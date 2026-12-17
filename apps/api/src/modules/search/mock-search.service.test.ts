@@ -116,7 +116,6 @@ describe('read-only hotel preview', () => {
       previewStay: {
         checkIn: '2099-10-31',
         checkOut: '2099-11-07',
-        nationality: 'GB',
         currency: 'USD',
         rooms: [{ adults: 2, childrenAges: [] }],
       },
@@ -190,7 +189,6 @@ describe('read-only hotel preview', () => {
     expect(arrival.metadata?.previewStay).toEqual({
       checkIn: '2100-01-15',
       checkOut: '2100-01-22',
-      nationality: 'PK',
       currency: 'GBP',
       rooms: [{ adults: 3, childrenAges: [8] }],
     });

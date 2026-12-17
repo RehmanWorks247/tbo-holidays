@@ -85,12 +85,25 @@ test('apply hotel filters, sort, compare and inspect map locations', async ({ pa
   await expect(page.getByRole('table').getByRole('columnheader')).toHaveCount(3);
   await expect(page.getByRole('rowheader', { name: 'Average per traveller' })).toBeVisible();
   await page.keyboard.press('Escape');
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
+  const secondName = await page.locator('article h2 a').nth(1).innerText();
+  const secondUrl = await page.locator('article h2 a').nth(1).getAttribute('href');
   await page.getByRole('button', { name: 'View map' }).click();
-  const mapHotel = page.getByRole('combobox', { name: 'Choose a hotel on this page' });
-  const map = page.getByRole('link', { name: 'Open in OpenStreetMap' });
-  const previous = await map.getAttribute('href');
-  await mapHotel.selectOption({ index: 1 });
-  await expect(map).not.toHaveAttribute('href', previous!);
+  const map = page.getByRole('dialog');
+  const pin = map
+    .getByRole('region', { name: 'Interactive hotel map' })
+    .getByRole('button')
+    .first();
+  await pin.click();
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await expect(map.getByRole('link', { name: /View deal at/ })).toContainText(' pp');
+  await map
+    .getByRole('combobox', { name: 'Choose a hotel on the map' })
+    .selectOption({ label: secondName });
+  await expect(map.getByRole('link', { name: 'View deal at ' + secondName })).toHaveAttribute(
+    'href',
+    secondUrl!,
+  );
   await page.keyboard.press('Escape');
   await page.locator('article h2 a').first().click();
   await expect(page).toHaveURL(/\/hotels\/[^?]+\?/);
@@ -110,11 +123,17 @@ test('explore a sample room and reach the payment boundary', async ({ page }) =>
   await page.getByRole('button', { name: 'Continue to passengers' }).click();
   await page.getByRole('button', { name: 'Continue to payment' }).click();
   await expect(page.getByRole('heading', { name: 'Passenger details' })).toBeVisible();
-  await page.getByLabel('First name').fill('Sample');
-  await page.getByLabel('Last name').fill('Traveller');
+  const firstNames = page.getByLabel('First name', { exact: true });
+  for (let i = 0; i < (await firstNames.count()); i++) {
+    await firstNames.nth(i).fill('Sample');
+    await page.getByLabel('Surname', { exact: true }).nth(i).fill('Traveller');
+  }
+  await page.getByLabel('Contact number').fill('+447700900123');
   await page.getByLabel('Email address').fill('sample@example.invalid');
   await page.getByRole('button', { name: 'Continue to payment' }).click();
-  await expect(page.getByRole('heading', { name: 'Payment', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Choose a payment method', exact: true }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: /^Pay £/ })).toBeDisabled();
   await expect(page.getByText(/no payment is taken/i)).toBeVisible();
 });

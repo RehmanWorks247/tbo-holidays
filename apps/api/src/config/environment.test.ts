@@ -208,7 +208,68 @@ describe('environment validation', () => {
     });
     expect(config.JOBS_ENABLED).toBe(false);
     expect(config.TBO_READS_ENABLED).toBe(false);
+    expect(config.TBO_HOTEL_PAYMENT_MODE).toBe('Limit');
   });
+  it.each(['NewCard', 'SavedCard'])(
+    'requires an independent, environment-matched Issuing credential for %s',
+    (mode) => {
+      const staging = {
+        ...infrastructure,
+        TBO_BASE_URL: 'https://api.tbotechnology.in/HotelAPI',
+        TBO_SUPPLIER_ENVIRONMENT: 'staging',
+        TBO_USERNAME: 'test-agent',
+        TBO_PASSWORD: 'fixture',
+        TBO_READS_ENABLED: 'true',
+        TBO_HOTEL_PAYMENT_MODE: mode,
+        TBO_SAVED_CARD_VERIFIED: mode === 'SavedCard' ? 'true' : 'false',
+        TBO_ISSUING_CARD_ID: 'ic_fixture',
+        TBO_ISSUING_SECRET_KEY: 'rk_test_issuer',
+        STRIPE_SECRET_KEY: 'rk_test_checkout',
+      };
+      if (mode === 'SavedCard')
+        expect(() => validateEnvironment({ ...staging, TBO_SAVED_CARD_VERIFIED: 'false' })).toThrow(
+          'TBO_SAVED_CARD_VERIFIED',
+        );
+      expect(validateEnvironment(staging)).toMatchObject({
+        TBO_HOTEL_PAYMENT_MODE: mode,
+        TBO_BOOKINGS_ENABLED: false,
+      });
+      for (const changes of [
+        { TBO_HOTEL_PAYMENT_MODE: 'Card' },
+        { TBO_READS_ENABLED: 'false' },
+        { TBO_SUPPLIER_ENVIRONMENT: '' },
+      ])
+        expect(() => validateEnvironment({ ...staging, ...changes })).toThrow(
+          'TBO_HOTEL_PAYMENT_MODE',
+        );
+      for (const cardId of ['', 'pm_checkout', 'ic_fixture?expand[]=number'])
+        expect(() => validateEnvironment({ ...staging, TBO_ISSUING_CARD_ID: cardId })).toThrow(
+          'TBO_ISSUING_CARD_ID',
+        );
+      for (const key of ['', 'sk_test_issuer', 'rk_live_issuer', staging.STRIPE_SECRET_KEY]) {
+        const check = () => validateEnvironment({ ...staging, TBO_ISSUING_SECRET_KEY: key });
+        expect(check).toThrow('TBO_ISSUING_SECRET_KEY');
+        if (key) expect(check).not.toThrow(key);
+      }
+      const production = {
+        ...staging,
+        TBO_SUPPLIER_ENVIRONMENT: 'production',
+        TBO_BASE_URL: 'https://supplier.example.test/HotelAPI',
+        TBO_BOOKINGS_ENABLED: 'true',
+        JOBS_ENABLED: 'true',
+        PAYMENT_PROVIDER: 'stripe',
+        STRIPE_SECRET_KEY: 'rk_live_checkout',
+        STRIPE_WEBHOOK_SECRET: 'fixture',
+      };
+      expect(() => validateEnvironment(production)).toThrow('TBO_ISSUING_SECRET_KEY');
+      const live = { ...production, TBO_ISSUING_SECRET_KEY: 'rk_live_issuer' };
+      expect(validateEnvironment(live).TBO_HOTEL_PAYMENT_MODE).toBe(mode);
+      for (const path of ['TBOHolidays_HotelAPI/', 'HotelAPI'])
+        expect(() =>
+          validateEnvironment({ ...live, TBO_BASE_URL: 'https://api.tbotechnology.in/' + path }),
+        ).toThrow('TBO_BASE_URL');
+    },
+  );
   it('pairs hosted payment mode with the selected supplier environment', () => {
     const checkout = {
       ...infrastructure,
@@ -340,6 +401,15 @@ describe('environment validation', () => {
         EMAIL_FROM: 'receipts@example.test',
       }),
     ).toThrow('RESEND_WEBHOOK_SECRET');
+    expect(() =>
+      validateEnvironment({
+        ...production,
+        EMAIL_PROVIDER: 'resend',
+        RESEND_API_KEY: 'example',
+        EMAIL_FROM: 'onboarding@resend.dev',
+        RESEND_WEBHOOK_SECRET: 'whsec_fixture',
+      }),
+    ).toThrow('EMAIL_FROM');
   });
   it('rejects an enabled catalogue sync with disabled supplier reads', () => {
     expect(() =>

@@ -10,20 +10,31 @@ import {
   type Hotel,
   type HotelRate,
   hotelSearchRequestSchema,
+  mockHotelSearchRequestSchema,
 } from '@hotel/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { BedDouble, CalendarDays, ChevronRight, Pencil, Plane, Users } from 'lucide-react';
 import Link from 'next/link';
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
 import { RequestError } from '@/components/shared/request-error';
 import { Skeleton } from '@/components/ui/skeleton';
+import { shoppingPreview } from '@/config/env';
 import { BookingTerms } from '@/features/checkout/components/booking-terms';
 import { useExpiredHotelQuote } from '@/features/checkout/utils/hotel-checkout-state';
+import { flightErrorMessage } from '@/features/flights/flight-error';
 import { FlightItinerary } from '@/features/flights/flight-itinerary';
+import {
+  HotelUnavailable,
+  isHotelMissing,
+} from '@/features/hotel-details/components/hotel-unavailable';
 import { boardLabel } from '@/features/hotel-details/utils/board-label';
+import { lowestRoomRate } from '@/features/hotel-details/utils/detail-search';
+import { LivePriceCheck } from '@/features/hotel-search/components/live-price-check';
+import { useLeadGuest } from '@/features/hotel-search/queries/lead-guest';
+import { useRememberHotel } from '@/features/hotel-search/queries/recent-hotels';
 import { useHotelSearch } from '@/features/hotel-search/queries/use-hotel-search';
-import { serializeHotelSearch } from '@/features/hotel-search/utils/search-params';
+import { serializeHotelLink } from '@/features/hotel-search/utils/search-params';
 import { formatDate } from '@/lib/format-date';
 import { formatMoney } from '@/lib/format-money';
 import { updateShoppingUrl, useShoppingParams } from '@/lib/use-shopping-params';
@@ -34,9 +45,10 @@ import { hotelsApi } from '@/services/api/hotels.api';
 import styles from './holiday-deal.module.css';
 import { HolidayDealNavigation } from './holiday-deal-navigation';
 import { HolidayEstimate } from './holiday-estimate';
+import { HolidayFlightLengths } from './holiday-flight-lengths';
 import { HolidayFlightList } from './holiday-flight-list';
 import { HolidayHotelCard } from './holiday-hotel-card';
-import { HolidayRateCalendar, lowestRoomRate } from './holiday-rate-calendar';
+import { HolidayRateCalendar } from './holiday-rate-calendar';
 import {
   holidayDealResultsParams,
   type HolidaySearchDraft,
@@ -56,7 +68,7 @@ const dealKeys = [
   'dealArrival',
   'dealOffer',
   'dealRoom',
-  'dealNationality',
+  'dealBags',
   'dealReturn',
   'dealBoard',
   'dealCurrency',
@@ -74,10 +86,18 @@ export function HolidayDeal({ hotelId, today }: { hotelId: string; today: string
     retry: false,
     enabled: !invalid,
   });
+  if (!invalid && details.error)
+    return (
+      <HotelUnavailable
+        product="holidays"
+        missing={isHotelMissing(details.error)}
+        onRetry={() => void details.refetch()}
+      />
+    );
   return (
     <div className={styles.page} data-hotel-results lang="en">
       <div className={styles.inner}>
-        {(invalid || !details.data || details.error) && (
+        {(invalid || !details.data) && (
           <HolidayDealNavigation
             resultsHref={'/holidays?' + resultsQuery}
             hotelHref={'/hotels/' + encodeURIComponent(hotelId)}
@@ -85,13 +105,6 @@ export function HolidayDeal({ hotelId, today }: { hotelId: string; today: string
         )}
         {invalid ? (
           <p role="alert">Check the dates and rooms in your holiday search.</p>
-        ) : details.error ? (
-          <>
-            <RequestError error={details.error} />
-            <button className={styles.textButton} onClick={() => void details.refetch()}>
-              Try again
-            </button>
-          </>
         ) : details.data ? (
           <DealOptions
             hotel={details.data}
@@ -105,6 +118,27 @@ export function HolidayDeal({ hotelId, today }: { hotelId: string; today: string
       </div>
     </div>
   );
+}
+
+function returnFlightStatus(
+  arrival: ReturnType<typeof useHolidayArrival>,
+  flights: ReturnType<typeof useHolidayFlightOffers>,
+  chosenFlight: string | null,
+) {
+  if (flights.expired) return 'Refresh the flight search to see current fares.';
+  if (flights.searching || (!arrival.code && arrival.loading)) return 'Checking return flights…';
+  if (!arrival.code) {
+    return arrival.error
+      ? 'We couldn’t load the airport directory.'
+      : 'We couldn’t match this hotel to a nearby airport. Ask our travel team about flights.';
+  }
+  if (flights.error) {
+    if (!flights.failures.length) return flights.error.message; // Local itinerary validation
+    return (
+      flightErrorMessage(flights.error) ?? 'We couldn’t check return flights. Please try again.'
+    );
+  }
+  return chosenFlight ? 'Choose a current flight option.' : 'No return fares found for this stay.';
 }
 
 function enquiryFlightTime(departure?: string): HolidayPlan['outboundTime'] {
@@ -176,11 +210,14 @@ function DealOptions({
 }) {
   const params = useShoppingParams();
   const { locale, currency, hotelRateCurrency, acceptHotelRateCurrency } = useSitePreferences();
+  const [perPerson, setPerPerson] = useState(true);
   const path = '/holidays/' + encodeURIComponent(hotel.id);
   function update(changes: Partial<Record<DealKey, string>>) {
     const next = new URLSearchParams(window.location.search);
     next.delete('dealArrival');
     next.delete('flightArrival');
+    next.delete('dealNationality');
+    next.delete('nationality');
     for (const key of dealKeys) {
       const value = changes[key];
       if (value) next.set(key, value);
@@ -207,6 +244,16 @@ function DealOptions({
   const origin = params.get('dealOrigin') ?? (fromFlightSearch ? params.get('flightOrigin') : null);
   const arrival = useHolidayArrival(hotel);
   const dealCurrency = currencySchema.safeParse(params.get('dealCurrency')).data;
+  useRememberHotel(hotel, {
+    destination: draft.destination || hotel.city || hotel.id,
+    checkIn: day,
+    nights: draft.nights,
+    rooms: draft.rooms,
+    airport: draft.airport,
+    additionalAirports: draft.additionalAirports,
+    flexibility: draft.flexibility,
+    currency: dealCurrency ?? hotelRateCurrency ?? currency,
+  });
   const flights = useHolidayFlightOffers(draft, arrival.code, day, returnDate, dealCurrency);
   const chosenFlight = params.get('dealOffer');
   const fromOrigin = flights.offers.filter((choice) => choice.segments[0]?.[0]?.origin === origin);
@@ -222,21 +269,24 @@ function DealOptions({
       }) ?? choices[0]);
   const checkIn = offer?.segments[0]?.at(-1)?.arrival.slice(0, 10) ?? day;
   const end = addNights(checkIn, draft.nights);
-  const nationality =
-    hotelSearchRequestSchema.shape.nationality.safeParse(
-      params.get('dealNationality') ?? params.get('nationality'),
-    ).data ?? '';
+  const isMock = hotel.source === 'mock';
+  const { country } = useLeadGuest();
+  const nationality = country ?? '';
   const search = {
     destination: draft.destination || hotel.city || hotel.id,
     hotelId: hotel.id,
     checkIn,
     checkOut: end,
     rooms: draft.rooms,
-    nationality,
+    nationality: isMock ? undefined : nationality,
     currency: hotelRateCurrency ?? dealCurrency ?? currency,
   };
   const validated = hotelSearchRequestSchema.safeParse(search);
-  const rates = useHotelSearch(validated.success ? validated.data : null);
+  const rates = useHotelSearch(
+    isMock
+      ? (mockHotelSearchRequestSchema.safeParse(search).data ?? null)
+      : (validated.data ?? null),
+  );
   const hotelResult = rates.data?.hotels.find((result) => result.hotel.id === hotel.id);
   const allRates = rates.error ? [] : (hotelResult?.rates ?? []);
   const board = params.get('dealBoard') ?? '';
@@ -259,8 +309,13 @@ function DealOptions({
   const room = requestedRateId ? (expiredRoom ? undefined : requestedRoom) : defaultRoom;
   const availableCurrency =
     rates.error instanceof ApiError ? rates.error.availableCurrency : undefined;
+  function selectLeadGuest(code: string) {
+    if (code !== nationality) update({ dealRoom: '' });
+  }
   function selectionHref(choice: HolidayFlightOffer, reviewedRateId?: string) {
     const next = new URLSearchParams(params);
+    next.delete('dealNationality');
+    next.delete('nationality');
     if (choice.segments[0]?.at(-1)?.arrival.slice(0, 10) !== checkIn) next.delete('dealRoom');
     else if (reviewedRateId) next.set('dealRoom', reviewedRateId);
     return holidayFlightDealHref(hotel.id, next.toString(), day, choice);
@@ -290,7 +345,7 @@ function DealOptions({
     );
   }
   const packageReviewHref = offer && reviewHref(offer);
-  const hotelParams = new URLSearchParams(serializeHotelSearch(search));
+  const hotelParams = new URLSearchParams(serializeHotelLink(search));
   hotelParams.set('fromHolidays', offer ? selectionHref(offer).split('?')[1]! : params.toString());
   hotelParams.set('fromHolidayDeal', hotel.id);
   const hotelHref = '/hotels/' + encodeURIComponent(hotel.id) + '?' + hotelParams;
@@ -359,6 +414,8 @@ function DealOptions({
           nights={draft.nights}
           today={today}
           selectedRate={bestRoom}
+          showPerPerson={perPerson}
+          onPriceBasisChange={setPerPerson}
           checkIn={checkIn}
           suggested={!explicitDay}
           board={board}
@@ -369,33 +426,7 @@ function DealOptions({
               update({ dealDate: date, dealOffer: '', dealRoom: '', dealReturn: '' });
           }}
         >
-          <form
-            key={nationality}
-            className={styles.nationality}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const next = String(
-                new FormData(event.currentTarget).get('nationality'),
-              ).toUpperCase();
-              update({ dealRoom: '', dealNationality: next });
-              if (nationality === next && validated.success) void rates.refetch();
-            }}
-          >
-            <label>
-              Lead guest nationality
-              <input
-                name="nationality"
-                id="holiday-nationality"
-                aria-label="Lead guest nationality (2-letter code)"
-                required
-                pattern="[A-Za-z]{2}"
-                maxLength={2}
-                defaultValue={nationality}
-                placeholder="e.g. GB"
-              />
-            </label>
-            <button>Check room rates</button>
-          </form>
+          {!isMock && <LivePriceCheck current={nationality} onConfirm={selectLeadGuest} />}
         </HolidayRateCalendar>
         <aside className={styles.summary} aria-label="Your holiday">
           <h2 id="holiday-summary-heading" tabIndex={-1}>
@@ -425,7 +456,7 @@ function DealOptions({
               </p>
               {rates.error ? (
                 <>
-                  <RequestError error={rates.error} />
+                  <RequestError context="hotel-search" error={rates.error} />
                   {availableCurrency && availableCurrency !== search.currency ? (
                     <button
                       className={styles.textButton}
@@ -495,13 +526,11 @@ function DealOptions({
                 </>
               ) : (
                 <p role="status">
-                  {!nationality
-                    ? 'Enter the lead guest’s nationality to check room rates.'
-                    : rates.isFetching
-                      ? 'Checking room rates…'
-                      : board
-                        ? 'No rooms on this board basis. Change the board to check other rooms.'
-                        : 'No room rates for this stay.'}
+                  {(!isMock && !nationality) || rates.isFetching
+                    ? 'Checking room rates…'
+                    : board
+                      ? 'No rooms on this board basis. Change the board to check other rooms.'
+                      : 'No room rates for this stay.'}
                 </p>
               )}
             </div>
@@ -509,6 +538,14 @@ function DealOptions({
               <h4>
                 <Plane size={17} aria-hidden="true" /> Return flights
               </h4>
+              {!offer && arrival.code && flights.origins.length > 0 && (
+                <p className={styles.fact}>
+                  {flights.origins.length > 3
+                    ? flights.origins.length + ' departure airports'
+                    : flights.origins.join(', ')}{' '}
+                  → {arrival.code} · {formatDate(day, locale)} – {formatDate(returnDate, locale)}
+                </p>
+              )}
               {offer ? (
                 <FlightItinerary
                   legs={offer.segments}
@@ -517,17 +554,16 @@ function DealOptions({
                   layout="holiday-summary"
                 />
               ) : (
-                <p>
-                  {flights.expired
-                    ? 'Refresh the flight search to see current fares.'
-                    : flights.searching || (!arrival.code && arrival.loading)
-                      ? 'Checking return flights…'
-                      : flights.error || !arrival.code
-                        ? 'Return flights are currently unavailable for this stay.'
-                        : chosenFlight
-                          ? 'Choose a current flight option.'
-                          : 'No return fares found for this stay.'}
-                </p>
+                <p role="status">{returnFlightStatus(arrival, flights, chosenFlight)}</p>
+              )}
+              {arrival.error && !arrival.code && (
+                <button
+                  type="button"
+                  className={styles.textButton}
+                  onClick={() => void arrival.retry()}
+                >
+                  Retry airport lookup
+                </button>
               )}
               {flights.offers.length === 0 &&
                 flights.availableCurrency &&
@@ -550,6 +586,11 @@ function DealOptions({
                   onClick={flights.refresh}
                 >
                   Refresh expired fares
+                </button>
+              )}
+              {!flights.offers.length && !flights.searching && !!flights.failures.length && (
+                <button type="button" className={styles.textButton} onClick={flights.refresh}>
+                  Retry flight search
                 </button>
               )}
               {flights.offers.length > 0 && (
@@ -617,13 +658,9 @@ function DealOptions({
               <Link className={styles.continue} href={hotelHref}>
                 Continue with hotel only <ChevronRight size={17} />
               </Link>
-            ) : !room && (bestRoom || !nationality) ? (
-              <a
-                href={bestRoom ? '#holiday-room-picker' : '#holiday-nationality'}
-                className={styles.continue}
-              >
-                {bestRoom ? 'Choose a room to continue' : 'Check room rates'}{' '}
-                <ChevronRight size={17} />
+            ) : !room && bestRoom ? (
+              <a href="#holiday-room-picker" className={styles.continue}>
+                Choose a room to continue <ChevronRight size={17} />
               </a>
             ) : null}
             {room && offer && room.price.currency !== offer.price.currency && (
@@ -662,13 +699,14 @@ function DealOptions({
             )}
             {enquiry.href && (!offer || matchingDates) && (
               <Link className={styles.textButton} href={enquiry.href}>
-                Review a flight + hotel enquiry
+                {shoppingPreview ? 'Review your itinerary' : 'Review a flight + hotel enquiry'}
               </Link>
             )}
             {enquiry.error && <p role="status">{enquiry.error}</p>}
             <small>
-              Hotel and flight checkouts are separate. Review both prices together to request a
-              package.
+              {shoppingPreview
+                ? 'You can compare test prices and share an itinerary. Bookings are disabled in this preview.'
+                : 'Hotel and flight checkouts are separate. Review both prices together to request a package.'}
             </small>
           </div>
         </aside>
@@ -690,6 +728,9 @@ function DealOptions({
             onCurrencyChange={
               dealCurrency ? (next) => update({ dealCurrency: next, dealOffer: '' }) : undefined
             }
+            showPerPerson={perPerson}
+            groupBags={params.get('dealBags') === 'all'}
+            onGroupBagsChange={(checked) => update({ dealBags: checked ? 'all' : '' })}
             selected={offer}
             airportNames={arrival.airportNames}
             continueHref={(choice) => reviewHref(choice) ?? fareHref(choice)}
@@ -698,27 +739,23 @@ function DealOptions({
               document.getElementById('holiday-summary-heading')?.focus();
             }}
             lengths={
-              <div className={styles.lengths} role="group" aria-label="Compare lengths of stay">
-                {[...new Set([3, 5, 6, 7, 8, 10, 14, original.nights, draft.nights])]
-                  .sort((a, b) => a - b)
-                  .map((nights) => (
-                    <button
-                      key={nights}
-                      aria-pressed={nights === draft.nights}
-                      onClick={() => {
-                        if (nights !== draft.nights)
-                          update({
-                            dealNights: String(nights),
-                            dealOffer: '',
-                            dealRoom: '',
-                            dealReturn: '',
-                          });
-                      }}
-                    >
-                      {nights} {nights === 1 ? 'night' : 'nights'}
-                    </button>
-                  ))}
-              </div>
+              <HolidayFlightLengths
+                nights={draft.nights}
+                rooms={draft.rooms}
+                selected={offer}
+                locale={locale}
+                perPerson={perPerson && offer?.averagePerTraveller !== undefined}
+                ready={!!room && !!matchingDates && !flights.searching && !flights.failures.length}
+                onChange={(nights, airport, inbound) =>
+                  update({
+                    dealNights: String(nights),
+                    dealOrigin: airport ?? '',
+                    dealOffer: '',
+                    dealRoom: '',
+                    dealReturn: inbound ?? '',
+                  })
+                }
+              />
             }
           />
         </section>

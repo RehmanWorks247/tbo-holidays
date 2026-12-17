@@ -2,6 +2,13 @@ purpose:
   stands_in_for: Stripe Checkout and refund HTTP APIs, synthetic local data only.
   unblocks: Adapter request serialization, lookup, and refund verification without real payments.
 assumptions:
+  - id: hotel-card-and-billing-address
+    status: supported
+    claim: The hotel adapter requests card payments and full billing addresses on Stripe Checkout.
+    reason: A local HTTP test inspected the Stripe SDK request for the accepted total, a single card method and required billing address collection, including when PayPal and Klarna were also configured.
+    verification: On 2026-12-11 the adapter and payment service tests passed. The Stripe simulation returned HTTP 200 for creation, lookup and refund. The dedicated database provider suite also exercised hotel fulfilment after a verified Stripe payment and rejected a new direct PayPal hotel checkout.
+    source: apps/api/src/modules/payments/providers/stripe-payment.provider.test.ts and apps/api/test/supplier-checkout.integration.test.ts
+    updated_at: '2026-12-11'
   - id: checkout-and-refund-wire-contract
     status: supported
     claim: The adapter sends server amounts and stable metadata and reads the corresponding session and refund from the local stand-in.

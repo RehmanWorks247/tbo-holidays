@@ -51,6 +51,14 @@ Names are normalized for capitalization/accents. Hotel details may enrich conten
 through the existing separately gated detail path. A five-minute suggestions
 cache and the static content TTL are independent from rates.
 
+The web app resolves a default country for hotel pricing from the visitor’s
+location. A traveller can correct it in the current identity’s query scope.
+Currency and site language controls have no effect on the rate country.
+The browser omits it from shopping links and supplies it to availability and
+map price requests. The API retains the original market for rate rechecks and
+returns it as `rateCountry` on owned quotes so room comparisons survive sign-in.
+[Country detection and hotel previews](live-hotel-search.md#hotel-rate-country-and-photos)
+
 Dated availability is always stay-specific: destination/hotel, dates, nationality,
 room occupancy and currency. Search batches supplier codes with bounded concurrency
 and a shared deadline, then prices/filters/sorts/paginates the complete result.
@@ -118,12 +126,18 @@ penalty, customer acceptance and supplier-confirmed outcome before local finalit
 
 ## Payments, installments and messages
 
-`PaymentProvider` selects the disabled adapter, direct PayPal Business checkout for individual hotels and flights, or Stripe-hosted checkout. No card
-numbers enter application forms. Cards, Klarna and PayPal are merchant-configured
-options; final country/customer/currency/amount eligibility is determined by the
-provider. Klarna is provider-funded financing, not an internal loan schedule. The
-booking workflow requires verified full merchant payment before fulfillment.
-The application does not collect installment repayments or invent repayment data.
+Hotel checkout uses the Stripe adapter with card payments and a required billing
+address on the hosted page. The API charges the accepted total in one payment.
+The direct PayPal adapter supports flight checkout and the original merchant’s
+existing PayPal payments. Other products may offer additional Stripe-configured
+methods subject to eligibility. All fulfilment requires verified full payment.
+
+The hotel quote stores the selected agency funding mode, account and source
+fingerprints, net amount and currency as private supplier metadata. Agency
+credit is the default. For either agency card mode the TBO adapter alone reads
+an existing Stripe Issuing virtual card. Only the worker holding the booking
+dispatch claim requests the sensitive fields. Customer checkout and supplier
+settlement have separate credentials and data. See [hotel funding and recovery](payment-api.md#hotel-checkout-and-agency-settlement).
 
 Webhook signatures are verified against original bytes before durable writes.
 Amount, currency, provider identity and the original reservation must match.
@@ -137,8 +151,7 @@ and completed-refund messages through durable delivery records and the outbox.
 Exact payloads and stable keys are retained for safe retry within the provider's
 retention window. Older ambiguous sends require operator review. Signed Svix
 webhooks update delivery/bounce/complaint status without treating send acceptance
-as delivery. The verified sender, domain authentication and sandbox behavior must
-be checked before enabling email.
+as delivery. The [Resend setup guide](booking-flow.md#resend-setup-and-email-preferences) covers the development simulator and live domain checks. EmailPreferences records verified-address opt-ins and an opaque unsubscribe token. EmailDeal holds the original campaign copy and expiry. Scheduled outbox rows and a bounded checkout scan reuse the same delivery worker. No browser total, passenger form entry or raw supplier identifier drives promotional emails.
 
 ## Google location search and discoverability
 
@@ -188,7 +201,21 @@ read-only, isolated from real transactional records and rejected in production.
 
 ## TBO Air
 
-`modules/flights` owns expiring search selections, account-owned fare quotes and the flight booking lifecycle. `modules/tbo` owns agency authentication, supplier DTOs, ancillary mappings and the airline-specific Book, Ticket and lookup sequence. Flight orders reuse checked pricing, hosted payment, refunds, the outbox and transactional email. Database constraints bind each payment, refund and delivery to exactly one hotel booking, flight booking or verified TBO package. The storefront and planner use the public flight contracts. [Staging setup and verification](tbo-air-staging.md)
+`modules/flights` owns expiring search selections, account-owned fare quotes and the flight booking lifecycle. `modules/tbo` owns agency authentication, supplier DTOs, ancillary mappings and the airline-specific Book, Ticket and lookup sequence. Flight orders reuse checked pricing, hosted payment, refunds, the outbox and transactional email. Database constraints bind each payment and refund to exactly one hotel booking, flight booking or verified TBO package. Each email delivery has one owner, which can also be an account for lifecycle notifications. The storefront and planner use the public flight contracts. [Staging setup and verification](tbo-air-staging.md)
+
+For `POST /flights/search`, an optional `searchSessionId` UUID lets the browser
+resume one interrupted search. The API coalesces matching in-flight searches
+and keeps successful public results for at most 30 seconds, bounded by offer
+expiry (64 responses per process, up to 256 KiB each). The key includes the
+session, caller IP, criteria, supplier configuration and markup. A manual
+refresh starts a new search. Private offer references stay in Redis and the
+fare review checks their validity again.
+
+Calendar dates for a single property share a separate 30-second in-process
+catalogue lookup, scoped by supplier, environment, destination and hotel.
+The cache holds up to 64 successful matches of at most 64 KiB each. It stores
+static property information only. Stay-specific rates, availability and
+supplier references retain the usual search and review lifecycle.
 
 ## Flight and hotel enquiries
 

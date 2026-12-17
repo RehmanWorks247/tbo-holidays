@@ -35,6 +35,8 @@ export const tboConfirmedStaySchema = z.object({
   Rooms: z
     .array(
       z.object({
+        // An omitted status is valid in older responses. Never voucher a cancelled or ambiguous unit.
+        Status: z.enum(['Not Cancelled', 'Confirmed']).optional(),
         Name: z.array(z.string().trim().min(1)),
         TotalFare: tboDecimalSchema,
         Currency: z.string().regex(/^[A-Z]{3}$/),

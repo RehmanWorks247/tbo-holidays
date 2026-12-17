@@ -38,6 +38,11 @@ export interface PaymentLookup {
 }
 
 export interface RefundInput {
+  originalBooking?: {
+    paymentId: string;
+    bookingId: string;
+    grossAmount: number;
+  };
   originalPackage?: {
     paymentId: string;
     offerId: string;

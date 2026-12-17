@@ -1,0 +1,240 @@
+.section {
+  width: var(--page-width);
+  margin: 2.5rem auto;
+}
+.heading,
+.details strong {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}
+.heading h2 {
+  font: 800 clamp(1.45rem, 2.4vw, 2rem)/1.2 var(--font-editorial);
+  letter-spacing: -0.025em;
+}
+.heading button {
+  color: var(--text-link);
+  font-weight: 700;
+  min-height: 44px;
+  white-space: nowrap;
+  text-decoration: underline;
+}
+.row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 3rem) / 4);
+  gap: 1rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: 0.9rem 0.25rem 1rem;
+  margin-inline: -0.25rem;
+}
+.card {
+  position: relative;
+  scroll-snap-align: start;
+  border: 1px solid var(--input);
+  border-radius: 1rem;
+  box-shadow: 0 2px 6px #09274a13;
+  background: var(--card);
+}
+.card a {
+  display: flex;
+  border-radius: inherit;
+  height: 100%;
+  flex-direction: column;
+}
+.card:hover h3 {
+  color: var(--text-link);
+  text-decoration: underline;
+}
+.card button {
+  position: absolute;
+  inset-block-start: 0.65rem;
+  inset-inline-end: 0.65rem;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  box-shadow: 0 1px 6px #09274a4d;
+  background: var(--card);
+  border-radius: 50%;
+  color: var(--text-link);
+}
+.photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: #e6f3ff;
+  color: var(--text-link);
+  aspect-ratio: 1.6;
+  border-radius: 1rem 1rem 0 0;
+  overflow: hidden;
+}
+.photo img {
+  object-fit: cover;
+}
+.photo span {
+  position: absolute;
+  inset-block-end: 0.75rem;
+  inset-inline-start: 0.75rem;
+  background: #073b78;
+  color: white;
+  padding: 0.3rem 0.6rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  border-radius: 0.4rem;
+}
+.details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 1rem;
+  gap: 0.3rem;
+}
+.details h3 {
+  font: 750 1.15rem/1.25 var(--font-editorial);
+  overflow-wrap: anywhere;
+}
+.details p {
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+.stars {
+  display: flex;
+  gap: 0.12rem;
+  color: #eb9700;
+}
+.details strong {
+  margin-top: auto;
+  padding-top: 0.8rem;
+  width: 100%;
+  font-size: 0.94rem;
+  color: var(--text-link);
+}
+.section:dir(rtl) strong svg {
+  transform: scaleX(-1);
+}
+@media (max-width: 1000px) {
+  .row {
+    grid-auto-columns: calc((100% - 2rem) / 3);
+  }
+}
+@media (max-width: 760px) {
+  .row {
+    grid-auto-columns: min(78vw, 19rem);
+  }
+}
+.card:has(.flights) {
+  display: flex;
+  flex-direction: column;
+}
+.card a.flights,
+.browse {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-direction: row;
+  font-weight: 650;
+  color: var(--text-link);
+  white-space: nowrap;
+}
+.card a.flights {
+  height: auto;
+  padding: 0.85rem 1rem;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  font-size: 0.96rem;
+}
+.card a.flights:hover,
+.browse:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.card button[aria-pressed='true'] {
+  color: var(--saved);
+}
+.compare {
+  display: flex;
+  gap: 0.9rem;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin: 0.7rem 0 0.3rem;
+}
+.compare label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.compare input,
+.compare select,
+.compare button {
+  min-height: 2.85rem;
+  padding: 0.55rem 0.85rem;
+  font-size: 1rem;
+  background: var(--card);
+  border: 1px solid var(--input);
+  border-radius: 0.55rem;
+  font-weight: 500;
+  min-width: 0;
+}
+.compare button {
+  background: #007344;
+  color: white;
+  font-weight: 700;
+  border-color: #007344;
+}
+.compare button:disabled {
+  color: var(--text-secondary);
+  background: var(--muted);
+  border-color: var(--border);
+}
+.compare p {
+  align-self: flex-end;
+  padding-block: 0.65rem;
+  color: var(--text-secondary);
+}
+.pricing {
+  margin-top: 0.55rem;
+  font-size: 0.95rem;
+}
+.pricing b {
+  font-size: 1.35rem;
+  color: var(--foreground);
+}
+.pricing small {
+  display: block;
+  font-size: 0.88rem;
+}
+@media (max-width: 650px) {
+  .compare {
+    display: grid;
+    grid-template-columns: 1fr 0.85fr;
+    gap: 0.5rem;
+  }
+  .compare button,
+  .compare p {
+    grid-column: 1/-1;
+  }
+  .compare p {
+    padding: 0;
+    font-size: 0.87rem;
+  }
+  .compare label {
+    min-width: 0;
+  }
+  .compare input,
+  .compare select {
+    width: 100%;
+    padding-inline: 0.45rem;
+  }
+  .heading {
+    flex-wrap: wrap;
+  }
+}

@@ -13,6 +13,7 @@ import type { FlightBooking, FlightQuote } from '@prisma/client';
 import { DomainError } from '../../common/errors/domain-error';
 import type { Environment } from '../../config/environment';
 import { DatabaseService } from '../../database/database.service';
+import { scheduleReminder } from '../notifications/email-schedule';
 import { PricingService } from '../pricing/pricing.service';
 import { verifiedTickets } from './flight-documents';
 import { flightLookupInput } from './flight-lookup';
@@ -291,7 +292,7 @@ export class FlightFulfillmentService {
         await tx.outboxEvent.create({
           data: { kind: 'FLIGHT_FULFILLMENT', aggregateId: id, dedupeKey: 'flight-ticket:' + id },
         });
-      else
+      else {
         await tx.outboxEvent.create({
           data: {
             kind: 'FLIGHT_TICKET_EMAIL',
@@ -299,6 +300,9 @@ export class FlightFulfillmentService {
             dedupeKey: 'flight-ticket-email:' + id,
           },
         });
+        const departure = flightSearchRequestSchema.parse(order.quote.criteria).departureDate;
+        await scheduleReminder(tx, 'FLIGHT_REMINDER_EMAIL', id, new Date(departure));
+      }
     });
   }
 }

@@ -13,6 +13,12 @@ export const emailPayloadSchema = z
     subject: z.string().min(1),
     html: z.string().min(1),
     text: z.string().min(1),
+    headers: z
+      .strictObject({
+        'List-Unsubscribe': z.string().regex(/^<https:\/\/[^<>\s]+>$/),
+        'List-Unsubscribe-Post': z.literal('List-Unsubscribe=One-Click'),
+      })
+      .optional(),
   })
   .strict();
 export type EmailPayload = z.infer<typeof emailPayloadSchema>;
@@ -39,8 +45,49 @@ export class ResendEmailProvider {
       );
   }
 
+  get simulated() {
+    return (
+      this.config.get('EMAIL_FROM', { infer: true })?.toLowerCase() === 'onboarding@resend.dev'
+    );
+  }
+
+  // The temporary sender exercises the provider without forwarding travel data, links or recipients.
+  prepare(kind: string, payload: EmailPayload): EmailPayload {
+    if (!this.simulated) return payload;
+    const label = z
+      .string()
+      .regex(/^[a-z-]{1,40}$/)
+      .parse(kind);
+    const subject = 'Best Holidays · Test · ' + label.replaceAll('-', ' ');
+    const text = 'This is a simulated notification. No email was sent to a traveller.';
+    return {
+      from: 'onboarding@resend.dev',
+      to: ['delivered+best-holidays@resend.dev'],
+      subject,
+      text,
+      html: '<h1>' + subject + '</h1><p>' + text + '</p>',
+    };
+  }
+
+  assertRecipient(payload: EmailPayload) {
+    const from = this.config.get('EMAIL_FROM', { infer: true });
+    if (
+      from !== payload.from ||
+      (from.toLowerCase().endsWith('@resend.dev') &&
+        !/^(delivered|bounced|complained|suppressed)(\+[a-z0-9-]+)?@resend\.dev$/i.test(
+          payload.to[0] ?? '',
+        ))
+    )
+      throw new DomainError(
+        'EMAIL_SENDER_RESTRICTED',
+        'This sender cannot deliver to that address.',
+        503,
+      );
+  }
+
   async send(payload: EmailPayload, idempotencyKey: string): Promise<string> {
     this.assertConfigured();
+    this.assertRecipient(emailPayloadSchema.parse(payload));
     try {
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -53,9 +100,14 @@ export class ResendEmailProvider {
         },
         body: JSON.stringify(emailPayloadSchema.parse(payload)),
       });
+      if (response.status === 429)
+        throw new DomainError('EMAIL_RATE_LIMIT', 'Email sending is temporarily limited.', 503);
+      if ([400, 401, 403, 422].includes(response.status))
+        throw new DomainError('EMAIL_REJECTED', 'The email provider rejected the request.', 503);
       if (!response.ok) throw new Error('Email provider request failed.');
       return z.object({ id: z.uuid() }).parse(await response.json()).id;
-    } catch {
+    } catch (error) {
+      if (error instanceof DomainError) throw error;
       throw new DomainError('EMAIL_OUTCOME_UNKNOWN', 'Email delivery is being checked.', 503);
     }
   }

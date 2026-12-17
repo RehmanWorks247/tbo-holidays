@@ -8,6 +8,7 @@ export * from './holiday-airports';
 export * from './holiday-plans';
 export * from './holiday-review';
 export * from './hotels';
+export * from './notifications';
 export * from './package-offers';
 export * from './payments';
 export * from './places';

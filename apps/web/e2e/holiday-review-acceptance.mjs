@@ -14,7 +14,6 @@ export async function verifyHolidayReview({ page, web, api, date, onStage, onEnq
     date: date(40),
     nights: '2',
     rooms: '1',
-    dealNationality: 'GB',
   });
   await page.goto(web + '/holidays/100?' + criteria);
   const summary = page.getByRole('complementary', { name: 'Your holiday' });

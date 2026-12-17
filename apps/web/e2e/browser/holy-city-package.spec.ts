@@ -28,7 +28,7 @@ for (const [city, gateway, base, transfer, full] of [
       await card.getByRole('link', { name: 'View deal' }).click();
       const itinerary = page.getByRole('region', { name: 'Your sample return flights' });
       const code = gateway.slice(-4, -1);
-      await expect(itinerary.getByText(code, { exact: true })).toHaveCount(2);
+      await expect(itinerary.getByText('(' + code + ')')).toHaveCount(2);
       await expect(page.getByRole('article').first()).toContainText(base);
       await page
         .getByRole('link', { name: /Continue with/ })

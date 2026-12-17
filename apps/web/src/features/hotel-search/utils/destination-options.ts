@@ -38,14 +38,18 @@ export type DestinationOptionData = DestinationVisual & {
   );
 const countryNames = new Intl.DisplayNames(['en-GB'], { type: 'region' });
 const featuredNames = [
+  'dubai',
+  'antalya',
+  'london',
+  'bali',
+  'istanbul',
+  'tokyo',
+  'paris',
+  'new york',
   'makkah',
   'mecca',
   'madinah',
   'medina',
-  'dubai',
-  'london',
-  'antalya',
-  'bali',
 ];
 const normalize = (value: string) =>
   value.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
@@ -148,7 +152,7 @@ export function buildDestinationOptions({
     .filter((city) => !term || normalize(city.name).startsWith(term))
     .toSorted((a, b) => rank(a.name) - rank(b.name));
   if (!searching || searchingCatalogue || catalogueFailed)
-    for (const city of localCities.slice(0, searching ? 6 : 4)) {
+    for (const city of localCities.slice(0, 6)) {
       const lookup = cityKey(city.name, city.countryCode);
       if (!knownCities.has(lookup)) {
         options.push(
@@ -286,5 +290,11 @@ export function buildDestinationOptions({
     });
   }
   const order = ['Destinations', 'Hotels', 'More locations', 'Your destination'];
-  return options.toSorted((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+  return options.toSorted((a, b) => {
+    const groupOrder = order.indexOf(a.group) - order.indexOf(b.group);
+    // The live directory may be an alphabetical subset. Rank the combined suggestions
+    // after matching equivalent cities to their catalogue IDs.
+    if (!term && !groupOrder && a.group === 'Destinations') return rank(a.name) - rank(b.name);
+    return groupOrder;
+  });
 }

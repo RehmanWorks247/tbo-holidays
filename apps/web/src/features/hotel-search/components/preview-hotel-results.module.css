@@ -1,22 +1,25 @@
-.page {
+.page,
+.mapFilters {
   --preview-ink: var(--foreground);
   --preview-muted: var(--text-secondary);
   --preview-card: var(--card);
   --preview-line: var(--border);
-  --preview-background: var(--background);
+  --preview-background: var(--surface-subtle);
   --preview-blue: var(--text-link);
+}
+.page {
   color: var(--preview-ink);
   background: var(--preview-background);
   min-height: 80vh;
 }
 .inner,
 .resultsArea {
-  width: min(1280px, calc(100% - 64px));
+  width: var(--page-width);
   margin-inline: auto;
 }
 .searchBand {
   background: var(--preview-card);
-  padding-bottom: 26px;
+  padding-block: 1.25rem;
   border-bottom: 1px solid var(--preview-line);
 }
 .resultsArea {
@@ -80,18 +83,12 @@
   font-size: 0.86rem;
 }
 .priceMode button[aria-pressed='true'] {
-  background: var(--foreground);
-  color: var(--card);
+  background: var(--holiday-blue);
+  color: white;
 }
 .priceUnit {
   font-size: 0.55em;
   letter-spacing: normal;
-}
-.canonical {
-  background: var(--holiday-surface);
-}
-.canonical .resultsArea {
-  width: min(1410px, calc(100% - clamp(32px, 6vw, 90px)));
 }
 .sort select {
   min-height: 40px;
@@ -327,18 +324,8 @@
 .photoArea {
   position: relative;
   min-height: 290px;
-  background: #e0e9ec;
-}
-.photoLink {
-  position: absolute;
-  inset: 0;
-}
-.photo {
-  object-fit: cover;
-  transition: transform 180ms ease;
-}
-.photoLink:hover .photo {
-  transform: scale(1.025);
+  overflow: hidden;
+  background: var(--muted);
 }
 .photoLabel {
   position: absolute;
@@ -368,28 +355,6 @@
 }
 .saveButton[aria-pressed='true'] {
   color: #d74260;
-}
-.photoControls {
-  position: absolute;
-  inset-inline-end: 0.75rem;
-  bottom: 0.75rem;
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-  border-radius: 2rem;
-  background: rgb(14 19 21 / 82%);
-  color: white;
-  font-size: 0.8rem;
-}
-.photoControls button {
-  min-width: 2rem;
-  min-height: 2rem;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-}
-.photoControls button:focus-visible {
-  outline: 2px solid white;
 }
 .hotelInfo {
   display: flex;
@@ -491,14 +456,14 @@
   padding: 10px 19px;
   border: 0;
   border-radius: 24px;
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--search-button);
+  color: var(--search-button-foreground);
   font-size: 13px;
   font-weight: 700;
   text-decoration: none;
 }
 .primaryButton:hover {
-  background: var(--primary);
+  background: var(--search-button);
   filter: brightness(0.92);
 }
 .price .primaryButton {
@@ -633,59 +598,10 @@
   color: var(--preview-blue);
   text-decoration: underline;
 }
-.mapDialog {
-  max-width: 760px;
-}
-.largeMap {
-  height: 380px;
-  position: relative;
-  margin-top: 20px;
-  overflow: hidden;
-  border-radius: 12px;
-}
-.largeMap > svg {
-  width: 100%;
-  height: 100%;
-}
-.mapMarker {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  background: white;
-  border: 1px solid #cdd3d5;
-  color: #102630;
-  border-radius: 20px;
-  padding: 7px 10px;
-  font-size: 13px;
-  font-weight: 700;
-  box-shadow: 0 2px 5px #10263022;
-}
-.mapMarker:hover {
-  background: var(--search-button);
-  color: var(--search-button-foreground);
-}
-.mapHelp {
-  font-size: 12px;
-  margin-top: 12px;
-  color: var(--text-secondary);
-}
-:global(.dark) .page {
-  --preview-ink: var(--foreground);
-  --preview-muted: var(--text-secondary);
-  --preview-card: var(--card);
-  --preview-line: var(--border);
-  --preview-background: var(--background);
-  --preview-blue: var(--text-link);
-}
 @media (max-width: 1150px) {
   .layout {
     grid-template-columns: 225px minmax(0, 1fr);
     gap: 20px;
-  }
-  .inner,
-  .resultsArea {
-    width: calc(100% - 40px);
   }
   .hotelCard {
     grid-template-columns: 36% minmax(0, 1fr);
@@ -835,13 +751,6 @@
   .stayFacts p {
     font-size: 12px;
   }
-  .largeMap {
-    height: 300px;
-  }
-  .mapMarker {
-    font-size: 11px;
-    padding: 7px;
-  }
   .sort {
     gap: 6px;
   }
@@ -873,12 +782,6 @@
     font-size: 24px;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .photo {
-    transition: none;
-  }
-}
-
 .timeFilter {
   display: grid;
   gap: 0.3rem;
@@ -911,18 +814,6 @@
 .canonical .sort select {
   width: clamp(10rem, 18vw, 17rem);
   font-size: 1rem;
-}
-.mapButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  min-height: 40px;
-  padding: 0.45rem 1.5rem;
-  border-radius: 0.5rem;
-  background: var(--holiday-map, #096cb6);
-  color: white;
-  font-weight: 650;
 }
 .canonicalNotice {
   margin-block: 0.7rem 1.25rem;
@@ -973,7 +864,18 @@
 }
 .priceSwitch button[aria-pressed='true'] .switchTrack {
   justify-content: flex-end;
-  background: var(--holiday-map);
+  background: var(--holiday-blue);
+}
+.mapFilters .filterTitle {
+  margin-bottom: 0;
+}
+.mapFilters :is(label:has(input:disabled), button:disabled) {
+  opacity: 0.6;
+  cursor: default;
+}
+.mapFilters .resetButton {
+  margin-inline-start: auto;
+  font-size: 0.875rem;
 }
 .canonical .filterPanel {
   display: grid;
@@ -1026,18 +928,6 @@
   font-size: 0.78rem;
   font-weight: 600;
   background: #fff2d8;
-}
-.canonical .photoControls {
-  inset-inline-end: auto;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgb(255 255 255 / 96%);
-  color: #102630;
-  box-shadow: 0 1px 5px rgb(0 0 0 / 15%);
-  white-space: nowrap;
-}
-.canonical .photoControls button:focus-visible {
-  outline-color: var(--holiday-map);
 }
 .canonical .hotelInfo {
   padding: clamp(1rem, 1.5vw, 1.5rem);
@@ -1126,12 +1016,12 @@
   padding: 0.5rem;
   border-radius: 0.5rem;
   color: white;
-  background: var(--holiday-deal, #087642);
+  background: var(--search-button);
   font-size: 1rem;
   font-weight: 700;
 }
 .viewDeal:hover {
-  background: #075d37;
+  background: var(--search-button-hover);
 }
 @media (max-width: 1000px) and (min-width: 801px) {
   .canonical .hotelCard {
@@ -1180,9 +1070,6 @@
   }
   .priceSwitch {
     font-size: 0.8rem;
-  }
-  .mapButton {
-    padding-inline: 1rem;
   }
 }
 @media (max-width: 390px) {

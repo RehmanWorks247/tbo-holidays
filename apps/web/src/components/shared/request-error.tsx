@@ -4,7 +4,7 @@ import { requestErrorMessageKey } from '@/lib/request-error-message';
 import { usePageMessages } from '@/providers/use-page-messages';
 import { ApiError } from '@/services/api/api-client';
 
-export function RequestError({ error }: { error: Error }) {
+export function RequestError({ error, context }: { error: Error; context?: 'hotel-search' }) {
   const {
     messages: { app },
     t,
@@ -13,6 +13,13 @@ export function RequestError({ error }: { error: Error }) {
     error instanceof ApiError
       ? requestErrorMessageKey(error.code, error.status)
       : requestErrorMessageKey();
+  // A read-only search has no payment or booking outcome to reconcile.
+  if (context === 'hotel-search')
+    return (
+      <p role="alert" className="text-sm">
+        {app[key === 'requestError' ? 'inventoryUnavailable' : key]}
+      </p>
+    );
   return (
     <div
       role="alert"

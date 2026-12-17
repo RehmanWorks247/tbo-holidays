@@ -12,7 +12,8 @@ test('the storefront uses its local display and reading fonts', async ({ page })
   await expect(heading).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await expect(heading).toHaveCSS('font-family', /^"Bricolage Grotesque"/);
-  await expect(heading.locator('em')).toHaveCSS('font-style', 'normal');
+  await expect(heading).toHaveCSS('font-style', 'normal');
+  await expect(heading.locator('span').last()).toHaveCSS('font-style', 'normal');
   await expect(page.locator('body')).toHaveCSS('font-family', /^"Source Sans 3"/);
   const paths = fontResponses.map((url) => new URL(url));
   expect(paths.every((url) => url.origin === new URL(page.url()).origin)).toBe(true);

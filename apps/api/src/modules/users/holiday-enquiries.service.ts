@@ -37,7 +37,15 @@ export class HolidayEnquiriesService {
           'You already have 20 enquiries awaiting a reply.',
           409,
         );
-      return tx.holidayEnquiry.create({ data: { userId, planKey, plan } });
+      const enquiry = await tx.holidayEnquiry.create({ data: { userId, planKey, plan } });
+      await tx.outboxEvent.create({
+        data: {
+          kind: 'ENQUIRY_RECEIVED_EMAIL',
+          aggregateId: enquiry.id,
+          dedupeKey: 'enquiry-received:' + enquiry.id,
+        },
+      });
+      return enquiry;
     });
     return presentEnquiry(row);
   }
@@ -75,7 +83,14 @@ export class HolidayEnquiriesService {
           'This enquiry already has a reply. Refresh the queue.',
           409,
         );
-      if (changed.count)
+      if (changed.count) {
+        await tx.outboxEvent.create({
+          data: {
+            kind: 'ENQUIRY_ANSWERED_EMAIL',
+            aggregateId: id,
+            dedupeKey: 'enquiry-answered:' + id,
+          },
+        });
         await tx.auditLog.create({
           data: {
             userId: actorId,
@@ -83,6 +98,7 @@ export class HolidayEnquiriesService {
             metadata: { enquiryId: id },
           },
         });
+      }
       return presentEnquiry(row);
     });
   }
